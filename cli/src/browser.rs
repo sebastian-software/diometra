@@ -185,9 +185,50 @@ impl Browser {
             }
             let names = serde_json::to_string(&evidence.names()).map_err(|e| e.to_string())?;
             let selector = serde_json::to_string(sel).map_err(|e| e.to_string())?;
-            let resolved=self.eval(&format!("(()=>{{const s=getComputedStyle(document.querySelector({selector}));return Object.fromEntries({names}.map(n=>[n,s.getPropertyValue(n)]))}})()"))?;
-            evidence.resolved =
-                serde_json::from_value(resolved).map_err(|_| "invalid resolved values")?;
+            let mut vars = vec![
+                std::collections::BTreeSet::new();
+                1 + matched["inherited"].as_array().map_or(0, Vec::len)
+            ];
+            for d in &evidence.declarations {
+                vars[d.ancestor].extend(d.variables.iter().map(String::as_str));
+                if d.name.starts_with("--") {
+                    vars[d.ancestor].insert(d.name.as_str());
+                }
+            }
+            vars[0].extend(evidence.names().into_iter().filter(|n| n.starts_with("--")));
+            let vars = serde_json::to_string(&vars).map_err(|e| e.to_string())?;
+            let mut captured = self.eval(&format!(
+                "{}({selector},{names},{vars})",
+                include_str!("css/context.js").trim()
+            ))?;
+            evidence.resolved = serde_json::from_value(captured["resolved"].take())
+                .map_err(|_| "invalid resolved values")?;
+            evidence.scopes = serde_json::from_value(captured["scopes"].take())
+                .map_err(|_| "invalid ancestor context")?;
+            let expansion: std::collections::BTreeMap<String, Vec<String>> =
+                serde_json::from_value(captured["expansion"].take())
+                    .map_err(|_| "invalid shorthand expansion")?;
+            for d in &mut evidence.declarations {
+                if d.longhands.is_empty()
+                    && let Some(parts) = expansion.get(&d.name)
+                {
+                    d.longhands = parts.clone()
+                }
+            }
+            let checks = evidence.syntax_checks();
+            if !checks.is_empty() {
+                let batch = serde_json::to_string(&checks).map_err(|e| e.to_string())?;
+                let valid = self.eval(&format!("{batch}.map(([,p,v])=>CSS.supports(p,v))"))?;
+                let valid: Vec<bool> =
+                    serde_json::from_value(valid).map_err(|_| "invalid CSS syntax response")?;
+                let indices: Vec<_> = checks.into_iter().map(|(i, _, _)| i).collect();
+                if valid.len() != indices.len() {
+                    return Err("missing CSS syntax responses".into());
+                }
+                for (i, v) in indices.into_iter().zip(valid) {
+                    evidence.declarations[i].syntax_valid = Some(v)
+                }
+            }
             let check = self.call("DOM.querySelector", json!({"nodeId":root,"selector":sel}))?;
             if check["nodeId"] != id {
                 return Err("element changed during capture".into());

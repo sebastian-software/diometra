@@ -7,7 +7,7 @@
 | core/src/lib.rs | Pure geometry, subpixel coordinates, finite inputs | Browser I/O, config, judgments |
 | cli/src/probe.js | Batched DOM geometry and selected resolved styles | Browser startup, screenshots, interactions |
 | cli/src/browser.rs | One attached tab, CDP requests, CSS metadata | General automation, page navigation |
-| cli/src/css.rs | CSS tokens, reference graph, returned source evidence | Cascade arbitration, guessing variable provenance from equal pixel values |
+| cli/src/css.rs | CSS evidence and offline cascade modules | Inferring provenance from equal pixel values |
 | cli/src/snapshot.rs | Versioned file types, validation and queries | Live browser access during replay |
 | cli/src/mcp.rs | One cached revision, tool routing, stdin/stdout | Shared global browser state |
 | cli/src/review.js | Explicit, temporary human feedback | Measurement policy, edits, autonomous actions |
@@ -16,13 +16,7 @@ Keep these modules together until another consumer needs a separate crate. Skill
 
 ## What a trace means
 
-Capture reads client rectangles and resolved styles in one synchronous JS pass. Chromium’s [CSS domain](https://chromedevtools.github.io/devtools-protocol/tot/CSS/) then supplies getMatchedStylesForNode for each unique target. Eupal keeps explicit, enabled, parsed regular author and inline candidates with text or source ranges. A second style read obtains getPropertyValue for the captured names on the target. [Resolved values](https://developer.mozilla.org/en-US/docs/Web/API/Window/getComputedStyle) may be pixels, keywords, serialized colors or other tokens. Custom properties may retain units.
-
-- text is the browser-supplied declaration when available, including original punctuation. value is the reported property value. range is a zero-based stylesheet range. stylesheetPath is best effort for HTTP(S) sources and omits the host, query and fragment. Sheet IDs are session-local. A range is not necessarily a position in an original Sass or TypeScript file.
-- ancestor is 0 for the element, 1 for its parent and so on. The graph follows custom-property names across all captured candidates. It parses nested CSS functions with cssparser and keeps fallback references. It ignores strings and comments, bounds traversal depth and visits cyclic names once. reverse walks the consumers within this evidence set only.
-- resolvedOnTarget reports target values, even when the candidate came from an ancestor. Missing capture evidence yields unavailable. A missing entry cannot prove a declaration does not exist. See the [recorded example](../examples/styles.json).
-- An element can change between protocol calls. The adapter checks the queried node ID again, but applying new CSS to the same node is not an atomic operation. Keep the page stable. A future adapter should associate evidence with a document generation and detect invalidation.
-- To prove the effective chain, preserve cascade layers, source order, specificity, inline and important precedence, conditions, logical mappings and shorthand effects. Resolve inherited variable substitutions at their defining element. Account for @property, cycles, CSS-wide keywords, animation and fallback selection. Return ambiguous when evidence is insufficient. Verify against Chrome DevTools with controlled fixtures before labeling any declaration as the winner.
+The [cascade contract](cascade.md) describes the captured facts, selection order, variable graph, status values, and cases where Eupal cannot establish provenance. See the [third-party notices](../THIRD_PARTY_NOTICES.md) for inherited-property metadata.
 
 ## Transport
 
@@ -47,4 +41,4 @@ This tree contains newly written code based on the earlier local prototype. No I
 
 Run cargo test --workspace --locked, cargo fmt --all -- --check and cargo clippy --workspace --all-targets --locked -- -D warnings. The offline tests include actual recorded snapshots, CSS fallback and cycle parsing, error states and MCP framing. For the live check, run the style fixture from the README in a dedicated tab, keep its session open and launch eupal mcp with the same session. Capture title=h1 and sub=p, check 24px for font-size and padding-left, check the reverse path from --step, reject a stale revision, then add a note to #total and remove the overlay.
 
-The local smoke measurement used agent-browser 0.43.0, Chrome 151.0.7922.71, two nodes, a debug binary and a Python stdio client. The first call including discovery took about 24 ms with the browser already open. Ten subsequent captures had a median near 7.9 ms. The median of 100 additional cached relate calls was 0.079 ms. This is a tiny local fixture, not a production latency claim.
+Before the cascade work, a local smoke measurement used agent-browser 0.43.0, Chrome 151.0.7922.71, two nodes, a debug binary and a Python stdio client. The first call including discovery took about 24 ms with the browser already open. Ten subsequent captures had a median near 7.9 ms. The median of 100 additional cached relate calls was 0.079 ms. This is a tiny local fixture, not a production latency claim.

@@ -27,6 +27,25 @@ h1 { font-size: var(--heading, 2em); padding-left: 1em; }
 
 The browser resolves both font-size and padding-left to 24px. Their sources differ. In the first case, trace follows --heading to --step. In the second, the value is relative to the element’s own font size. The reverse query lists the two consumers of --step in the target’s captured evidence, directly through --heading and indirectly through font-size.
 
+## See why a value wins
+
+The [cascade fixture](examples/cascade.js) is recorded in [cascade.json](examples/cascade.json). The older styles.json file exercises compatibility with snapshots that contain candidates only.
+
+```sh
+target/debug/eupal trace examples/cascade.json card font-size
+target/debug/eupal trace examples/cascade.json card padding-top
+target/debug/eupal trace examples/cascade.json card height
+target/debug/eupal trace examples/cascade.json edge padding
+target/debug/eupal uses examples/cascade.json edge --cold
+```
+
+- **font-size** resolves to 24px. The card defines --base as 5rem, but --alias inherited its value from the root, where --base was 1.5rem. Compare resolution.variables with resolvedOnTarget.
+- **padding-top** comes from an important declaration in the first layer. **height** rolls back the unlayered declaration to 6rem in theme. The winner and the supplying source differ.
+- **padding** has four separately traced longhands. The right edge comes from inline important CSS. The left edge comes from a later longhand.
+- **--cold** appears in a fallback and an overridden declaration. The reverse query retains both mentions with an empty activeConsumers list.
+
+Read [the cascade contract](docs/cascade.md) before treating a result as conclusive. The same trace implementation serves CLI and MCP requests.
+
 ## Use a running browser
 
 The session adapter was tested with agent-browser 0.43.0 and local Chromium. Supply a dedicated session. The capture command reads its active tab. The example uses a new blank page with no external assets.
@@ -82,7 +101,7 @@ Notes live in the page until stop, reload or navigation. Read them first. They a
 
 - One top-level light DOM document. Each KEY=CSS request expects one element. A missing match, multiple matches, an invalid selector and an element with no box have distinct statuses.
 - Rectangles are axis-aligned viewport CSS pixels. A negative vertical gap alone does not establish overlap. Overlapping boxes do not prove occlusion.
-- The CSS evidence contains author declarations returned with source data for the target and its ancestors. It can contain overridden declarations and unused fallbacks. See [the evidence contract](docs/architecture.md) before interpreting a trace.
+- The CSS evidence includes browser defaults, inline styles, presentation attributes and author rules. It can contain overridden declarations and unused fallbacks. See [the evidence contract](docs/architecture.md) before interpreting a trace.
 - CSS values and selectors may include private URLs, text and credentials. A local file is not automatically safe to share. Use a trusted test page. The MCP client decides what reaches a model.
 - CLI stdout contains one JSON result. Exit 0 means the request was answered, including unavailable data. Exit 1 indicates an I/O or capture failure, exit 2 a bad request or snapshot. Errors go to stderr. No design score or failure threshold is applied.
 
