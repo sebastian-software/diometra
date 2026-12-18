@@ -18,6 +18,10 @@ For instance, evaluate [WCAG target spacing](https://www.w3.org/WAI/WCAG22/Under
 
 The [reading profile](../reading.md) has provisional thresholds. Version changes in meaning so the same frozen inputs can be interpreted consistently. A general rule language or configurable file format can wait until multiple profiles demonstrate a need. Reviewers retain the final judgment.
 
+## Target spacing
+
+The [target spacing profile](../targets.md) keeps sampled hits separate from bounding-box comparisons. It highlights intersections for non-inline candidates. The [live fixture](../../tools/check_targets.py) changes spacing without changing size and keeps inline, excluded, occluded and offscreen cases visible in the report. The [interactive page](../../site/README.md) uses the same Rust geometry to explain the threshold.
+
 ## Review
 
 For each hint keep a triggering fixture, a visually similar counterexample and an unavailable case. Check that plain reports remain unchanged when hints run. Revisit rules that routinely direct reviewers to benign cases.

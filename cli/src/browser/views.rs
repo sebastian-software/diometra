@@ -9,6 +9,8 @@ pub struct Views {
     pub full_page: bool,
     #[serde(default)]
     pub hierarchy: bool,
+    #[serde(default)]
+    pub targets: bool,
     pub dpr: Option<u32>,
     pub scope: Option<String>,
 }
@@ -109,12 +111,12 @@ impl Browser {
                 loop {
                     attempts += 1;
                     b.settle()?;
-                    let facts = b.measure_with(scope, options.hierarchy)?;
+                    let facts = b.measure_with(scope, options.hierarchy, options.targets)?;
                     let mut shot = match b.screenshot(&json!({"fullPage":options.full_page})) {
                         Err(e) if attempts < 3 && e.starts_with("geometry changed") => continue,
                         other => other?,
                     };
-                    let check = b.measure_with(scope, options.hierarchy);
+                    let check = b.measure_with(scope, options.hierarchy, options.targets);
                     let ok = shot.meta["viewport"]["width"] == w
                         && shot.meta["viewport"]["height"] == h
                         && facts["viewport"] == json!([w, h])

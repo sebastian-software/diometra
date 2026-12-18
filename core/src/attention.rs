@@ -75,6 +75,10 @@ pub fn visual_backtrack(a: [f64; 4], b: [f64; 4], rtl: bool) -> bool {
     b[1] + b[3] <= a[1] || (earlier_in_row && b[1] < a[1] + a[3] && a[1] < b[1] + b[3])
 }
 
+pub fn target_spacing(intersections: usize, inline: bool) -> Option<&'static str> {
+    (intersections > 0 && !inline).then_some("target-spacing-intersection")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

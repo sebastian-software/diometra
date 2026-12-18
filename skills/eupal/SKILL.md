@@ -1,6 +1,6 @@
 ---
 name: eupal
-description: Use Eupal to measure rendered browser UI, inspect screenshot coordinates or review notes, inventory surfaces, borders, shadows and stacking contexts, compare responsive widths, section spacing, wrapping, heading hierarchy, keyboard focus, field labels and Tab order, or trace CSS and design token sources. Use when a live Eupal session or a recorded Eupal artifact is available.
+description: Use Eupal to measure rendered browser UI, inspect screenshot coordinates or review notes, inventory surfaces, borders, shadows and stacking contexts, compare responsive widths, section spacing, wrapping, target spacing, heading hierarchy, keyboard focus, field labels and Tab order, or trace CSS and design token sources. Use when a live Eupal session or a recorded Eupal artifact is available.
 ---
 
 # Measure with Eupal
@@ -33,6 +33,7 @@ Report replays frozen evidence. Use the returned selector for live inspect with 
 
 Use a dedicated test tab. Call views with `{"sizes":[[1440,900],[390,844],[320,800]],"fullPage":true}`. Each size returns a shotId and measurementId. Use read for one image. The browser returns to the original dimensions. Inspect is live, so never attribute a new live value to a stored width without checking the state.
 
+- For pointer targets, set `"targets":true` on measure or views. Scope to the whole neighborhood. Ask report for instrument targets, group intersection. Compare circleClearance, targetClearance and the sampled hits. Read coverage.truncated, unsampled, hitMismatch and inline before interpreting the optional targets hints. A small rectangle alone cannot establish a problem.
 - For titles in repeated groups, pass `{"scope":"#settings","hierarchy":true}` to measure or add hierarchy to views. Read report instrument hierarchy, group outline first, then pairs. For optional hints use the hierarchy topic and paired shotId. Compare title.labels on both peers. A section heading can legitimately outrank a card title. Unpaired or unknown results cannot establish agreement.
 - For section proximity call report with instrument rhythm and group sectionHeading or sectionPair. Compare beforeGroup, insideGroup and separatorSignal. Treat missing gaps as unknown. Check the actual meaning of each group.
 - For wrapping use group multiline or lines:4. In a disposable tab, wrap_trial with `{"selector":"h1","attention":true}` temporarily changes font size and max-width, then restores inline style. It can trigger observers.

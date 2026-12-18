@@ -1,4 +1,4 @@
-((scope, select, readHeading, makePath, hierarchy) => {
+((scope, select, readHeading, makePath, hierarchy, targets) => {
   const roots = select(scope)
   if (roots.length !== 1) return {matches: roots.length}
   const elements = hierarchy && []
@@ -14,7 +14,7 @@
     if (!active.shadowRoot?.activeElement) break
     active = active.shadowRoot.activeElement
   }
-  const focus = el => {
+  const samplesFor = el => {
     const r = el.getBoundingClientRect()
     const samples = []
     for (const [u,v] of [[.5,.5],[.1,.1],[.9,.1],[.1,.9],[.9,.9]]) {
@@ -30,8 +30,7 @@
       for (let node=hit;node;node=composedParent(node)) if (node===el) {inside=true;break}
       samples.push({x,y,inside,hit:hit && path(hit)})
     }
-    const c=getComputedStyle(el)
-    return {chain,focusVisible:el.matches(':focus-visible'),samples,outlineOffset:c.outlineOffset}
+    return samples
   }
   let parentDisplay, blocked = false
   for (let a = root; composedParent(a); a = composedParent(a)) {
@@ -41,6 +40,7 @@
         (p instanceof HTMLSlotElement && p.assignedNodes().length && a.parentElement === p)) blocked = true
     if (!parentDisplay && s.display !== 'contents') parentDisplay = s.display
   }
+  let sampled = 0
   const stack = blocked ? [] : [[root, null, parentDisplay]]
   const effects = ['transform','translate','rotate','scale','filter','backdrop-filter',
     'perspective','clip-path','mask-image','mask-border-source']
@@ -82,12 +82,27 @@
           break
         }
       }
-      if (el===active && el.matches(':focus')) extra.focus=focus(el)
+      if (el===active && el.matches(':focus')) extra.focus={
+        chain,focusVisible:el.matches(':focus-visible'),samples:samplesFor(el),outlineOffset:c.outlineOffset
+      }
+      const control = el.matches('button,input,textarea,select,summary,a[href],[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"]')
+      if (targets && box && (control || el.matches('area[href],[role="radio"],[role="menuitem"],[role="option"],[role="slider"],[role="combobox"]'))) {
+        let inert=false
+        for(let p=el;p;p=composedParent(p)) if(p.inert) {inert=true;break}
+        const excluded = el.matches(':disabled') ? 'disabled' : inert ? 'inert' :
+          c.pointerEvents==='none' ? 'pointer-events' : null
+        const visible = r.right>0 && r.bottom>0 && r.left<innerWidth && r.top<innerHeight
+        const sample = !excluded && visible && sampled < 512
+        if (sample) sampled++
+        extra.target = {excluded, inline:c.display==='inline', fragments:el.getClientRects().length,
+          sampling:excluded ? 'excluded' : !visible ? 'outside' : sample ? 'attempted' : 'limit',
+          samples:sample ? (extra.focus?.samples || samplesFor(el)) : []}
+      }
       if (hierarchy) elements.push(el)
       rows.push({
         ...extra,
         parent, selector:path(el), tag:el.localName, role:el.getAttribute('role'),
-        control:el.matches('button,input,textarea,select,summary,a[href],[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"]'),
+        control,
         box, rect:[r.x,r.y,r.width,r.height], fill:c.backgroundColor, image:c.backgroundImage !== 'none',
         radii:[c.borderTopLeftRadius,c.borderTopRightRadius,c.borderBottomRightRadius,c.borderBottomLeftRadius],
         edges:['Top','Right','Bottom','Left'].map(x => line('border'+x)), outline:line('outline'),
@@ -103,5 +118,6 @@
       stack.push([children[i], next, c.display === 'contents' ? display : c.display])
   }
   const data = {schema:'eupal.measurement/1',readingVersion:1,scope,viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],rows}
+  if (targets) data.targetsVersion=1
   return hierarchy ? hierarchy(data, elements, path, composedParent) : data
 })

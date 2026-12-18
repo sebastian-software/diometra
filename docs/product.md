@@ -24,6 +24,12 @@ For a single computed value, opening DevTools may take less effort. The hypothes
 
 Keep the claim narrow. These tests establish behavior on controlled examples. Screen reader usability, full accessibility coverage and fewer production defects require different evidence.
 
+## Let reviewers change a measurement
+
+The [interactive page](../site/README.md) opens with the two buttons because one small change makes the result easy to reproduce. Ask someone to separate the circles while keeping the buttons 16 px wide. Then ask which command they would use to check their own toolbar. The page pairs each experiment with a local command and guide.
+
+The [recorded example](targets.md) includes an isolated control, a padded icon and an inline link. A size-only warning would miss the difference between these cases. Watch whether reviewers look for actual hit evidence before they propose a change.
+
 ## How to tell whether this matters
 
 Give a reviewer the settings example without explaining the discrepancy. Ask what they would check before approving it, then let them use the saved outline. Observe whether they can locate the affected title, explain the navigation consequence and distinguish a legitimate difference in section ownership. Ask them to bring a real component to a second review. Reuse on their own work is a stronger signal than a positive reaction to a demo.
@@ -36,6 +42,5 @@ Before implementation, name the reviewer’s decision, the evidence they current
 
 | Next question | Demonstration | Counterexample |
 | --- | --- | --- |
-| Which small targets warrant closer inspection? | Put the same small controls close together and far apart. Show the hit areas and neighboring targets. | A small inline link or isolated control may have a different interpretation. |
 | Can I open this panel from the keyboard? | Compare the visible panel and expanded state after click, Enter and Space in a resettable example. | A composite widget may use arrow keys internally. |
 | What does increased text spacing break? | Show a new clipped label beside the unchanged baseline and identify the constraining box. | A control that grows and remains usable needs no warning. |

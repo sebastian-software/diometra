@@ -167,11 +167,11 @@ impl Browser {
         Ok(r["result"]["value"].take())
     }
     pub fn measure_scope(&mut self, scope: &str) -> Answer {
-        self.measure_with(scope, false)
+        self.measure_with(scope, false, false)
     }
-    pub fn measure_with(&mut self, scope: &str, hierarchy: bool) -> Answer {
+    pub fn measure_with(&mut self, scope: &str, hierarchy: bool, targets: bool) -> Answer {
         let probe = format!(
-            "{}({},{},{},{},{})",
+            "{}({},{},{},{},{},{})",
             include_str!("browser/measure.js").trim(),
             json!(scope),
             include_str!("browser/select.js").trim(),
@@ -181,7 +181,8 @@ impl Browser {
                 include_str!("browser/hierarchy.js").trim()
             } else {
                 "null"
-            }
+            },
+            targets
         );
         if hierarchy {
             return self.with_hierarchy(&probe);

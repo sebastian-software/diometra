@@ -1,0 +1,1532 @@
+{
+  "readingVersion": 1,
+  "rows": [
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": null,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        8,
+        24,
+        884,
+        1390
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2)",
+      "shadow": "none",
+      "tag": "main",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        24,
+        836,
+        16
+      ],
+      "role": null,
+      "selector": "#pair",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(239, 239, 239)",
+      "image": false,
+      "item": true,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 1,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        24,
+        16,
+        16
+      ],
+      "role": null,
+      "selector": "#a",
+      "shadow": "none",
+      "tag": "button",
+      "target": {
+        "excluded": null,
+        "fragments": 1,
+        "inline": false,
+        "samples": [
+          {
+            "hit": "#a",
+            "inside": true,
+            "x": 40,
+            "y": 32
+          },
+          {
+            "hit": "#a",
+            "inside": true,
+            "x": 33.6,
+            "y": 25.6
+          },
+          {
+            "hit": "#a",
+            "inside": true,
+            "x": 46.4,
+            "y": 25.6
+          },
+          {
+            "hit": "#a",
+            "inside": true,
+            "x": 33.6,
+            "y": 38.4
+          },
+          {
+            "hit": "#a",
+            "inside": true,
+            "x": 46.4,
+            "y": 38.4
+          }
+        ],
+        "sampling": "attempted"
+      },
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(239, 239, 239)",
+      "image": false,
+      "item": true,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 1,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        52,
+        24,
+        16,
+        16
+      ],
+      "role": null,
+      "selector": "#b",
+      "shadow": "none",
+      "tag": "button",
+      "target": {
+        "excluded": null,
+        "fragments": 1,
+        "inline": false,
+        "samples": [
+          {
+            "hit": "#b",
+            "inside": true,
+            "x": 60,
+            "y": 32
+          },
+          {
+            "hit": "#b",
+            "inside": true,
+            "x": 53.6,
+            "y": 25.6
+          },
+          {
+            "hit": "#b",
+            "inside": true,
+            "x": 66.4,
+            "y": 25.6
+          },
+          {
+            "hit": "#b",
+            "inside": true,
+            "x": 53.6,
+            "y": 38.4
+          },
+          {
+            "hit": "#b",
+            "inside": true,
+            "x": 66.4,
+            "y": 38.4
+          }
+        ],
+        "sampling": "attempted"
+      },
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        64,
+        836,
+        32
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > div:nth-child(2)",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(239, 239, 239)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 4,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        64,
+        32,
+        32
+      ],
+      "role": null,
+      "selector": "#padded",
+      "shadow": "none",
+      "tag": "button",
+      "target": {
+        "excluded": null,
+        "fragments": 1,
+        "inline": false,
+        "samples": [
+          {
+            "hit": "#padded > svg:nth-child(1)",
+            "inside": true,
+            "x": 48,
+            "y": 80
+          },
+          {
+            "hit": "#padded",
+            "inside": true,
+            "x": 35.2,
+            "y": 67.2
+          },
+          {
+            "hit": "#padded",
+            "inside": true,
+            "x": 60.8,
+            "y": 67.2
+          },
+          {
+            "hit": "#padded",
+            "inside": true,
+            "x": 35.2,
+            "y": 92.8
+          },
+          {
+            "hit": "#padded",
+            "inside": true,
+            "x": 60.8,
+            "y": 92.8
+          }
+        ],
+        "sampling": "attempted"
+      },
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "hidden",
+        "hidden"
+      ],
+      "parent": 5,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        44,
+        76,
+        8,
+        8
+      ],
+      "role": null,
+      "selector": "#padded > svg:nth-child(1)",
+      "shadow": "none",
+      "tag": "svg",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        120,
+        836,
+        18
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > p:nth-child(3)",
+      "shadow": "none",
+      "tag": "p",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 238)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 238)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 238)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 238)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 238)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 7,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        92.421875,
+        120,
+        33.78125,
+        18
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > p:nth-child(3) > a:nth-child(1)",
+      "shadow": "none",
+      "tag": "a",
+      "target": {
+        "excluded": null,
+        "fragments": 1,
+        "inline": true,
+        "samples": [
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > p:nth-child(3) > a:nth-child(1)",
+            "inside": true,
+            "x": 109.3125,
+            "y": 129
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > p:nth-child(3) > a:nth-child(1)",
+            "inside": true,
+            "x": 95.8,
+            "y": 121.8
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > p:nth-child(3) > a:nth-child(1)",
+            "inside": true,
+            "x": 122.825,
+            "y": 121.8
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > p:nth-child(3) > a:nth-child(1)",
+            "inside": true,
+            "x": 95.8,
+            "y": 136.2
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > p:nth-child(3) > a:nth-child(1)",
+            "inside": true,
+            "x": 122.825,
+            "y": 136.2
+          }
+        ],
+        "sampling": "attempted"
+      },
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "relative",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        162,
+        836,
+        16
+      ],
+      "role": null,
+      "selector": "#shield",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(239, 239, 239)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 9,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        162,
+        16,
+        16
+      ],
+      "role": null,
+      "selector": "#covered",
+      "shadow": "none",
+      "tag": "button",
+      "target": {
+        "excluded": null,
+        "fragments": 1,
+        "inline": false,
+        "samples": [
+          {
+            "hit": "#shield > b:nth-child(2)",
+            "inside": false,
+            "x": 40,
+            "y": 170
+          },
+          {
+            "hit": "#shield > b:nth-child(2)",
+            "inside": false,
+            "x": 33.6,
+            "y": 163.6
+          },
+          {
+            "hit": "#shield > b:nth-child(2)",
+            "inside": false,
+            "x": 46.4,
+            "y": 163.6
+          },
+          {
+            "hit": "#shield > b:nth-child(2)",
+            "inside": false,
+            "x": 33.6,
+            "y": 176.4
+          },
+          {
+            "hit": "#shield > b:nth-child(2)",
+            "inside": false,
+            "x": 46.4,
+            "y": 176.4
+          }
+        ],
+        "sampling": "attempted"
+      },
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 9,
+      "position": "absolute",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        162,
+        836,
+        16
+      ],
+      "role": null,
+      "selector": "#shield > b:nth-child(2)",
+      "shadow": "none",
+      "tag": "b",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        202,
+        836,
+        16
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > div:nth-child(5)",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(239, 239, 239)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 12,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        202,
+        16,
+        16
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > div:nth-child(5) > button:nth-child(1)",
+      "shadow": "none",
+      "tag": "button",
+      "target": {
+        "excluded": "inert",
+        "fragments": 1,
+        "inline": false,
+        "samples": [],
+        "sampling": "excluded"
+      },
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        242,
+        836,
+        16
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > div:nth-child(6)",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgba(16, 16, 16, 0.3)"
+        ],
+        [
+          0,
+          "none",
+          "rgba(16, 16, 16, 0.3)"
+        ],
+        [
+          0,
+          "none",
+          "rgba(16, 16, 16, 0.3)"
+        ],
+        [
+          0,
+          "none",
+          "rgba(16, 16, 16, 0.3)"
+        ]
+      ],
+      "fill": "rgba(239, 239, 239, 0.3)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgba(16, 16, 16, 0.3)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 14,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        242,
+        16,
+        16
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > div:nth-child(6) > button:nth-child(1)",
+      "shadow": "none",
+      "tag": "button",
+      "target": {
+        "excluded": "disabled",
+        "fragments": 1,
+        "inline": false,
+        "samples": [],
+        "sampling": "excluded"
+      },
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(239, 239, 239)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 14,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        48,
+        242,
+        16,
+        16
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > div:nth-child(6) > button:nth-child(2)",
+      "shadow": "none",
+      "tag": "button",
+      "target": {
+        "excluded": "pointer-events",
+        "fragments": 1,
+        "inline": false,
+        "samples": [],
+        "sampling": "excluded"
+      },
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        8,
+        282,
+        16,
+        18
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > x-tools:nth-child(7)",
+      "shadow": "none",
+      "tag": "x-tools",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(239, 239, 239)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 17,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        8,
+        282,
+        16,
+        16
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > x-tools:nth-child(7) >>> #inner",
+      "shadow": "none",
+      "tag": "button",
+      "target": {
+        "excluded": null,
+        "fragments": 1,
+        "inline": false,
+        "samples": [
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > x-tools:nth-child(7) >>> #inner",
+            "inside": true,
+            "x": 16,
+            "y": 290
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > x-tools:nth-child(7) >>> #inner",
+            "inside": true,
+            "x": 9.6,
+            "y": 283.6
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > x-tools:nth-child(7) >>> #inner",
+            "inside": true,
+            "x": 22.4,
+            "y": 283.6
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > x-tools:nth-child(7) >>> #inner",
+            "inside": true,
+            "x": 9.6,
+            "y": 296.4
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > x-tools:nth-child(7) >>> #inner",
+            "inside": true,
+            "x": 22.4,
+            "y": 296.4
+          }
+        ],
+        "sampling": "attempted"
+      },
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        1398,
+        836,
+        16
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > div:nth-child(8)",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(239, 239, 239)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 19,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        32,
+        1398,
+        16,
+        16
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(2) > div:nth-child(8) > button:nth-child(1)",
+      "shadow": "none",
+      "tag": "button",
+      "target": {
+        "excluded": null,
+        "fragments": 1,
+        "inline": false,
+        "samples": [],
+        "sampling": "outside"
+      },
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    }
+  ],
+  "schema": "eupal.measurement/1",
+  "scope": "main",
+  "scroll": [
+    0,
+    0
+  ],
+  "targetsVersion": 1,
+  "viewport": [
+    900,
+    800
+  ]
+}

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use snapshot::Snapshot;
 use std::{env, fs, process::ExitCode};
 
-const HELP: &str = "eupal skill\neupal views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--scope=CSS]\neupal attention FILE [rhythm|wrapping|focus|hierarchy ...]\neupal tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\neupal focus SESSION [KEY] [--attention]\neupal wrap-trial SESSION SELECTOR [--attention]\neupal measure SESSION [SCOPE] [--hierarchy]\neupal report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\neupal inspect SESSION SELECTOR FIELD [FIELD ...]\neupal screenshot SESSION [SELECTOR]\neupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
+const HELP: &str = "eupal skill\neupal views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\neupal attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\neupal tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\neupal focus SESSION [KEY] [--attention]\neupal wrap-trial SESSION SELECTOR [--attention]\neupal measure SESSION [SCOPE] [--hierarchy] [--targets]\neupal report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\neupal inspect SESSION SELECTOR FIELD [FIELD ...]\neupal screenshot SESSION [SELECTOR]\neupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
 type Error = (u8, String);
 
 fn execute(args: &[String]) -> Result<Value, Error> {
@@ -22,11 +22,14 @@ fn execute(args: &[String]) -> Result<Value, Error> {
                 scope: None,
                 dpr: None,
                 hierarchy: false,
+                targets: false,
                 full_page: false,
             };
             for a in args {
                 if a == "--hierarchy" {
                     opts.hierarchy = true
+                } else if a == "--targets" {
+                    opts.targets = true
                 } else if let Some(scope) = a.strip_prefix("--scope=") {
                     opts.scope = Some(scope.into())
                 } else if a == "--full-page" {
@@ -105,15 +108,18 @@ fn execute(args: &[String]) -> Result<Value, Error> {
         [cmd, session, rest @ ..] if cmd == "measure" => {
             let mut scope = None;
             let mut hierarchy = false;
+            let mut targets = false;
             for a in rest {
                 if a == "--hierarchy" {
                     hierarchy = true
+                } else if a == "--targets" {
+                    targets = true
                 } else if a.starts_with("--") || scope.replace(a.as_str()).is_some() {
                     return Err(bad(HELP.into()));
                 }
             }
             browser::Browser::for_session(session)
-                .and_then(|mut b| b.measure_with(scope.unwrap_or(":root"), hierarchy))
+                .and_then(|mut b| b.measure_with(scope.unwrap_or(":root"), hierarchy, targets))
                 .map_err(|e| (1, e))
         }
         [cmd, path, rest @ ..] if cmd == "report" && rest.len() <= 4 => {

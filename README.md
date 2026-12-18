@@ -4,6 +4,16 @@
 
 Eupal is a Rust CLI and MCP server for frontend teams and coding agents. Compare what people see with the headings Chrome exposes, the names it gives form controls and the path the Tab key takes. When a layout looks wrong, trace the rendered values back to CSS.
 
+## Try four instruments in your browser
+
+[Build the interactive page](site/README.md) with stable Rust and Python. Move two buttons apart, adjust the space between sections, resize a heading or follow the Tab key. Each example uses Eupal’s Rust core compiled to WebAssembly.
+
+For a first offline check, compare two 16 px buttons. With a 4 px gap their spacing circles overlap. The [target spacing guide](docs/targets.md) shows what changes at 8 px and how to inspect the actual hit samples.
+
+```sh
+cargo run --locked -p eupal -- report examples/targets.json targets intersection
+```
+
 ## Three matching titles. Two headings.
 
 ![Three account settings cards with visually matching titles](docs/hierarchy.png)

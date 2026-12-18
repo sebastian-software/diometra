@@ -288,3 +288,28 @@ fn scoped_hierarchy_replays_without_a_browser() {
             .success()
     );
 }
+
+#[test]
+fn spacing_distinguishes_a_missing_capture_from_an_empty_group() {
+    let path = "../examples/targets.json";
+    let args = ["report", path, "targets", "intersection", "1", "1"];
+    let result = run(&args);
+    assert_eq!(result["coverage"]["small"], 6);
+    assert_eq!(result["coverage"]["unsampled"], 1);
+    assert_eq!(result["total"], 2);
+    assert_eq!(
+        result["items"][0]["facts"]["examples"][0]["circleClearance"],
+        -4.
+    );
+    assert_eq!(run(&["attention", path, "targets"])["total"], 2);
+    assert_eq!(run(&args), result);
+    assert_eq!(
+        run(&["report", path, "targets", "absent"])["observed"],
+        false
+    );
+    assert!(
+        !invoke(&["report", "../examples/reading.json", "targets"])
+            .status
+            .success()
+    );
+}

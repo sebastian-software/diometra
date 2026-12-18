@@ -8,6 +8,8 @@ Use the [living ADRs](adr/README.md) for scope, rationale and open decisions. Th
 | --- | --- | --- |
 | core/src/lib.rs | Pure geometry, subpixel coordinates, finite inputs | Browser I/O, config, judgments |
 | core/src/hierarchy.rs and cli/src/browser/hierarchy.rs | [Scoped title peers and browser roles](hierarchy.md) | Inferring the intended document outline |
+| core/src/targets.rs and cli/src/measurement/targets.rs | [Directed spacing and sampled hit evidence](targets.md) | Conformance verdicts and arbitrary event handlers |
+| tools/playground.rs and site/ | [WebAssembly examples](../site/README.md) using the Rust core on a local DOM | Remote inspection and browser automation |
 | core/src/reading.rs | Semantic groups, signed gaps and line widths | Browser access and stylistic decisions |
 | core/src/labels.rs and cli/src/browser/labels.rs | [Single-control label evidence](keyboard.md), normalized comparison and optional hints | Inferring intent from proximity |
 | cli/src/browser/tab_order.rs | Bounded keyboard paths, segment images and replay records | Activating controls and resolving focus traps |

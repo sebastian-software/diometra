@@ -6,6 +6,7 @@ pub mod instruments;
 pub mod labels;
 pub mod reading;
 pub mod shadow;
+pub mod targets;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
     x: f64,

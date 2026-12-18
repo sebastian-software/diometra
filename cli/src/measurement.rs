@@ -1,5 +1,6 @@
 mod hierarchy;
 pub mod reading;
+mod targets;
 use eupal_core::{
     Rect,
     instruments::{self, Input, Line, Report},
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 #[serde(rename_all = "camelCase")]
 struct Row {
     parent: Option<usize>,
+    target: Option<targets::Target>,
     title: Option<hierarchy::Candidate>,
     heading: Option<reading::Heading>,
     section: Option<[f64; 2]>,
@@ -64,6 +66,8 @@ impl Row {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(rename = "targetsVersion")]
+    targets_version: Option<u32>,
     #[serde(rename = "hierarchyVersion")]
     hierarchy_version: Option<u32>,
     #[serde(rename = "readingVersion")]
@@ -76,6 +80,7 @@ struct Snapshot {
 }
 
 pub struct Measurement {
+    targets: Option<eupal_core::targets::Targets>,
     hierarchy: Option<eupal_core::hierarchy::Hierarchy>,
     snapshot: Snapshot,
     report: Report,
@@ -106,6 +111,7 @@ impl Measurement {
         )?;
         let reading = reading::analyze(&snapshot.rows)?;
         Ok(Self {
+            targets: targets::analyze(&snapshot)?,
             hierarchy: hierarchy::analyze(&snapshot)?,
             snapshot,
             report,
@@ -144,6 +150,9 @@ impl Measurement {
              "levelDifferences":h.index.count("levelDifference"),"roleDifferences":h.index.count("roleDifference"),
              "unpaired":h.index.count("unpaired"),"unknown":h.index.count("unknown")});
         }
+        if let Some(t) = self.target_summary() {
+            summary["targets"] = t
+        }
         summary
     }
 
@@ -160,6 +169,7 @@ impl Measurement {
         v["role"] = json!(a.role);
         v["control"] = json!(a.control);
         v["facts"] = match instrument {
+            "targets" => self.target_evidence(id),
             "hierarchy" => self.hierarchy_evidence(id),
             "rhythm" | "wrapping" | "focus" => self.reading_evidence(instrument, id),
             "surfaces" => {
@@ -202,6 +212,13 @@ impl Measurement {
             return Ok(self.summary());
         };
         let index = match name.as_str() {
+            "targets" => {
+                &self
+                    .targets
+                    .as_ref()
+                    .ok_or("targets unavailable, capture with --targets")?
+                    .index
+            }
             "hierarchy" => {
                 &self
                     .hierarchy
@@ -228,6 +245,9 @@ impl Measurement {
         }
         let mut v =
             json!({"schema":"eupal.report/1","instrument":name,"offset":offset,"limit":limit});
+        if name == "targets" {
+            v["coverage"] = json!(self.target_summary());
+        }
         if name == "stacking" {
             v["overlapScanTruncated"] = json!(self.report.truncated);
         }
