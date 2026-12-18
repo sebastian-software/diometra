@@ -2,11 +2,11 @@
 # Publish the exact archive from the inspector build or the standalone release kit.
 set -euo pipefail
 
-[[ $# -le 1 ]] || { echo "Usage: $0 [--dry-run]" >&2; exit 2; }
+[[ $# -le 1 ]] || { echo "Usage: $0 [--dry-run|--verify]" >&2; exit 2; }
 case "${1:-}" in
-  ""|--dry-run) ;;
+  ""|--dry-run|--verify) ;;
   --ci) [[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REF_TYPE:-} == tag ]] || exit 2 ;;
-  *) echo "Usage: $0 [--dry-run]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [--dry-run|--verify]" >&2; exit 2 ;;
 esac
 here=$(cd "$(dirname "$0")" && pwd)
 name=@diometra/inspector
@@ -44,7 +44,8 @@ tar -xOf "$archive" package/package.json | node -e '
 export npm_config_registry=$registry
 publish=(npm publish "./$archive" --ignore-scripts --access public --tag latest --registry="$registry")
 if [[ ${1:-} == --dry-run ]]; then
-  "${publish[@]}" --dry-run --offline
+  # A publish dry run can reject a version that is already in the local npm cache.
+  npm pack "./$archive" --dry-run --offline --ignore-scripts
   exit
 fi
 check_registry() {
@@ -88,11 +89,15 @@ async function check() {
 })().catch(err=>{console.error(err.message); process.exitCode=1})
 JS
 }
+if [[ ${1:-} == --verify ]]; then
+  check_registry after
+  echo "Verified $name@$version against the public npm registry"
+  exit
+fi
 state=$(check_registry before)
 if [[ "$state" == new ]]; then
   if [[ ${1:-} == --ci ]]; then
-    # The bootstrap tag is verification only, even on a stale registry response.
-    [[ "$version" != 0.2.0 ]] || { echo "Missing public bootstrap release" >&2; exit 1; }
+    [[ "$version" != 0.2.0 ]] || { echo "The bootstrap release already exists" >&2; exit 1; }
     publish+=(--provenance)
   else
     if ! npm whoami --registry="$registry" >/dev/null 2>&1; then

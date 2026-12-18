@@ -5,6 +5,11 @@ on:
     tags: ['inspector-v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      verify_published:
+        description: Test the public inspector archive instead of creating a new one
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +36,8 @@ jobs:
           if (process.env.GITHUB_REF_TYPE === 'tag') assert.equal(process.env.GITHUB_REF_NAME,'inspector-v'+v)
           JS
       - name: Test Rust and build packages
+        env:
+          VERIFY_PUBLISHED: ${{ inputs.verify_published || github.ref_name == 'inspector-v0.2.0' }}
         run: |
           rustup target add wasm32-unknown-unknown
           cargo test --workspace --locked
@@ -41,10 +48,11 @@ jobs:
           python3 -B tools/build_extension.py
           python3 -B tools/build_site.py
           version=$(node -p "require('./inspector/package.json').version")
-          if [[ "$GITHUB_REF" == refs/tags/inspector-v0.2.0 ]]; then
-            # This first release was already approved on npm. Exercise its exact bytes in Vite.
+          if [[ "$VERIFY_PUBLISHED" == true ]]; then
             npm pack "@diometra/inspector@$version" --ignore-scripts --pack-destination target
-            echo "72acd70a7ba367b0058b7a4012f63f69330f18f442645e6c30d39eda8dd15d82  target/diometra-inspector-0.2.0.tgz" | shasum -a 256 -c -
+            if [[ "$version" == 0.2.0 ]]; then
+              echo "72acd70a7ba367b0058b7a4012f63f69330f18f442645e6c30d39eda8dd15d82  target/diometra-inspector-0.2.0.tgz" | shasum -a 256 -c -
+            fi
           else
             (cd inspector && npm pack --pack-destination ../target)
           fi
@@ -52,6 +60,9 @@ jobs:
           archive="diometra-inspector-$version.tgz"
           (cd target && shasum -a 256 "$archive" > "$archive.sha256")
           bash target/publish-inspector.sh --dry-run
+          if [[ "$VERIFY_PUBLISHED" == true ]]; then
+            bash target/publish-inspector.sh --verify
+          fi
           node --test tools/check_store.mjs
       - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
         id: chrome
@@ -78,14 +89,14 @@ jobs:
             target/site/index.html
             target/skills/diometra/SKILL.md
       - name: Package the tested site for GitHub Pages
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.verify_published
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: target/pages
 
   pages:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.verify_published
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -101,7 +112,7 @@ jobs:
 
   npm:
     needs: build
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/inspector-v') && (github.ref_name == 'inspector-v0.2.0' || vars.PUBLISH_INSPECTOR_NPM == 'true')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/inspector-v') && github.ref_name != 'inspector-v0.2.0' && vars.PUBLISH_INSPECTOR_NPM == 'true'
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -114,7 +125,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: inspector
-      - name: Verify the first release or publish the tested archive with OIDC
+      - name: Publish the tested archive with OIDC
         run: bash publish-inspector.sh --ci
 
   chrome:

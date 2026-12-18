@@ -39,9 +39,11 @@ The demo opts into the experimental [WebMCP API](https://developer.chrome.com/do
 [The workflow](../.github/workflows/publish.yml) builds, tests and uploads one GitHub Actions artifact called `inspector` on pull requests, pushes to main, manual runs and `inspector-v*` tags. It includes the static site, skill, npm tarball, standalone JavaScript and extension ZIP. Run `node tools/check_extension.mjs` with `CHROME` pointing at Chrome for Testing after building the CLI, site, npm tarball and extension. The test uses a local fixture, a temporary profile, a real export, a simulated save picker and a Vite app under `target/`. Set `WEBMCP=1` to enable experimental browser features for that test process.
 
 The first release, [0.2.0](https://www.npmjs.com/package/@diometra/inspector/v/0.2.0),
-was published manually. Its tag downloads the public archive, checks the recorded
-SHA-256 before exercising it with Vite, then verifies SHA-512 against the registry.
-The tag never republishes that version. This check does not validate OIDC.
+was published manually. To verify the current version, run the workflow on
+`main` with `verify_published` selected. It downloads the public archive, checks
+SHA-512 against the registry and exercises it with Vite. For 0.2.0 it also
+checks the recorded SHA-256. Verification neither deploys Pages nor requests
+an OIDC token.
 
 For subsequent releases, bump the package and extension together and push a
 protected `inspector-vX.Y.Z` tag. The workflow compares the tag with both versions,
