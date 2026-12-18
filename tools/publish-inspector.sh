@@ -5,21 +5,31 @@ set -euo pipefail
 [[ $# -le 1 ]] || { echo "Usage: $0 [--dry-run]" >&2; exit 2; }
 case "${1:-}" in
   ""|--dry-run) ;;
+  --ci) [[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REF_TYPE:-} == tag ]] || exit 2 ;;
   *) echo "Usage: $0 [--dry-run]" >&2; exit 2 ;;
 esac
 here=$(cd "$(dirname "$0")" && pwd)
 name=@diometra/inspector
-version=0.2.0
-archive=diometra-inspector-$version.tgz
-registry=https://registry.npmjs.org/
-if [[ -f "$here/$archive" ]]; then
-  cd "$here"
-elif [[ -f "$here/../target/$archive" ]]; then
+if [[ $here == */tools && -f "$here/../inspector/package.json" ]]; then
   cd "$here/../target"
 else
-  echo "Missing $archive. Run (cd inspector && npm pack --pack-destination ../target) after building the project." >&2
+  cd "$here"
+fi
+shopt -s nullglob
+archives=(diometra-inspector-*.tgz)
+if [[ ${#archives[@]} != 1 ]]; then
+  echo "Expected exactly one diometra-inspector-*.tgz archive" >&2
   exit 1
 fi
+archive=${archives[0]}
+version=${archive#diometra-inspector-}
+version=${version%.tgz}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+if [[ ${1:-} == --ci && $GITHUB_REF_NAME != "inspector-v$version" ]]; then
+  echo "The release tag does not match the archive" >&2
+  exit 1
+fi
+registry=https://registry.npmjs.org/
 if [[ -f "$archive.sha256" ]]; then
   shasum -a 256 -c "$archive.sha256"
 fi
@@ -51,8 +61,17 @@ async function check() {
   const data = response.ok ? await response.json() : {}
   const published = data.versions?.[version]
   if (!published) {
-    if (phase === 'before' && !response.ok) return 'new'
-    if (phase === 'before') throw Error('Package already exists. Review the latest tag before publishing.')
+    if (phase === 'before') {
+      const latest = data['dist-tags']?.latest
+      if (latest) {
+        if (!/^\d+\.\d+\.\d+$/.test(latest)) throw Error('Check the existing latest tag before publishing.')
+        const next = version.split('.').map(Number)
+        const old = latest.split('.').map(Number)
+        const i = next.findIndex((part,i)=>part !== old[i])
+        if (i < 0 || next[i] < old[i]) throw Error('Refusing to move latest backwards.')
+      }
+      return 'new'
+    }
     return 'pending'
   }
   if (published.dist.integrity !== hash) throw Error('This version already contains a different archive.')
@@ -71,10 +90,16 @@ JS
 }
 state=$(check_registry before)
 if [[ "$state" == new ]]; then
-  if ! npm whoami --registry="$registry" >/dev/null 2>&1; then
-    npm login --auth-type=web --registry="$registry"
+  if [[ ${1:-} == --ci ]]; then
+    # The bootstrap tag is verification only, even on a stale registry response.
+    [[ "$version" != 0.2.0 ]] || { echo "Missing public bootstrap release" >&2; exit 1; }
+    publish+=(--provenance)
+  else
+    if ! npm whoami --registry="$registry" >/dev/null 2>&1; then
+      npm login --auth-type=web --registry="$registry"
+    fi
+    npm whoami --registry="$registry"
   fi
-  npm whoami --registry="$registry"
   "${publish[@]}"
   check_registry after
 fi

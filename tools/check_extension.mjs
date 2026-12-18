@@ -28,7 +28,7 @@ const http=createServer((req,res)=>{
   if (!file.startsWith(directory+sep)||!existsSync(file)||!statSync(file).isFile()) {
     res.writeHead(404);return res.end()
   }
-  const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'}
+  const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.jpg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2'}
   res.setHeader('content-type',mime[extname(file)] || 'application/octet-stream')
   res.end(readFileSync(file))
 })

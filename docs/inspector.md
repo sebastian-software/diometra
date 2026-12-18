@@ -36,19 +36,21 @@ The demo opts into the experimental [WebMCP API](https://developer.chrome.com/do
 
 ## Build and release
 
-[The workflow](../.github/workflows/inspector.yml) builds, tests and uploads one GitHub Actions artifact called `inspector` on pull requests, pushes to main, manual runs and `inspector-v*` tags. It includes the static site, skill, npm tarball, standalone JavaScript and extension ZIP. Run `node tools/check_extension.mjs` with `CHROME` pointing at Chrome for Testing after building the CLI, site, npm tarball and extension. The test uses a local fixture, a temporary profile, a real export, a simulated save picker and a Vite app under `target/`. Set `WEBMCP=1` to enable experimental browser features for that test process.
+[The workflow](../.github/workflows/publish.yml) builds, tests and uploads one GitHub Actions artifact called `inspector` on pull requests, pushes to main, manual runs and `inspector-v*` tags. It includes the static site, skill, npm tarball, standalone JavaScript and extension ZIP. Run `node tools/check_extension.mjs` with `CHROME` pointing at Chrome for Testing after building the CLI, site, npm tarball and extension. The test uses a local fixture, a temporary profile, a real export, a simulated save picker and a Vite app under `target/`. Set `WEBMCP=1` to enable experimental browser features for that test process.
 
-For the first public release of `@diometra/inspector@0.2.0`, download and
-extract the tested `inspector` artifact. From its root, run
-`bash publish-inspector.sh --dry-run` to check the package without logging in.
-Then run `bash publish-inspector.sh` in an interactive terminal. npm handles
-the login and second factor. The script publishes the existing archive with
-public access and verifies its SHA-512 integrity and the latest tag against
-the public registry. It also works as `tools/publish-inspector.sh` in a checkout
-with the archive under `target/`. This step only publishes the npm package.
+The first release, [0.2.0](https://www.npmjs.com/package/@diometra/inspector/v/0.2.0),
+was published manually. Its tag downloads the public archive, checks the recorded
+SHA-256 before exercising it with Vite, then verifies SHA-512 against the registry.
+The tag never republishes that version. This check does not validate OIDC.
 
-The npm and Chrome publishing jobs default to off. Use protected release tags and environments. A push of `inspector-v0.2.0` illustrates the tag format. Both package and manifest versions must match the tag. Bump both before each subsequent release. The publish jobs consume the tested archives.
+For subsequent releases, bump the package and extension together and push a
+protected `inspector-vX.Y.Z` tag. The workflow compares the tag with both versions,
+runs the tests and publishes the tested archive when enabled. The npm job needs
+no stored token. For a local check, place the archive, checksum and script from
+one Actions artifact in a directory and run `bash publish-inspector.sh --dry-run`.
+Without the flag, the interactive script can publish a new version with npm login
+and two-factor authentication.
 
 - **Chrome Web Store.** Upload the first ZIP through the [developer dashboard](https://developer.chrome.com/docs/webstore/api). Complete the listing, enable the Web Store API and add the [service account](https://developer.chrome.com/docs/webstore/service-accounts) to the publisher. Configure Google Workload Identity Federation for the repository and protected releases. Set `CWS_PROVIDER`, `CWS_SERVICE_ACCOUNT`, `CWS_PUBLISHER` and `CWS_ITEM` in the `chrome-web-store` environment. Set the repository variable `PUBLISH_INSPECTOR_CHROME=true` only once ready. The job obtains a short-lived access token, uploads the ZIP, checks processing and submits for review via the [v2 API](https://developer.chrome.com/docs/webstore/using-api). Store review and rollout can take longer. The unpacked development install still needs a manual reload. A store install receives browser updates. All executable JS and Wasm ship in the ZIP under the [Manifest V3 rules](https://developer.chrome.com/docs/extensions/develop/migrate/remote-hosted-code).
-- **npm.** Verify ownership of `@diometra` and configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for `@diometra/inspector`, repository `sebastian-software/diometra`, workflow `inspector.yml` and environment `npm`. Complete any required package bootstrap first. Set the repository variable `PUBLISH_INSPECTOR_NPM=true`. The workflow uses OIDC and public access with provenance.
-- **Site.** After a successful build on `main`, the workflow deploys only `target/site` to [diometra.dev](https://diometra.dev/) via GitHub Pages. Pull requests and release tags do not deploy the site.
+- **npm.** Verify ownership of `@diometra` and configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for `@diometra/inspector`, repository `sebastian-software/diometra`, workflow `publish.yml` and environment `npm`. Complete any required package bootstrap first. Set the repository variable `PUBLISH_INSPECTOR_NPM=true`. The workflow uses OIDC and public access with provenance.
+- **Site.** After a successful build on `main`, the workflow deploys only `target/pages` to [diometra.dev](https://diometra.dev/) via GitHub Pages. Pull requests and release tags do not deploy the site.

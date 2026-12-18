@@ -3,12 +3,50 @@ const header = $('header')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 function sizeHeader() {
   const ratio = reduceMotion.matches ? Number(scrollY >= 40) : Math.min(1, Math.max(0, scrollY / 80))
-  header.style.setProperty('--shrink', ratio)
+  header.style.setProperty('--island-open', 1 - ratio)
   header.classList.toggle('collapsed', ratio >= 0.5)
 }
 sizeHeader()
 addEventListener('scroll', sizeHeader, {passive:true})
 reduceMotion.addEventListener('change', sizeHeader)
+
+// The pre-rendered header uses native details on narrow screens.
+const menu = $('header details')
+document.addEventListener('click', event => {
+  if (menu.open && (!menu.contains(event.target) || event.target.closest('a'))) menu.open = false
+})
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menu.open) {
+    menu.open = false
+    menu.querySelector('summary').focus()
+  }
+})
+
+// Follow the live reading from the paper slip to each numbered station.
+// Route each bend through the space between sections so it never crosses the examples.
+function connectStations() {
+  const thread = $('#thread')
+  if (!thread.clientWidth) return
+  const origin = thread.getBoundingClientRect()
+  const at = (box, fraction = 0.5) => ({
+    x:box.left - origin.left + box.width / 2,
+    y:box.top - origin.top + box.height * fraction
+  })
+  let last = at($('.slip').getBoundingClientRect(), .88)
+  let d = `M${last.x} ${last.y}`
+  let previous = $('.opening')
+  for (const step of document.querySelectorAll('.step')) {
+    const next = at(step.querySelector('.station [aria-hidden]').getBoundingClientRect())
+    const bottom = previous.getBoundingClientRect().bottom - origin.top
+    const bend = (Math.max(bottom, last.y) + step.getBoundingClientRect().top - origin.top) / 2
+    d += ` V${bend-65} C${last.x} ${bend+25} ${next.x} ${bend-25} ${next.x} ${bend+65} V${next.y}`
+    previous = step
+    last = next
+  }
+  thread.querySelector('path').setAttribute('d', d)
+}
+const layout = new ResizeObserver(connectStations)
+for (const el of document.querySelectorAll('.opening,.slip,.step')) layout.observe(el)
 
 const tabs = [...document.querySelectorAll('[role=tab]')]
 const fields = [...document.querySelectorAll('#path input')]
@@ -37,6 +75,9 @@ function spacing(gap) {
   const distance = b.left - a.left
   const clearance = core.clearance(a.width, distance - a.width)
   const diameter = core.diameter()
+  $('#slip-result').textContent = clearance < 0 ? `Spacing circles overlap by ${-clearance} px.` :
+    clearance === 0 ? 'The spacing circles just touch.' : `${clearance} px between the circles.`
+  $('#compare').textContent = gap < 8 ? 'Try 8 px' : 'Try 4 px'
   const scale = 6
   const dx = distance * scale / 2
   const radius = diameter * scale / 2
@@ -116,8 +157,18 @@ function render() {
   instruments[active](Number(input?.value))
 }
 
+const lessons = {
+  spacing: ['How close is too close?', 'The buttons are 16 px wide. Draw a 24 px circle around the center of each one. The buttons sit apart, yet the circles overlap at the starting gap.', 'Move the slider until the circles just touch. How much space did you need?'],
+  rhythm: ['Which words belong together?', 'A heading should help you find the text it introduces. Here, each description sits 12 px below its heading.', 'Change the gap between sections. When does Privacy look closer to its own description than to the section above it?'],
+  wrap: ['Where does the last word land?', 'The text stays the same while you change its size. The browser decides where to break the line.', 'Watch the measured line widths below the heading. Can you leave a single word on the last line?'],
+  order: ['Where will Tab take you?', 'The fields appear in one order on screen. Their position in the document determines the keyboard path in this example.', 'Start at First name, press Tab twice, then align the fields and repeat.']
+}
 function select(tab) {
   active = tab.getAttribute('aria-controls')
+  const [question, lesson, experiment] = lessons[active]
+  $('#question').textContent = question
+  $('#lesson').textContent = lesson
+  $('#experiment').textContent = experiment
   for (const t of tabs) {
     t.tabIndex = t === tab ? 0 : -1
     t.setAttribute('aria-selected', t === tab)
@@ -143,7 +194,16 @@ for (const [i,tab] of tabs.entries()) {
     select(next)
   }
 }
-$('#try').onclick = () => $('[aria-selected=true]').focus({preventScroll:true})
+$('#try').onclick = event => {
+  event.preventDefault()
+  const tab = $('[aria-selected=true]')
+  tab.focus({preventScroll:true})
+  $('#instruments').scrollIntoView({block:'center'})
+}
+$('#compare').onclick = () => {
+  $('#gap').value = $('#gap').valueAsNumber < 8 ? 8 : 4
+  select($('#t-spacing'))
+}
 for (const slider of document.querySelectorAll('[type=range]')) slider.oninput = render
 $('#enlarge-minus').onclick = $('#pair').firstChild.onclick = () => { $('#gap').stepDown(); render() }
 $('#enlarge-plus').onclick = $('#pair').lastChild.onclick = () => { $('#gap').stepUp(); render() }
@@ -170,7 +230,8 @@ $('#copy').onclick = async () => {
   clearTimeout(copied)
   copied = setTimeout(() => { $('#copy').textContent = 'Copy commands' }, 2500)
 }
-window.addEventListener('resize',render)
+window.addEventListener('resize', render)
+document.fonts.ready.then(() => { render(); connectStations() })
 async function start() {
   const bytes = Uint8Array.from(atob('WASM_BASE64'), c => c.charCodeAt(0))
   const {instance} = await WebAssembly.instantiate(bytes)
