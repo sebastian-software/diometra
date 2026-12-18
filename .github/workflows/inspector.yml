@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,12 +43,13 @@ jobs:
         id: chrome
       - name: Test packed extension, landing page, Vite and snapshot replay
         env:
-          # Reuse the runner's installed Chrome sandbox for the separate testing binary.
-          CHROME_DEVEL_SANDBOX: /opt/google/chrome/chrome-sandbox
-          VERBOSE: 1
-          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
         run: |
-          test -u "$CHROME_DEVEL_SANDBOX"
+          # Chrome's helpers need the macOS app bundle layout. The tool cache
+          # stores Contents directly in its architecture directory.
+          bundle="$RUNNER_TEMP/Google Chrome for Testing.app"
+          ditto "${CHROME_PATH%/MacOS/*}" "$bundle/Contents"
+          export CHROME="$bundle/Contents/MacOS/Google Chrome for Testing"
           node tools/check_extension.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
