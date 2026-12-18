@@ -1,6 +1,7 @@
-((scope, select, readHeading, makePath) => {
+((scope, select, readHeading, makePath, hierarchy) => {
   const roots = select(scope)
   if (roots.length !== 1) return {matches: roots.length}
+  const elements = hierarchy && []
   const rows = [], path = makePath()
   const composedParent = el => el.assignedSlot || el.parentElement || el.getRootNode().host
   const root = roots[0]
@@ -82,6 +83,7 @@
         }
       }
       if (el===active && el.matches(':focus')) extra.focus=focus(el)
+      if (hierarchy) elements.push(el)
       rows.push({
         ...extra,
         parent, selector:path(el), tag:el.localName, role:el.getAttribute('role'),
@@ -100,5 +102,6 @@
     for (let i=children.length-1;i>=0;i--)
       stack.push([children[i], next, c.display === 'contents' ? display : c.display])
   }
-  return {schema:'eupal.measurement/1',readingVersion:1,scope,viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],rows}
+  const data = {schema:'eupal.measurement/1',readingVersion:1,scope,viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],rows}
+  return hierarchy ? hierarchy(data, elements, path, composedParent) : data
 })

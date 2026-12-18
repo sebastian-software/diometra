@@ -102,14 +102,24 @@ impl Measurement {
 
     // The target and a band of neighboring content in original PNG pixels.
     // Called only for a paired screenshot after checking the record IDs.
-    pub fn context_pixels(&self, id: usize, meta: &Value) -> Option<Value> {
-        let [x, y, w, h] = self.snapshot.rows.get(id)?.rect;
+    pub fn context_pixels(&self, id: usize, meta: &Value, hierarchy: bool) -> Option<Value> {
+        let [mut x, mut y, mut w, mut h] = self.snapshot.rows.get(id)?.rect;
+        if hierarchy && let Some(peer) = self.hierarchy.as_ref()?.comparisons.get(&id)?.peer {
+            let [px, py, pw, ph] = self.snapshot.rows.get(peer)?.rect;
+            w = (x + w).max(px + pw) - x.min(px);
+            h = (y + h).max(py + ph) - y.min(py);
+            x = x.min(px);
+            y = y.min(py);
+        }
         let [sx, sy] = self.snapshot.scroll;
         let clip = &meta["clip"];
         let left = clip["x"].as_f64()? - sx;
         let top = clip["y"].as_f64()? - sy;
         let cw = clip["width"].as_f64()?;
         let ch = clip["height"].as_f64()?;
+        if hierarchy && (x < left || y < top || x + w > left + cw || y + h > top + ch) {
+            return None;
+        }
         if x + w <= left || y + h <= top || x >= left + cw || y >= top + ch {
             return None;
         }
@@ -140,12 +150,15 @@ impl Measurement {
         if self.snapshot.reading_version != Some(1) {
             return Err("reading data unavailable, measure again".into());
         }
+        if topics.iter().any(|t| t == "hierarchy") && self.hierarchy.is_none() {
+            return Err("hierarchy unavailable, capture with --hierarchy".into());
+        }
         if !(1..=100).contains(&limit)
             || topics
                 .iter()
-                .any(|t| !matches!(t.as_str(), "rhythm" | "wrapping" | "focus"))
+                .any(|t| !matches!(t.as_str(), "rhythm" | "wrapping" | "focus" | "hierarchy"))
         {
-            return Err("choose rhythm, wrapping or focus and limit 1..100".into());
+            return Err("choose rhythm, wrapping, focus or hierarchy and limit 1..100".into());
         }
         let mut items = Vec::new();
         let mut total = 0;
@@ -160,6 +173,16 @@ impl Measurement {
                     }
                 }
             };
+            if let Some(c) = self.hierarchy.as_ref().and_then(|h| h.comparisons.get(&i)) {
+                add(
+                    "hierarchy",
+                    match c.status {
+                        "levelDifference" => Some("peer-heading-levels"),
+                        "roleDifference" => Some("peer-heading-roles"),
+                        _ => None,
+                    },
+                );
+            }
             if self.reading.links[i].relation == "section-children" {
                 add(
                     "rhythm",
@@ -185,6 +208,8 @@ impl Measurement {
                 )
             }
         }
-        Ok(json!({"schema":"eupal.attention/1","profile":"reading/1","total":total,"items":items}))
+        Ok(
+            json!({"schema":"eupal.attention/1","profile":if self.hierarchy.is_some() {"reading/2"}else{"reading/1"},"total":total,"items":items}),
+        )
     }
 }

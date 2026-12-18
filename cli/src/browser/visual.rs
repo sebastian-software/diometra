@@ -359,6 +359,9 @@ impl Browser {
                 }
                 if wants("accessibility") {
                     measured["accessibility"] = json!({"name":a["name"]["value"],"role":a["role"]["value"],"ignored":a["ignored"]});
+                    if a["role"]["value"] == "heading" {
+                        measured["accessibility"]["level"] = json!(super::hierarchy::level(a));
+                    }
                 }
             }
             if !traces.is_empty() {

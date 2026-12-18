@@ -49,6 +49,8 @@ All three are included in new `measure` and `views` records. The four original i
 
 ## Optional attention profile
 
+For [title comparisons](hierarchy.md), opt in to hierarchy during capture. Those measurements use reading/2 and add the hierarchy topic. The following defaults describe captures without hierarchy.
+
 Plain measurement and report contain facts. Call `attention` explicitly for the versioned `reading/1` review hints. The default is all three topics, up to 25 items in traversal order. Use limit 1–100. The optional boolean on focus and wrap_trial enables their own hints.
 
 | Observation | Trigger |

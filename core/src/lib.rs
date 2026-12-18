@@ -1,6 +1,7 @@
 //! Geometry and UI measurements over viewport-relative bounding rectangles, in CSS pixels.
 //! Optional review heuristics are isolated in attention. No browser or serialization dependencies.
 pub mod attention;
+pub mod hierarchy;
 pub mod instruments;
 pub mod labels;
 pub mod reading;

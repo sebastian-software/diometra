@@ -1,12 +1,30 @@
 # Eupal
 
-Measure rendered UI and trace CSS declarations from a running Chromium tab. Keep the numbers and the sources. Let the caller decide what should change.
+**See what a screenshot leaves out.**
 
-Eupal is a working name shortened from [Eupalinos of Megara](https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/tunnel-of-eupalinos). His team excavated a water tunnel on Samos from both ends. Eupal looks at a UI from two directions, from a declared value to the screen and from a rendered element back to its CSS.
+Eupal is a Rust CLI and MCP server for frontend teams and coding agents. Compare what people see with the headings Chrome exposes, the names it gives form controls and the path the Tab key takes. When a layout looks wrong, trace the rendered values back to CSS.
+
+## Three matching titles. Two headings.
+
+![Three account settings cards with visually matching titles](docs/hierarchy.png)
+
+Profile is a level 2 heading. Billing is a level 3 heading. Security is a paragraph. Someone navigating by headings can skip Security entirely.
+
+Open [the interactive example](examples/hierarchy.html) from a local checkout and switch to **Revised HTML**. The three titles become level 2 headings. The [browser test](tools/check_hierarchy.py) verifies that the card pixels stay identical.
+
+With stable Rust installed, replay the original Chrome measurement from the repository root.
+
+```sh
+cargo run --locked -p eupal -- report examples/hierarchy.json hierarchy outline
+```
+
+The [hierarchy guide](docs/hierarchy.md) shows how to check your own components and get both titles in one screenshot crop. You decide whether they belong at the same level.
+
+## How it works
 
 This is a local Rust prototype. The workspace contains a measurement library with no dependencies and a command-line executable that also serves MCP over stdio. The binary embeds its browser probes. It does not install a browser or change application source files.
 
-The [living decisions](docs/adr/README.md) explain Eupal’s scope and tradeoffs. The [implementation plan](docs/plans/rendered-ui.md) starts with a runnable Shadow DOM example where a field looks unchanged while its accessible name changes. It separates available tools from proposed accessibility workflows.
+The [product brief](docs/product.md) connects review questions to reproducible examples. The [living decisions](docs/adr/README.md) explain Eupal’s scope and tradeoffs. The [implementation plan](docs/plans/rendered-ui.md) starts with a runnable Shadow DOM example where a field looks unchanged while its accessible name changes. It separates available tools from proposed accessibility workflows.
 
 ## Inspect only what you need
 
@@ -166,3 +184,7 @@ Notes live in the page until stop, reload or navigation. Read them first. They a
 - CLI stdout contains one JSON result. Exit 0 means the request was answered, including unavailable data. Exit 1 indicates an I/O or capture failure, exit 2 a bad request or snapshot. Errors go to stderr. No design score or failure threshold is applied.
 
 See [the extraction plan](docs/architecture.md) for what to reuse, the browser boundary and test coverage.
+
+## The name
+
+Eupal takes its name from [Eupalinos of Megara](https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/tunnel-of-eupalinos). His team excavated a water tunnel on Samos from both ends. Eupal looks at a UI from two directions, from a declared value to the screen and from a rendered element back to its CSS.

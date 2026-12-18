@@ -28,14 +28,14 @@ fn tools() -> Value {
     let coord = json!({"type":"number","minimum":0});
     let rect = json!({"type":"object","properties":{"x":coord,"y":coord,"width":{"type":"number","minimum":1},"height":{"type":"number","minimum":1}},"required":["x","y","width","height"],"additionalProperties":false});
     json!({"tools":[
-        tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. Read images separately. Restores dimensions and scroll.",json!({"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"scope":string}),json!(["sizes"])),
+        tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. Read images separately. Restores dimensions and scroll.",json!({"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"hierarchy":{"type":"boolean"},"scope":string}),json!(["sizes"])),
         tool("crop","Crop a frozen shot in original image pixels. Add sourcePixels offset for locate. No live access.",json!({"shotId":rev,"region":rect}),json!(["shotId","region"])),
-        tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
+        tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus","hierarchy"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("wrap_trial","Experiment on one heading in a disposable tab. Temporarily varies font size and max-width and restores inline style. Can trigger app observers.",json!({"selector":string,"attention":{"type":"boolean"}}),json!(["selector"])),
         tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Read optional numbered shot IDs separately.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
-        tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Returns a measurementId and seven summaries.",json!({"scope":string}),json!([])),
-        tool("report","Read frozen summaries, list instrument groups, or page through a group's evidence. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking","rhythm","wrapping","focus"]},"group":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
+        tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"hierarchy":{"type":"boolean"}}),json!([])),
+        tool("report","Read frozen summaries, list instrument groups, or page through a group's evidence. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy"]},"group":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
         tool("inspect","Measure live by selector, shotId + element, or active review noteId. Selector plus limit returns a list in document order (up to 50, no trace, labels or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
@@ -130,7 +130,7 @@ impl State {
                             .ok_or("missing measurement row")?
                             as usize;
                         item["crop"] = m
-                            .context_pixels(row, &shot.meta)
+                            .context_pixels(row, &shot.meta, item["topic"] == "hierarchy")
                             .map_or(Value::Null, |region| json!({"shotId":id,"region":region}));
                     }
                 }
@@ -183,8 +183,14 @@ impl State {
                 } else {
                     ":root"
                 };
-                let m =
-                    crate::measurement::Measurement::decode(self.connect()?.measure_scope(scope)?)?;
+                let hierarchy = a
+                    .get("hierarchy")
+                    .map(|v| v.as_bool().ok_or("expected hierarchy boolean"))
+                    .transpose()?
+                    .unwrap_or(false);
+                let m = crate::measurement::Measurement::decode(
+                    self.connect()?.measure_with(scope, hierarchy)?,
+                )?;
                 let summary = m.summary();
                 let id = self.store.insert(Record::Measurement(Box::new(m)))?;
                 return Ok(json!({"measurementId":id,"summary":summary}));

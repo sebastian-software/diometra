@@ -1,4 +1,5 @@
 //! A single attached tab. No navigation or process management.
+mod hierarchy;
 mod interaction;
 mod labels;
 mod page;
@@ -166,14 +167,26 @@ impl Browser {
         Ok(r["result"]["value"].take())
     }
     pub fn measure_scope(&mut self, scope: &str) -> Answer {
-        let v = self.eval(&format!(
-            "{}({},{},{},{})",
+        self.measure_with(scope, false)
+    }
+    pub fn measure_with(&mut self, scope: &str, hierarchy: bool) -> Answer {
+        let probe = format!(
+            "{}({},{},{},{},{})",
             include_str!("browser/measure.js").trim(),
             json!(scope),
             include_str!("browser/select.js").trim(),
             include_str!("browser/heading.js").trim(),
-            include_str!("browser/path.js").trim()
-        ))?;
+            include_str!("browser/path.js").trim(),
+            if hierarchy {
+                include_str!("browser/hierarchy.js").trim()
+            } else {
+                "null"
+            }
+        );
+        if hierarchy {
+            return self.with_hierarchy(&probe);
+        }
+        let v = self.eval(&probe)?;
         if let Some(matches) = v.get("matches") {
             return Err(format!("expected one scope, matched {matches}"));
         }

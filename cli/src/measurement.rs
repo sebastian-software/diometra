@@ -1,3 +1,4 @@
+mod hierarchy;
 pub mod reading;
 use eupal_core::{
     Rect,
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 #[serde(rename_all = "camelCase")]
 struct Row {
     parent: Option<usize>,
+    title: Option<hierarchy::Candidate>,
     heading: Option<reading::Heading>,
     section: Option<[f64; 2]>,
     focus: Option<reading::Active>,
@@ -62,6 +64,8 @@ impl Row {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(rename = "hierarchyVersion")]
+    hierarchy_version: Option<u32>,
     #[serde(rename = "readingVersion")]
     reading_version: Option<u32>,
     schema: String,
@@ -72,6 +76,7 @@ struct Snapshot {
 }
 
 pub struct Measurement {
+    hierarchy: Option<eupal_core::hierarchy::Hierarchy>,
     snapshot: Snapshot,
     report: Report,
     reading: eupal_core::reading::Reading,
@@ -101,6 +106,7 @@ impl Measurement {
         )?;
         let reading = reading::analyze(&snapshot.rows)?;
         Ok(Self {
+            hierarchy: hierarchy::analyze(&snapshot)?,
             snapshot,
             report,
             reading,
@@ -133,6 +139,11 @@ impl Measurement {
             summary["wrapping"] = json!({"headings":t.wrapping.count("all"),"multiline":t.wrapping.count("multiline"),"unknown":t.wrapping.count("unknown")});
             summary["focus"] = json!({"active":t.focus.count("active")});
         }
+        if let Some(h) = &self.hierarchy {
+            summary["hierarchy"] = json!({"titles":h.index.count("all"),"pairs":h.index.count("pairs"),
+             "levelDifferences":h.index.count("levelDifference"),"roleDifferences":h.index.count("roleDifference"),
+             "unpaired":h.index.count("unpaired"),"unknown":h.index.count("unknown")});
+        }
         summary
     }
 
@@ -149,6 +160,7 @@ impl Measurement {
         v["role"] = json!(a.role);
         v["control"] = json!(a.control);
         v["facts"] = match instrument {
+            "hierarchy" => self.hierarchy_evidence(id),
             "rhythm" | "wrapping" | "focus" => self.reading_evidence(instrument, id),
             "surfaces" => {
                 json!({"depth":f.depth,"fill":a.fill,"image":a.image,"radii":a.radii,"edges":a.edges,
@@ -190,6 +202,13 @@ impl Measurement {
             return Ok(self.summary());
         };
         let index = match name.as_str() {
+            "hierarchy" => {
+                &self
+                    .hierarchy
+                    .as_ref()
+                    .ok_or("hierarchy unavailable, capture with --hierarchy")?
+                    .index
+            }
             "rhythm" | "wrapping" | "focus" if self.snapshot.reading_version != Some(1) => {
                 return Err("reading data unavailable, measure again".into());
             }
@@ -224,7 +243,11 @@ impl Measurement {
                     .iter()
                     .skip(offset)
                     .take(limit)
-                    .map(|&id| self.evidence(&name, id))
+                    .map(|&id| if name == "hierarchy" && key == "outline" {
+                        self.outline(id)
+                    } else {
+                        self.evidence(&name, id)
+                    })
                     .collect::<Vec<_>>()
             );
         } else {

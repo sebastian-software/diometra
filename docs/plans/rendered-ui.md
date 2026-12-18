@@ -2,7 +2,7 @@
 
 **First outcome.** A reviewer selects a field in a screenshot and learns which visible label belongs to it, what Chrome calls it, where Tab lands and which parts of the answer are uncertain. They can inspect the evidence again after the page changes.
 
-The [decisions](../adr/README.md) own the rationale. This is the delivery order, starting from commit `42cfa0e`. Packages 1 and 2 are available in the [keyboard guide](../keyboard.md). Package names describe work and do not reserve CLI commands or schemas.
+The [decisions](../adr/README.md) own the rationale. This is the delivery order, starting from commit `42cfa0e`. Packages 1–3 are available in the [keyboard](../keyboard.md) and [hierarchy](../hierarchy.md) guides. The [product brief](../product.md) pairs each upcoming question with a demonstration and a counterexample. Package names describe work and do not reserve CLI commands or schemas.
 
 ## Run the baseline
 
@@ -23,9 +23,9 @@ python3 -B tools/check_labels.py
 
 The [fixture](../../examples/labels.js) has a visible Email label and a conflicting Phone name in an open shadow root. The [check](../../tools/check_labels.py) removes the override, verifies that the name changes while geometry stays fixed, replays the old inspection and follows Tab to Email, Tab to Continue, Shift+Tab back to Email. PNG byte equality is diagnostic. The check now verifies the discovered relationship, including inspection from screenshot coordinates. [Tab-order tests](../../tools/check_tab_order.py) cover forward and reverse walks, visual ordering, focus cycles, layout changes and scrolling. [HTML Plus integration](../../tools/check_htmlplus.py) compares host and internal controls on a local checkout.
 
-## Next change · scoped semantics
+## Next change · target spacing
 
-Start with two adjacent article titles in a single section. Collect their role, level, layout and section ownership within a requested scope. Use the existing single-target inspection as a reference. Measure the additional browser calls before expanding the probe. Test a visually identical pair with different ranks, a paragraph styled like a title, an intentional subtitle and a large price. Report uncertainty where no reliable peer group exists.
+Ask which small controls need a closer look. Show the same pair of controls with generous spacing and then crowded together. Start with existing rectangles and control candidates. Compare potential targets under the [WCAG spacing exception](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html), then sample hit regions where layout evidence is ambiguous. Include a text link and a padded icon button as controls. Preserve uncertainty when the effective hit area is unknown. A size threshold alone cannot decide the outcome.
 
 ## Delivery sequence
 
@@ -35,7 +35,7 @@ Numbers give a suggested order. The prerequisite column identifies actual depend
 | --- | --- | --- |
 | 1 · Field labels | Delivered | [Single-target comparison and replay](../../tools/check_labels.py) with an optional html+ test. |
 | 2 · Tab order | Delivered | [Bounded paths](../../cli/src/browser/tab_order.rs) with reverse traversal, group comparisons, explicit stop reasons and optional annotated viewports. |
-| 3 · Scoped semantics | 1 for association semantics | Batch a selected group. Compare adjacent article titles using role, level, relative type, geometry and containment. Flag a styled paragraph among peer headings for review. Keep a large price and an intentional subtitle as controls. Extend to fieldsets and landmarks after these cases work. |
+| 3 · Scoped semantics | Delivered for title peers | [Interactive example](../../examples/hierarchy.html) and [Chrome check](../../tools/check_hierarchy.py) compare heading levels, role differences and owner labels. General landmark and fieldset inference remains open. |
 | 4 · Target spacing | Existing measurement rows | Compare candidate hit areas and nearby targets, with evidence for inline links, overlapping controls and exceptions. Show a small isolated control beside a crowded example. Distinguish bounding rectangles from verified hit areas. |
 | 5 · State consistency | 2 for paths, 1 for naming comparisons | In a resettable fixture compare the effect of click and role-appropriate keys. Check panel visibility against expanded state, error association and focus return. Detect a no-op key handler. Never activate arbitrary page controls. |
 | 6 · Existing audit results | 3 for verified group attribution | Try a local axe result against the [rule map](rules.md). Preserve incomplete and unmatched entries, detect stale identity, and show one merged finding with original sources. Use [ADR-0008](../adr/0008-reuse.md) to decide whether to embed anything. |
@@ -59,6 +59,7 @@ cargo test --workspace --locked
 cargo build --release --locked
 python3 -B tools/check_labels.py
 python3 -B tools/check_tab_order.py
+python3 -B tools/check_hierarchy.py
 python3 -B tools/check_reading.py
 ```
 

@@ -267,3 +267,24 @@ fn focus_evidence_survives_without_chrome() {
         "focus-hit-mismatch"
     );
 }
+
+#[test]
+fn scoped_hierarchy_replays_without_a_browser() {
+    let path = "../examples/hierarchy.json";
+    let items = run(&["report", path, "hierarchy", "outline"]);
+    assert_eq!(items["items"][0]["level"], 2);
+    assert_eq!(items["items"][1]["level"], 3);
+    assert_eq!(items["items"][2]["role"], "paragraph");
+    let pair = run(&["report", path, "hierarchy", "pairs", "1", "1"]);
+    assert_eq!(pair["total"], 2);
+    assert_eq!(pair["items"][0]["facts"]["peer"]["selector"], "#profile");
+    let review = run(&["attention", path, "hierarchy"]);
+    assert_eq!(review["items"][0]["reason"], "peer-heading-levels");
+    assert_eq!(review["items"][1]["reason"], "peer-heading-roles");
+    assert!(!invoke(&["report", READING, "hierarchy"]).status.success());
+    assert!(
+        !invoke(&["attention", READING, "hierarchy"])
+            .status
+            .success()
+    );
+}

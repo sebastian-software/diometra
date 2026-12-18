@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Same pixels, different headings · Eupal</title>
+<style>
+* { box-sizing:border-box; margin:0 }
+:root { color:#102f28; background:#fffefa; font:16px/1.5 system-ui,sans-serif }
+body { width:min(948px,93%); margin:auto; padding-bottom:48px }
+header, .bar {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header {padding:22px 0;border-bottom:1px solid #d5ded8}
+header strong {display:flex;align-items:center;gap:9px;font-size:23px;letter-spacing:-.8px}
+a {color:inherit;text-underline-offset:4px}
+header a {font-size:14px;font-weight:600}
+h1 {font:normal clamp(40px,6.6vw,72px)/1.07 Georgia,serif;letter-spacing:-.047em;margin:40px 0 16px}
+em {color:#116748}
+.lead {font-size:clamp(17px,2vw,20px);color:#36594e;max-width:65ch;text-wrap:pretty}
+.bar {margin:34px 0 12px}
+.caption {font:600 14px/1.5 system-ui}
+.controls {display:flex;gap:4px;border:1px solid #b5c9bf;background:white;padding:3px;border-radius:10px}
+button {border:none;background:none;border-radius:7px;min-height:40px;padding:8px 14px;font:600 14px system-ui;color:inherit;cursor:pointer}
+button:hover {background:#ebf1ef}
+button[aria-pressed=true] {color:white;background:#154c3b}
+:focus-visible {outline:3px solid #935011;outline-offset:3px}
+#settings, #roles {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:24px}
+#settings {background:#edf3eb;border-radius:14px}
+article {background:white;padding:22px;border:1px solid #d6e0d6;border-radius:12px}
+.title {font:650 22px/28px system-ui;letter-spacing:-.4px;margin-bottom:8px}
+small {display:block;font:500 14px/22px system-ui;color:#50685f}
+article svg {display:block;width:32px;height:32px;margin-bottom:22px;color:#167452;
+  fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+#roles {list-style:none;padding-block:16px 22px}
+#roles li {display:flex;align-items:center;gap:8px}
+#roles b {font-weight:550;font-size:14px}
+code {font:500 14px/1.5 ui-monospace,monospace}
+#roles code {background:#dcf4e3;color:#0b5330;border-radius:5px;padding:3px 7px}
+#roles .different code {background:#ffe5cb;color:#713400}
+#result {max-width:73ch;min-height:3em;text-wrap:pretty}
+footer {margin-top:30px;border-top:1px solid #d5ded8;padding-top:20px}
+footer code {display:block;margin:10px 0 14px;background:#102f28;color:#e3f7de;padding:14px 18px;border-radius:8px;overflow-wrap:anywhere}
+footer p {font-size:14px;color:#405951}
+@media (max-width:740px) {
+  h1 {margin-top:26px;text-wrap:balance}
+  body{width:90%}
+  #settings,#roles {grid-template-columns:1fr;padding:12px;gap:9px}
+  article {padding:14px 12px 14px 56px;position:relative}
+  article svg {width:26px;height:26px;position:absolute;left:15px;top:18px}
+  .title {font-size:19px;line-height:24px;margin:0}
+  .bar {margin-top:22px}
+  #roles li {justify-content:space-between}
+  #result {min-height:6em}
+}
+</style>
+</head>
+<body>
+<header>
+  <strong><svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#146c4c" stroke-width="3"><path d="M12 3H3v26h9M20 3h9v26h-9M9 10h14M9 16h10M9 22h14"/></svg>Eupal</strong>
+  <a href="https://github.com/sebastian-software/eupal">View on GitHub ↗</a>
+</header>
+<main>
+<h1>Same pixels. <em>Different headings.</em></h1>
+<p class="lead">These three titles look alike. Chrome exposes only two as headings. Switch the HTML to see what Eupal can catch in a UI review.</p>
+<div class="bar">
+  <p class="caption">Account settings</p>
+  <div class="controls" role="group" aria-label="Compare markup">
+    <button id="original" aria-pressed="true">Original HTML</button>
+    <button id="revised" aria-pressed="false">Revised HTML</button>
+  </div>
+</div>
+    <section id="settings">
+      <article><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="10" r="6"/><path d="M5 28a11 10 0 0 1 22 0"/></svg>
+        <h2 class="title" id="profile">Profile</h2><small>Name and photo</small></article>
+      <article><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="6" width="26" height="20" rx="3"/><path d="M3 13h26M8 21h5"/></svg>
+        <h3 class="title" id="billing">Billing</h3><small>Invoices and payments</small></article>
+      <article><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 27 7v8q0 9-11 14Q5 24 5 15V7Z M11 15l4 4 7-7"/></svg>
+        <p class="title" id="security">Security</p><small>Password and sign-in</small></article>
+    </section>
+<div aria-live="polite" aria-atomic="true">
+  <ul id="roles" aria-label="Title elements in this example"></ul>
+  <p id="result"></p>
+</div>
+</main>
+<footer>
+  <h2 class="caption">Replay the original measurement</h2>
+  <code>cargo run --locked -p eupal -- report examples/hierarchy.json hierarchy outline</code>
+  <p>Run this from the <a href="https://github.com/sebastian-software/eupal">Eupal checkout</a> with Rust installed. The demo switches real HTML tags. The command reads the saved Chrome measurement. <a href="https://github.com/sebastian-software/eupal/blob/main/docs/hierarchy.md">How Eupal compares titles</a></p>
+</footer>
+<script>
+const original = document.querySelector('#original')
+const revised = document.querySelector('#revised')
+function show(usePeers) {
+  original.setAttribute('aria-pressed',String(!usePeers))
+  revised.setAttribute('aria-pressed',String(usePeers))
+  const list = document.querySelector('#roles')
+  list.replaceChildren()
+  document.querySelectorAll('#settings .title').forEach((el,i) => {
+    const tag = usePeers ? 'h2' : ['h2','h3','p'][i]
+    const node = document.createElement(tag)
+    node.id = el.id
+    node.className = el.className
+    node.textContent = el.textContent
+    el.replaceWith(node)
+    const item = document.createElement('li')
+    if (tag !== 'h2') item.className = 'different'
+    const name = document.createElement('b')
+    name.textContent = node.textContent
+    const code = document.createElement('code')
+    code.textContent = '<'+tag+'>'
+    item.append(name,code)
+    list.append(item)
+  })
+  document.querySelector('#result').textContent = usePeers
+    ? 'All three titles now appear as level 2 headings. The cards look exactly the same. In this example, the three settings are peers.'
+    : 'Profile is a level 2 heading. Billing sits one level deeper. Security is a paragraph, so someone navigating by headings can skip it entirely.'
+}
+original.onclick = () => show(false)
+revised.onclick = () => show(true)
+show(false)
+</script>
+</body>
+</html>
