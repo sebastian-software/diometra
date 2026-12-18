@@ -115,6 +115,7 @@ fn stdio_server_handles_multiple_requests_without_starting_a_browser() {
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "diometra");
     let tools = replies[1]["result"]["tools"].as_array().unwrap();
     for name in [
+        "overview",
         "views",
         "crop",
         "wrap_trial",

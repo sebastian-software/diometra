@@ -31,6 +31,11 @@ fn tools() -> Value {
     let coord = json!({"type":"number","minimum":0});
     let rect = json!({"type":"object","properties":{"x":coord,"y":coord,"width":{"type":"number","minimum":1},"height":{"type":"number","minimum":1}},"required":["x","y","width","height"],"additionalProperties":false});
     json!({"tools":[
+        tool("overview","Start an open UI review with one PNG, measured attention hints and coverage. Default reads the current viewport without keys. A size temporarily resizes a dedicated tab. Only set tabSteps for intended real Tab navigation in a disposable tab. It can change focus, scroll and page state.",json!({
+            "size":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}},
+            "tabSteps":{"type":"integer","minimum":1,"maximum":12},
+            "hierarchy":{"type":"boolean","description":"Include heading comparisons, up to 128 title candidates."}
+        }),json!([])),
         tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. Read images separately. Restores dimensions and scroll.",json!({"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"},"scope":string,"freezeCss":freeze_css}),json!(["sizes"])),
         tool("crop","Crop a frozen shot in original image pixels. Add sourcePixels offset for locate. No live access.",json!({"shotId":rev,"region":rect}),json!(["shotId","region"])),
         tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus","hierarchy","targets"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
@@ -187,6 +192,26 @@ impl State {
             self.store.room()?
         }
         match name {
+            "overview" => {
+                let opts: crate::browser::overview::Options =
+                    serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
+                opts.validate()?;
+                self.store
+                    .reserve(2 + usize::from(opts.tab_steps.is_some()))?;
+                let mut result = self.connect()?.overview(&opts)?;
+                let mid = self
+                    .store
+                    .insert(Record::Measurement(Box::new(result.measurement)))?;
+                result.shot.meta["measurementId"] = json!(mid);
+                let sid = self.store.insert(Record::Screenshot(result.shot))?;
+                result.digest["measurementId"] = json!(mid);
+                result.digest["shotId"] = json!(sid);
+                if let Some(path) = result.path {
+                    result.digest["keyboard"]["pathId"] =
+                        json!(self.store.insert(Record::TabOrder(path))?);
+                }
+                return Ok(result.digest);
+            }
             "views" => {
                 let opts: crate::browser::views::Views =
                     serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
@@ -492,7 +517,8 @@ impl State {
                             content.push(json!({"type":"image","mimeType":"image/png","data":png}))
                         }
                         if let Some(id) = v.get("shotId")
-                            && v["schema"] == "diometra.screenshot/1"
+                            && (v["schema"] == "diometra.screenshot/1"
+                                || v["schema"] == "diometra.overview/1")
                             && let Ok(s) = self.store.shot(id)
                         {
                             content
@@ -543,6 +569,31 @@ pub fn run(session: Option<String>, shared_file: Option<std::path::PathBuf>) -> 
 mod snapshot_tests {
     use super::*;
     #[test]
+    fn overview_validates_and_reserves_all_records_before_connecting() {
+        let mut state = State::default();
+        for args in [
+            json!({"tabSteps":0}),
+            json!({"tabSteps":13}),
+            json!({"tabSteps":true}),
+            json!({"size":[0,390]}),
+            json!({"size":[8192,8192]}),
+            json!({"tabs":3}),
+        ] {
+            assert!(state.tool("overview", &args).is_err());
+        }
+        for _ in 0..62 {
+            state.store.insert(Record::Inspection(Value::Null)).unwrap();
+        }
+        assert!(
+            state
+                .tool("overview", &json!({"tabSteps":3}))
+                .unwrap_err()
+                .contains("session limit")
+        );
+        assert!(state.browser.is_none());
+    }
+
+    #[test]
     fn snapshot_inputs_are_explicit_before_connecting() {
         let mut state = State::default();
         for args in [
@@ -582,6 +633,7 @@ mod snapshot_tests {
         let list = state.available();
         assert_eq!(list["tools"].as_array().unwrap().len(), 4);
         for name in [
+            "overview",
             "screenshot",
             "inspect",
             "measure",

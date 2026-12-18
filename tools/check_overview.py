@@ -1,0 +1,107 @@
+"""Exercise overview against paired fixtures with a disposable Chrome per revision."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import struct
+import tempfile
+import time
+
+import bench_header as m
+from chrome_mcp import session
+from open_review import FIXTURES, images
+
+OUTPUT = Path("target/review-cases/overview")
+
+
+def verify(case, variant, image):
+    original = variant == "before"
+    url = (FIXTURES / (case + ".html")).as_uri() + ("" if original else "?fixed")
+    mobile = case in ("heading", "spacing")
+    with session(url, ready="body[data-ready]", width=580):
+        if case == "tabs":
+            for args in ({"tabSteps": 0}, {"tabSteps": 13}, {"tabSteps": True}, {"size": [0, 100]},
+                         {"size": [8192, 8192]}, {"tabStep": 1}):
+                m.call("overview", expect_error=True, **args)
+            passive = m.tool("overview")
+            assert passive["keyboard"]["coverage"] == "not-run" and "next" in passive["keyboard"]
+            assert m.tool("focus")["shots"][0]["focus"]["active"] is None
+        options = dict(size=[390, 540]) if mobile else dict(tabSteps=3)
+        start = time.monotonic()
+        result = m.tool("overview", **options)
+        elapsed = (time.monotonic() - start) * 1000
+        png = result.pop("png")
+        ids = dict(shotId=result["shotId"], measurementId=result["measurementId"])
+        assert m.tool("read", id=ids["shotId"])["png"] == png
+        if mobile:
+            assert png == image
+            assert m.tool("inspect", selector="main", fields=["geometry"])["viewport"]["width"] == 580
+        else:
+            width, height = struct.unpack(">II", image[16:24])
+            crop = m.tool("crop", shotId=ids["shotId"], region=dict(x=0, y=0, width=width, height=height))
+            assert crop["png"] == image
+        prefix = case + "-" + variant
+        (OUTPUT / (prefix + ".json")).write_text(json.dumps(result, indent=2))
+        (OUTPUT / (prefix + ".png")).write_bytes(png)
+        print(prefix, round(elapsed), "ms", len(json.dumps(result)), "JSON characters", flush=True)
+        layout = result["layout"]
+        hints = m.tool("attention", **ids)
+        assert [h["reason"] for h in layout["items"]] == [h["reason"] for h in hints["items"]]
+        for hint in hints["items"]:
+            assert m.tool("crop", **hint["crop"])["png"]
+        if original and case == "spacing":
+            facts = layout["items"][0]["evidence"]["facts"]
+            assert (facts["beforeGroup"], facts["headingToBody"]) == (4, 16)
+        if mobile:
+            reason = "many-heading-lines" if case == "heading" else "group-gap-inversion"
+            assert [i["reason"] for i in layout["items"]] == ([reason] if original else [])
+        else:
+            path = m.tool("read", id=result["keyboard"]["pathId"])
+            assert path["attention"] == result["keyboard"]["attention"]
+            reasons = [i["reason"] for i in path["attention"]["items"]]
+            assert reasons == (["visual-backtrack"] if original and case == "tabs" else [])
+        if case == "label":
+            field, = result["fields"]["items"]
+            assert field["name"] == ("" if original else "Email")
+            assert field["attention"] == ([dict(reason="unnamed-textbox")] if original else [])
+            saved = m.tool("inspect", shotId=ids["shotId"], element=field["element"], fields=["geometry"])
+            assert saved["data"]["tag"] == "input"
+        if case == "tabs":
+            assert path["steps"][0].get("node") is None
+            assert result["keyboard"]["stops"][0]["name"] == ("Edit tickets" if original else "Edit date")
+        for record in [*ids.values(), result["keyboard"].get("pathId")]:
+            if record:
+                m.tool("release", id=record)
+
+
+def responsive_controls():
+    # The visual order reverses at the mobile width only. Read the actual
+    # keyboard path there before viewport restoration, including field scope.
+    with tempfile.TemporaryDirectory() as directory:
+        page = Path(directory) / "responsive.html"
+        page.write_text("""<!doctype html><meta charset="utf-8">
+        <style>form{display:flex} @media(max-width:450px){#date{order:-1}}</style>
+        <h1>Visit</h1><form><button>Tickets</button><button id="date">Date</button></form>
+        """ + '<input value="DO-NOT-RETURN">' * 8)
+        with session(page.as_uri(), width=800):
+            mobile = m.tool("overview", size=[390, 540], tabSteps=2, hierarchy=True)
+            assert mobile["coverage"]["hierarchy"]
+            assert mobile["keyboard"]["attention"]["items"] == [dict(reason="visual-backtrack", step=2)]
+            assert mobile["fields"]["omitted"] == 2 and len(mobile["fields"]["items"]) == 6
+            assert "DO-NOT-RETURN" not in str(mobile["fields"])
+            path = m.tool("read", id=mobile["keyboard"]["pathId"])
+            assert [step["view"][2] for step in path["steps"]] == [390, 390, 390]
+            assert m.tool("overview")["viewport"]["width"] == 800
+        with session(page.as_uri(), width=800):
+            assert not m.tool("overview", tabSteps=2)["keyboard"]["attention"]["items"]
+
+
+if __name__ == "__main__":
+    OUTPUT.mkdir(exist_ok=True, parents=True)
+    manifest = {}
+    for case, variant, image in images(OUTPUT.parent):
+        verify(case, variant, image)
+        stem = case + "-" + variant
+        manifest[stem] = dict(image=sha256(image).hexdigest(),
+                              evidence=sha256((OUTPUT / (stem + ".json")).read_bytes()).hexdigest())
+    responsive_controls()
+    (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))

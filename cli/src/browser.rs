@@ -2,6 +2,7 @@
 mod hierarchy;
 mod interaction;
 mod labels;
+pub mod overview;
 mod page;
 mod sources;
 pub mod tab_order;

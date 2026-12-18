@@ -103,6 +103,44 @@ impl Browser {
         result
     }
 
+    pub(super) fn paired_view(
+        &mut self,
+        [w, h]: [u32; 2],
+        scope: &str,
+        hierarchy: bool,
+        targets: bool,
+        screenshot: &Value,
+    ) -> Result<(Shot, Value), String> {
+        // Discard the whole pair if a font, lazy asset or responsive transition
+        // moves boxes during acquisition. Never combine evidence across retries.
+        let mut attempts = 0;
+        loop {
+            attempts += 1;
+            self.settle()?;
+            let facts = self.measure_with(scope, hierarchy, targets)?;
+            let mut shot = match self.screenshot(screenshot) {
+                Err(e) if attempts < 3 && e.starts_with("geometry changed") => continue,
+                other => other?,
+            };
+            let check = self.measure_with(scope, hierarchy, targets);
+            let ok = shot.meta["viewport"]["width"] == w
+                && shot.meta["viewport"]["height"] == h
+                && facts["viewport"] == json!([w, h])
+                && facts["scroll"]
+                    == json!([shot.meta["viewport"]["x"], shot.meta["viewport"]["y"]])
+                && check.as_ref() == Ok(&facts);
+            if ok {
+                shot.meta["attempts"] = json!(attempts);
+                return Ok((shot, facts));
+            }
+            shot.release(self);
+            check?;
+            if attempts == 3 {
+                return Err(format!("unstable {w}x{h} view after three attempts"));
+            }
+        }
+    }
+
     pub fn views(&mut self, options: &Views) -> Result<Vec<(Shot, Value)>, String> {
         options.validate()?;
         let mut results = vec![];
@@ -111,37 +149,13 @@ impl Browser {
                 b.resize(w, h, options.dpr.unwrap_or(1) as f64)?;
                 b.eval("scrollTo({left:0,top:0,behavior:'instant'});true")?;
                 let scope = options.scope.as_deref().unwrap_or(":root");
-                // Discard the whole pair if a font, lazy asset or responsive transition
-                // moves boxes during acquisition. Never combine evidence across retries.
-                let mut attempts = 0;
-                loop {
-                    attempts += 1;
-                    b.settle()?;
-                    let facts = b.measure_with(scope, options.hierarchy, options.targets)?;
-                    let mut shot = match b.screenshot(
-                        &json!({"fullPage":options.full_page,"freezeCss":options.freeze_css}),
-                    ) {
-                        Err(e) if attempts < 3 && e.starts_with("geometry changed") => continue,
-                        other => other?,
-                    };
-                    let check = b.measure_with(scope, options.hierarchy, options.targets);
-                    let ok = shot.meta["viewport"]["width"] == w
-                        && shot.meta["viewport"]["height"] == h
-                        && facts["viewport"] == json!([w, h])
-                        && facts["scroll"]
-                            == json!([shot.meta["viewport"]["x"], shot.meta["viewport"]["y"]])
-                        && check.as_ref() == Ok(&facts);
-                    if ok {
-                        shot.meta["attempts"] = json!(attempts);
-                        results.push((shot, facts));
-                        break;
-                    }
-                    shot.release(b);
-                    check?;
-                    if attempts == 3 {
-                        return Err(format!("unstable {w}x{h} view after three attempts"));
-                    }
-                }
+                results.push(b.paired_view(
+                    [w, h],
+                    scope,
+                    options.hierarchy,
+                    options.targets,
+                    &json!({"fullPage":options.full_page,"freezeCss":options.freeze_css}),
+                )?);
             }
             Ok(())
         });

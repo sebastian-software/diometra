@@ -121,6 +121,13 @@ impl Shot {
             "viewport":viewport,"dpr":self.meta["dpr"],"observedAtMs":self.meta["observedAtMs"]}),
         )
     }
+    pub(super) fn fields(&self) -> impl Iterator<Item = usize> + '_ {
+        self.boxes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| (b["field"] == true).then_some(i))
+    }
+
     pub fn reference(&self, index: usize) -> Result<Target, String> {
         if index >= self.boxes.len() {
             return Err("unknown element for this shot".into());

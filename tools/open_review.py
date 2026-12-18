@@ -176,12 +176,26 @@ def label(row):
 
 
 
-def execute(model, guide_path, cases, folder, seed):
+def recorded_overview(cases, case, variant, image):
+    """Only combine an overview and the plain image verified against it in Chrome."""
+    directory = cases / "overview"
+    stem = case + "-" + variant
+    matched = json.loads((directory / "manifest.json").read_text())[stem]
+    data = (directory / (stem + ".json")).read_bytes()
+    if matched != dict(image=sha256(image).hexdigest(), evidence=sha256(data).hexdigest()):
+        raise ValueError("Stale overview or image. Run check_overview.py again")
+    return {"overview": json.loads(data)}
+
+
+def execute(model, guide_path, cases, folder, seed, overview=False):
     guide = read_skill(guide_path)
     inputs = list(images(cases))
     metadata = dict(local_model(model), seed=seed, skillFiles=GUIDES,
                     skillSha256=sha256(guide.encode()).hexdigest(),
                     task=TASK, menu=MENU, final=FINAL)
+    if overview:
+        metadata["mode"] = "overview"
+        metadata["manifest"] = sha256((cases / "overview/manifest.json").read_bytes()).hexdigest()
     folder.mkdir(exist_ok=True, parents=True)
     if (folder / "responses.json").exists():
         raise ValueError("Completed run. Use --ratings or choose a new output directory")
@@ -198,7 +212,12 @@ def execute(model, guide_path, cases, folder, seed):
         case, variant = row["case"], row["variant"]
         image = lookup[case, variant]
         plan = row["plan"]
-        evidence = collect(case, variant, image, plan["tools"])
+        if overview and row["arm"] != "pixels":
+            row["initialSelection"] = plan["tools"]
+            plan["tools"] = ["overview"]
+            evidence = recorded_overview(cases, case, variant, image)
+        else:
+            evidence = collect(case, variant, image, plan["tools"])
         answer = conclude(ask, row["arm"], guide, image, plan, evidence)
         row.update(id=i + 1, evidence=evidence, answer=answer)
         print(f"Review {i + 1}/{len(rows)}", flush=True)
@@ -208,7 +227,7 @@ def execute(model, guide_path, cases, folder, seed):
 
 
 
-def grade(rows, sheet, inputs):
+def grade(rows, sheet, inputs, overview=False):
     """Match masked ratings to the complete set of trials before decoding the arms."""
     lookup = {(case, variant): sha256(img).hexdigest() for case, variant, img in inputs}
     expected = {(arm, case, variant) for arm in ARMS for case, variant in lookup}
@@ -225,8 +244,12 @@ def grade(rows, sheet, inputs):
             raise ValueError("Missing or stale rating, image or response")
         expected.remove(key)
         selected = row["plan"]["tools"]
-        if (len(selected) > 3 or len(selected) != len(set(selected)) or not set(selected) <= MENU.keys()
-                or (arm == "pixels" and selected) or set(row["evidence"]) != set(selected)):
+        if overview:
+            valid = selected == ([] if arm == "pixels" else ["overview"])
+        else:
+            valid = (len(selected) <= 3 and len(selected) == len(set(selected))
+                     and set(selected) <= MENU.keys() and (arm != "pixels" or not selected))
+        if not valid or set(row["evidence"]) != set(selected):
             raise ValueError("Unexpected tools or measurements")
         identity = (case, json.dumps(row["answer"], sort_keys=True))
         if seen.setdefault(identity, entry["rating"]) != entry["rating"]:
@@ -247,11 +270,15 @@ def render(folder, cases, sheet):
     from html import escape
     rows = json.loads((folder / "responses.json").read_text())
     inputs = list(images(cases))
-    scores, ratings = grade(rows, json.loads(sheet.read_text()), inputs)
     config = json.loads((folder / "config.json").read_text())
+    overview = config.get("mode") == "overview"
+    scores, ratings = grade(rows, json.loads(sheet.read_text()), inputs, overview)
+    method = ("The two tool arms received a Diometra overview in place of their selected queries. "
+              "The overview includes real Tab steps for the two interactive pages." if overview else
+              "Two reviewers can request up to three measurements.")
     out = [f'<p>{escape(config["model"])} · Seed {int(config["seed"])} · 24 reviews</p>',
-           '<p>Each reviewer sees the same screenshot and task. Two reviewers can request up to three '
-           'measurements. The last also receives the Effective Web review guidance.</p>',
+           f'<p>Each reviewer sees the same screenshot and task. {method} '
+           'The last also receives the Effective Web review guidance.</p>',
            '<details><summary>Shared task</summary><pre>' + escape(config["task"]) + '</pre></details>',
            '<div><table><tr><th>Evidence</th><th>Issues found</th><th>With fix</th>'
            '<th>Check only</th><th>False alarms</th><th>Pairs resolved</th></tr>']
@@ -278,6 +305,8 @@ Unrelated suggestions are outside these counts. Ratings were assigned with group
             if answer["checks"]:
                 out.append('<p>Checks · ' + escape(answer["checks"]) + '</p>')
             detail = dict(plan=row["plan"], results=row["evidence"])
+            if "initialSelection" in row:
+                detail["initialSelection"] = row["initialSelection"]
             out.append('<details><summary>First impression and tool results</summary><pre>'
                        + escape(json.dumps(detail, indent=2)) + '</pre></details></article>')
         out.append('</section>')
@@ -293,11 +322,12 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--skill", type=Path, default=Path.home() / ".agents/skills/effective-web")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--overview", action="store_true", help="Replace selected tools with check_overview.py evidence")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--model", help="Run with a local Ollama vision model")
     action.add_argument("--ratings", type=Path, help="Score an existing run without model access")
     args = parser.parse_args()
     if args.model:
-        execute(args.model, args.skill, args.cases, args.output, args.seed)
+        execute(args.model, args.skill, args.cases, args.output, args.seed, args.overview)
     else:
         render(args.output, args.cases, args.ratings)

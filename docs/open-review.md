@@ -32,6 +32,17 @@ python3 -B tools/open_review.py --model inkling-2-mini --output target/open-run
 
 Use a new output directory for each experiment. An interrupted run can reuse completed model calls with the same configuration. The request cache key includes the full prompt, image, model tag, schema and generation settings. The local Ollama server receives the selected skill text for the third arm. No model or skill install is needed in CI. CI exercises all eight routes in Chrome and tests the evaluation protocol with simulated answers.
 
+## Compare with an automatic overview
+
+After `check_review.py`, use the same Chrome executable and run the following from the repository root.
+
+```sh
+python3 -B tools/check_overview.py
+python3 -B tools/open_review.py --model inkling-2-mini --overview --output target/overview-run
+```
+
+This changes the second request. The model still proposes tools in the first request. The two tool arms then receive the [overview](overview.md) in place of their selections. Each response records the initial selection. The two interactive fixtures explicitly allow three Tab steps. For the other two pages the runner requests a passive 390 px view. The runner checks that the PNG or matching region equals the original image, saves the measurements and image hashes, and exercises the mobile keyboard path on a separate responsive fixture. Keep the same seed, model, skill and fixture inputs for comparison. A new model run can produce different first impressions. Use the same grading instructions below, with the new run directory. The grading mode comes from the saved configuration.
+
 ## Grade the answers
 
 Copy `blind.json` to `ratings.json`. Read only the copy while grading. Each entry contains an ID, the fixture topic and the final answer. Group, revision, initial impression and selected tools are hidden. The answer itself can give away what the model saw.

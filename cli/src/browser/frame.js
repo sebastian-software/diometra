@@ -42,6 +42,7 @@
           const css = getComputedStyle(el)
           if (css.visibility === 'visible' && css.opacity !== '0') {
             boxes.push({tag:el.localName, host:el.getRootNode().host?.localName, part:el.getAttribute('part')||undefined,
+              field:el.matches('input,textarea,select,[role="textbox"],[role="combobox"]') || undefined,
               depth, rect, pointerEvents:css.pointerEvents, styleId:styleId(el)})
             refs.push(new WeakRef(el))
           }

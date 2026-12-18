@@ -69,12 +69,37 @@ class OpenReview(unittest.TestCase):
             review.render(folder, Path("target/review-cases"), folder / "ratings.json")
             self.assertEqual(json.loads((folder / "scores.json").read_text()), scores)
             self.assertEqual((folder / "index.html").read_text().count("<article>"), 24)
+            for row in rows:
+                if row["arm"] != "pixels":
+                    row["plan"] = dict(impression="", tools=["overview"])
+                    row["evidence"] = {"overview": {}}
+            self.assertEqual(review.grade(rows, sheet, self.inputs, overview=True)[0], scores)
+            with self.assertRaises(ValueError):
+                review.grade(rows, sheet, self.inputs)
+            rows = json.loads((folder / "responses.json").read_text())
             for invalid in [sheet[:-1], [sheet[1]] + sheet[1:], [dict(sheet[0], rating=None)] + sheet[1:],
                             [dict(sheet[0], answer="different")] + sheet[1:]]:
                 with self.assertRaises(ValueError):
                     review.grade(rows, invalid, self.inputs)
             with self.assertRaises(ValueError):
                 review.grade([dict(rows[0], sha256="stale")] + rows[1:], sheet, self.inputs)
+
+    def test_overview_requires_matching_images_and_separate_grading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "overview").mkdir()
+            evidence = root / "overview/tabs-before.json"
+            evidence.write_text('{"keyboard":{}}')
+            row = dict(image=review.sha256(b"png").hexdigest(),
+                       evidence=review.sha256(evidence.read_bytes()).hexdigest())
+            (root / "overview/manifest.json").write_text(json.dumps({"tabs-before": row}))
+            self.assertEqual(review.recorded_overview(root, "tabs", "before", b"png"),
+                             {"overview": {"keyboard": {}}})
+            with self.assertRaises(ValueError):
+                review.recorded_overview(root, "tabs", "before", b"old")
+            evidence.write_text("{}")
+            with self.assertRaises(ValueError):
+                review.recorded_overview(root, "tabs", "before", b"png")
 
     def test_model_cache_and_guide_boundary(self):
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
