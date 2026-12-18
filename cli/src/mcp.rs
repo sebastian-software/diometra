@@ -11,6 +11,8 @@ struct State {
     browser: Option<Browser>,
     snapshot: Option<Snapshot>,
     revision: u64,
+    graph: Option<crate::css::graph::Graph>,
+    scan_id: u64,
 }
 
 fn tools() -> Value {
@@ -24,7 +26,10 @@ fn tools() -> Value {
         })
     };
     json!({"tools":[
-        tool("capture","Replace current snapshot with selected light DOM elements and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
+        tool("capture","Replace current snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
+        tool("scan","Index CSS variable dependencies in the document including open shadow roots. Returns scanId independent of capture revisions.",json!({}),json!([])),
+        tool("tokens","List observed tokens and edge counts by prefix.",json!({"scanId":rev,"prefix":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":500}}),json!(["scanId"])),
+        tool("impact","Read observed consumers and fallback uses. Optional owner selects a definition element in the graph.",json!({"scanId":rev,"token":string,"owner":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":500}}),json!(["scanId","token"])),
         tool("show","Return one snapshot node, including declaration evidence.",json!({"revision":rev,"key":key}),json!(["revision","key"])),
         tool("relate","Measure B relative to A in CSS pixels.",json!({"revision":rev,"a":key,"b":key}),json!(["revision","a","b"])),
         tool("trace","Trace CSS winners, original values and scoped var() fallbacks. Read resolution.status. Reverse separates observed active consumers from all references.",json!({"revision":rev,"key":key,"property":string,"reverse":{"type":"boolean"}}),json!(["revision","key","property"])),
@@ -59,6 +64,49 @@ impl State {
             let response = json!({"revision":self.revision,"keys":snapshot.nodes.iter().map(|n|&n.key).collect::<Vec<_>>()});
             self.snapshot = Some(snapshot);
             return Ok(response);
+        }
+        if name == "scan" {
+            let graph = self.connect()?.scan()?;
+            self.scan_id += 1;
+            let response = json!({"scanId":self.scan_id,"summary":graph.summary()});
+            self.graph = Some(graph);
+            return Ok(response);
+        }
+        if matches!(name, "impact" | "tokens") {
+            let graph = self.graph.as_ref().ok_or("scan first")?;
+            if a["scanId"] != self.scan_id {
+                return Err("stale or missing scanId".into());
+            }
+            let number = |key: &str| {
+                a.get(key)
+                    .map(|v| {
+                        v.as_u64()
+                            .and_then(|n| usize::try_from(n).ok())
+                            .ok_or("expected nonnegative integer")
+                    })
+                    .transpose()
+            };
+            let limit = number("limit")?.unwrap_or(50);
+            if !(1..=500).contains(&limit) {
+                return Err("limit must be 1..500".into());
+            }
+            if name == "tokens" {
+                return graph.catalog(
+                    if a.get("prefix").is_some() {
+                        arg("prefix")?
+                    } else {
+                        ""
+                    },
+                    number("offset")?.unwrap_or(0),
+                    limit,
+                );
+            }
+            return graph.impact(
+                arg("token")?,
+                number("owner")?,
+                number("offset")?.unwrap_or(0),
+                limit,
+            );
         }
         let s = self.snapshot.as_ref().ok_or("capture first")?;
         if a["revision"] != self.revision {

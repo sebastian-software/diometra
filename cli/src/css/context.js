@@ -1,7 +1,6 @@
 // Read a custom property's computed value at its use site, including ancestor
 // declarations. A missing variable differs from a valid empty token stream.
-((selector, names, referenced) => {
-  const target = document.querySelector(selector)
+((target, names, referenced, cache) => {
   const style = getComputedStyle(target)
   // CDP can omit longhands when a shorthand contains var(). Ask the
   // same browser's CSS parser, without inserting anything into the page.
@@ -10,15 +9,19 @@
   const fields = new Set(names)
   for (const name of names) {
     if (name.startsWith('--') || name === 'all') continue
-    probe.cssText = ''
-    probe.setProperty(name, 'initial')
-    const parts = Array.from(probe)
+    let parts = cache?.get(name)
+    if (!parts) {
+      probe.cssText = ''
+      probe.setProperty(name, 'initial')
+      parts = Array.from(probe)
+      cache?.set(name, parts)
+    }
     if (parts.length > 1) {
       expansion[name] = parts
       for (const part of parts) fields.add(part)
     }
   }
-  for (const family of ['margin','padding','border','scroll-margin','scroll-padding']) {
+  if (!cache) for (const family of ['margin','padding','border','scroll-margin','scroll-padding']) {
     if (names.some(n=>n.startsWith(family))) {
       for (const side of ['left','right','top','bottom','inline-start','inline-end','block-start','block-end']) {
         for (const suffix of family === 'border' ? ['-width','-style','-color'] : ['']) {
@@ -27,7 +30,7 @@
       }
     }
   }
-  for (const name of ['width','height','inline-size','block-size','left','right','top','bottom']) fields.add(name)
+  if (!cache) for (const name of ['width','height','inline-size','block-size','left','right','top','bottom']) fields.add(name)
   const scopes = []
   let el = target
   for (const vars of referenced) {
@@ -51,8 +54,9 @@
     }
     if (el === target) for (const n of animated) fields.add(n)
     scopes.push({values,direction:css.direction,writingMode:css.writingMode,
-      animated:[...animated],shadow:!!(el.shadowRoot || el.assignedSlot)})
-    el = el.parentElement
+      animated:[...animated],shadow:false, tag:el.localName, host:el.getRootNode().host?.localName,
+      slotted:Boolean(el.assignedSlot), part:el.getAttribute("part") || undefined})
+    el = el.assignedSlot || el.parentElement || el.getRootNode().host
   }
   const resolved = Object.fromEntries(Array.from(fields, n => [n, style.getPropertyValue(n)]))
   return {resolved,scopes,expansion}

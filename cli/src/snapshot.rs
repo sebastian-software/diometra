@@ -73,7 +73,10 @@ pub fn decode(bytes: &[u8]) -> Result<Snapshot, String> {
     let snap: Snapshot = serde_json::from_slice(bytes).map_err(|e| format!("snapshot: {e}"))?;
     if snap.schema != "eupal.snapshot/1"
         || snap.space != "viewport-css-px"
-        || snap.scope != "document-light-dom"
+        || !matches!(
+            snap.scope.as_str(),
+            "document-light-dom" | "document-open-shadow"
+        )
         || snap.viewport.dpr <= 0.
         || snap.source.is_empty()
     {

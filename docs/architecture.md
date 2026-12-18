@@ -9,7 +9,9 @@
 | cli/src/browser.rs | One attached tab, CDP requests, CSS metadata | General automation, page navigation |
 | cli/src/css.rs | CSS evidence and offline cascade modules | Inferring provenance from equal pixel values |
 | cli/src/snapshot.rs | Versioned file types, validation and queries | Live browser access during replay |
-| cli/src/mcp.rs | One cached revision, tool routing, stdin/stdout | Shared global browser state |
+| cli/src/maps.rs | Map decoding and lookup of generated positions | Reading project files |
+| cli/src/css/graph.rs | [Token graph](tokens.md), ownership and lookup | Simulating edits |
+| cli/src/mcp.rs | Independent snapshot and graph caches, tool routing, stdin/stdout | Shared global browser state |
 | cli/src/review.js | Explicit, temporary human feedback | Measurement policy, edits, autonomous actions |
 
 Keep these modules together until another consumer needs a separate crate. Skills own design expectations. Auditable policies such as project token conformance can consume the same data in a separate deterministic checker.

@@ -1,8 +1,8 @@
-// Synchronous, top-level light DOM. Project only selected facts, never text or form data.
-(requests => {
+// Synchronous, top-level document and explicit open roots. Project only selected facts, never text or form data.
+((requests, select) => {
   const nodes = requests.map(([key, selector]) => {
     let list
-    try { list = document.querySelectorAll(selector) }
+    try { list = select(selector) }
     catch { return {key, status: 'invalidSelector'} }
     if (!list.length) return {key, status: 'missing'}
     if (list.length !== 1) return {key, status: 'ambiguous', count: list.length}
@@ -19,7 +19,7 @@
     return {key, status: 'measured', style, rect: {x,y,width,height}}
   })
   return {schema: 'eupal.snapshot/1', source: 'agent-browser.eval/1',
-    scope: 'document-light-dom', space: 'viewport-css-px',
+    scope: requests.some(([,s]) => /\s+>>>\s+/.test(s)) ? 'document-open-shadow' : 'document-light-dom', space: 'viewport-css-px',
     viewport: {width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
       scrollX, scrollY}, nodes}
 })

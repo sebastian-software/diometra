@@ -113,7 +113,7 @@ fn stdio_server_handles_multiple_requests_without_starting_a_browser() {
         .collect();
     assert_eq!(replies.len(), 4);
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "eupal");
-    assert_eq!(replies[1]["result"]["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(replies[1]["result"]["tools"].as_array().unwrap().len(), 8);
     assert_eq!(replies[2]["result"]["isError"], true);
     assert_eq!(replies[3]["id"], 4);
 }

@@ -112,11 +112,25 @@ impl Declaration {
     fn inline(&self) -> bool {
         self.rule().origin == "inline"
     }
+    // Inline declarations sit in the element's own encapsulation context.
+    // Outer parts beat normal inline values, inner host/slot rules beat important inline.
     fn precedence(&self) -> u8 {
+        if self.rule().origin == "regular" {
+            if self.important
+                && (self.selector.contains("::slotted(")
+                    || self.selector == ":host"
+                    || self.selector.starts_with(":host(") && self.selector.ends_with(')'))
+            {
+                return 9;
+            }
+            if !self.important && self.selector.contains("::part(") {
+                return 6;
+            }
+        }
         match (self.important, self.rule().origin.as_str()) {
-            (true, "user-agent") => 8,
-            (true, "inline") => 7,
-            (true, _) => 6,
+            (true, "user-agent") => 10,
+            (true, "inline") => 8,
+            (true, _) => 7,
             (false, "inline") => 5,
             (false, "regular" | "inspector" | "injected") => 4,
             (false, "attribute") => 3,
@@ -126,6 +140,7 @@ impl Declaration {
     fn same_layer(&self, other: &Declaration) -> bool {
         self.origin() == other.origin()
             && self.inline() == other.inline()
+            && self.rule().tree == other.rule().tree
             && self.rule().layer == other.rule().layer
     }
 }
@@ -139,7 +154,7 @@ impl Evidence {
     }
 
     /// The browser sorts rule matches by normal cascade order. Within a layer
-    /// take the last match. Important reverses *only* the layer ordering.
+    /// take the last match. Important reverses layer and tree ordering.
     pub(super) fn select(&self, property: &str, start: usize) -> Selection<'_> {
         let mut result = Selection {
             state: "initial",

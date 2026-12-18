@@ -1,6 +1,7 @@
 //! Preserve declaration evidence independently from the offline cascade.
 mod cascade;
 mod context;
+pub mod graph;
 mod variables;
 use context::{Registration, Rule, Scope};
 use cssparser::{Parser, ParserInput, Token};
@@ -22,7 +23,9 @@ pub struct Declaration {
     pub ancestor: usize,
     pub sheet: Option<String>,
     pub stylesheet_path: Option<String>,
-    range: Value,
+    pub range: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<Value>,
     important: bool,
     pub variables: BTreeSet<String>,
     pub longhands: Vec<String>,
@@ -104,6 +107,7 @@ fn add(style: &Value, selector: &str, ancestor: usize, out: &mut Vec<Declaration
             selector: selector.into(),
             ancestor,
             stylesheet_path: None,
+            original: None,
             sheet: style["styleSheetId"].as_str().map(String::from),
             range: p["range"].clone(),
             important: p["important"] == true,

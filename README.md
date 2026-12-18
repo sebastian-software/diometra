@@ -4,7 +4,7 @@ Measure rendered UI and trace CSS declarations from a running Chromium tab. Keep
 
 Eupal is a working name shortened from [Eupalinos of Megara](https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/tunnel-of-eupalinos). His team excavated a water tunnel on Samos from both ends. Eupal looks at a UI from two directions, from a declared value to the screen and from a rendered element back to its CSS.
 
-This is a local Rust prototype. The workspace contains a geometry library with no dependencies and a command-line executable that also serves MCP over stdio. The binary embeds two small browser scripts. It does not install a browser or change application source files.
+This is a local Rust prototype. The workspace contains a geometry library with no dependencies and a command-line executable that also serves MCP over stdio. The binary embeds its browser probes. It does not install a browser or change application source files.
 
 ## Start with the recorded examples
 
@@ -45,6 +45,16 @@ target/debug/eupal uses examples/cascade.json edge --cold
 - **--cold** appears in a fallback and an overridden declaration. The reverse query retains both mentions with an empty activeConsumers list.
 
 Read [the cascade contract](docs/cascade.md) before treating a result as conclusive. The same trace implementation serves CLI and MCP requests.
+
+## Explore design tokens across an entire page
+
+```sh
+target/debug/eupal tokens examples/tokens.json
+target/debug/eupal impact examples/tokens.json --space
+target/debug/eupal trace examples/tokens-snapshot.json label padding-top
+```
+
+With a live session, use `eupal scan SESSION > graph.json` and `eupal impact graph.json --hp-radius`. To inspect one open shadow root use `eupal capture SESSION 'editor=hplus-iban >>> input'`. Inline CSS source maps work automatically. Set `EUPAL_SOURCE_MAPS=same-origin` to allow same-origin external maps on trusted pages. The [graph guide](docs/tokens.md) covers source paths, slots, owner filters, benchmarks and limitations.
 
 ## Use a running browser
 
@@ -87,6 +97,9 @@ The implementation is a small, sequential [stdio MCP](https://modelcontextprotoc
 | show | {"revision":1,"key":"title"} | One node with its captured declarations. |
 | relate | {"revision":1,"a":"title","b":"sub"} | Geometry of B relative to A. |
 | trace | {"revision":1,"key":"title","property":"--step","reverse":true} | Consumers of the variable within this node’s evidence. Omit reverse for dependencies. |
+| scan | {} | Build a new token graph and return its scanId and counts. |
+| tokens | {"scanId":1,"prefix":"--hp-"} | List token names, definitions and usage counts. |
+| impact | {"scanId":1,"token":"--hp-radius","limit":20} | Find consuming elements. Supply an owner to select a definition. |
 | review | {"action":"start"} | Install a local comment overlay. Use list to read or stop to return notes and remove it. |
 
 Only a successful capture advances the revision. Use the revision the server returned. Older revisions are rejected. Measurements use the cached snapshot until the next capture, even if the page changes. Save a CLI snapshot if you need durable replay. Revisions are scoped to one process.
@@ -99,7 +112,7 @@ Notes live in the page until stop, reload or navigation. Read them first. They a
 
 ## Data boundaries
 
-- One top-level light DOM document. Each KEY=CSS request expects one element. A missing match, multiple matches, an invalid selector and an element with no box have distinct statuses.
+- One top-level document including open shadow roots. Each KEY=CSS request expects one element. A missing match, multiple matches, an invalid selector and an element with no box have distinct statuses.
 - Rectangles are axis-aligned viewport CSS pixels. A negative vertical gap alone does not establish overlap. Overlapping boxes do not prove occlusion.
 - The CSS evidence includes browser defaults, inline styles, presentation attributes and author rules. It can contain overridden declarations and unused fallbacks. See [the evidence contract](docs/architecture.md) before interpreting a trace.
 - CSS values and selectors may include private URLs, text and credentials. A local file is not automatically safe to share. Use a trusted test page. The MCP client decides what reaches a model.

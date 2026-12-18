@@ -136,7 +136,7 @@ impl Evidence {
         false
     }
 
-    fn expand(&self, text: &str, depth: usize, level: usize, w: &mut Walk) {
+    fn expand(&self, text: &str, depth: usize, level: usize, from: &str, w: &mut Walk) {
         if level >= 64 || w.steps.len() >= 1024 {
             w.incomplete = true;
             return;
@@ -162,17 +162,18 @@ impl Evidence {
                 "variable"
             };
             let cycle = unavailable && source.source.is_some_and(|d| self.cycle(d));
-            w.steps
-                .push(json!({"name":n,"atAncestor":depth,"branch":branch,
+            w.steps.push(
+                json!({"name":n,"from":from,"atAncestor":depth,"branch":branch,
                 "fallback":call.fallback,"computedAtUse":value,"source":source.source,
-                "state":source.state,"cycle":cycle,"registration":self.registrations.get(n)}));
+                "state":source.state,"cycle":cycle,"registration":self.registrations.get(n)}),
+            );
             if uncertain {
                 w.incomplete = true;
                 continue;
             }
             if unavailable {
                 if let Some(f) = &call.fallback {
-                    self.expand(f, depth, level + 1, w)
+                    self.expand(f, depth, level + 1, from, w)
                 } else {
                     w.invalid = true
                 }
@@ -186,13 +187,13 @@ impl Evidence {
             if let Some(d) = source.source
                 && w.seen.insert((d.ancestor, n.clone()))
             {
-                self.expand(&d.value, d.ancestor, level + 1, w)
+                self.expand(&d.value, d.ancestor, level + 1, &d.name, w)
             }
         }
     }
     fn walk(&self, d: &Declaration) -> Walk {
         let mut w = Walk::default();
-        self.expand(&d.value, d.ancestor, 0, &mut w);
+        self.expand(&d.value, d.ancestor, 0, &d.name, &mut w);
         w
     }
     pub(super) fn resolve(&self, name: &str) -> Value {

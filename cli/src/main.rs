@@ -1,6 +1,7 @@
 mod browser;
 mod capture;
 mod css;
+mod maps;
 mod mcp;
 mod snapshot;
 
@@ -8,12 +9,30 @@ use serde_json::{Value, json};
 use snapshot::Snapshot;
 use std::{env, fs, process::ExitCode};
 
-const HELP: &str = "eupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal mcp [SESSION]\nAll results are JSON. Use a dedicated agent-browser session for capture.";
+const HELP: &str = "eupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\nAll results are JSON. Use a dedicated agent-browser session for capture.";
 type Error = (u8, String);
 
 fn execute(args: &[String]) -> Result<Value, Error> {
     let bad = |msg: String| (2, msg);
     match args {
+        [cmd, session] if cmd == "scan" => {
+            let graph = browser::Browser::for_session(session)
+                .and_then(|mut b| b.scan())
+                .map_err(|e| (1, e))?;
+            serde_json::to_value(graph).map_err(|e| (1, e.to_string()))
+        }
+        [cmd, path, rest @ ..] if cmd == "tokens" && rest.len() <= 1 => load_graph(path)?
+            .catalog(rest.first().map_or("", String::as_str), 0, usize::MAX)
+            .map_err(bad),
+        [cmd, path, name, rest @ ..] if cmd == "impact" && rest.len() <= 1 => {
+            let owner = rest
+                .first()
+                .map(|n| n.parse::<usize>())
+                .transpose()
+                .map_err(|_| bad("invalid definition element".into()))?;
+            let graph = load_graph(path)?;
+            graph.impact(name, owner, 0, usize::MAX).map_err(bad)
+        }
         [cmd, inputs @ ..] if cmd == "live" && !inputs.is_empty() => {
             let selectors = capture::parse(inputs).map_err(bad)?;
             let s = browser::Browser::attach()
@@ -43,6 +62,11 @@ fn execute(args: &[String]) -> Result<Value, Error> {
         }
         _ => Err(bad(HELP.to_string())),
     }
+}
+
+fn load_graph(path: &str) -> Result<css::graph::Graph, Error> {
+    serde_json::from_slice(&fs::read(path).map_err(|e| (1, e.to_string()))?)
+        .map_err(|e| (2, e.to_string()))
 }
 
 fn load(path: &str) -> Result<Snapshot, Error> {

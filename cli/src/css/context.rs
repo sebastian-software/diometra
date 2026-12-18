@@ -6,6 +6,8 @@ use super::*;
 pub(super) struct Rule {
     pub id: usize,
     pub origin: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree: Option<u64>,
     pub layer: Vec<String>,
     pub selectors: Vec<Value>,
     pub conditions: Vec<String>,
@@ -45,9 +47,7 @@ impl Rule {
                 }
             }
         }
-        let mut uncertain = rows(&r["startingStyles"]).next().is_some()
-            || rows(&r["nestingSelectors"])
-                .any(|n| n.as_str().is_some_and(|s| s.contains(":host")));
+        let mut uncertain = rows(&r["startingStyles"]).next().is_some();
         let layer = rows(&r["layers"])
             .map(|l| {
                 if let Some(s) = l["text"].as_str().filter(|s| !s.is_empty()) {
@@ -60,13 +60,16 @@ impl Rule {
             })
             .collect();
         let origin = r["origin"].as_str().unwrap_or("regular").to_owned();
+        let tree = r["originTreeScopeNodeId"].as_u64();
         uncertain |= origin == "injected"
-            || r["selectorList"]["text"]
-                .as_str()
-                .is_some_and(|s| s.contains("::slotted") || s.contains(":host"));
+            || (tree.is_none()
+                && r["selectorList"]["text"].as_str().is_some_and(|s| {
+                    s.contains("::slotted") || s.contains(":host") || s.contains("::part")
+                }));
         Self {
             id,
             origin,
+            tree,
             selectors,
             conditions,
             inactive,
@@ -84,6 +87,14 @@ pub struct Scope {
     pub values: BTreeMap<String, Option<String>>,
     pub animated: Vec<String>,
     pub shadow: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(default)]
+    pub slotted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

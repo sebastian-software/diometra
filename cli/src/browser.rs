@@ -1,4 +1,6 @@
 //! A single attached tab. No navigation or process management.
+mod page;
+mod sources;
 use crate::{
     css,
     snapshot::{self, Snapshot},
@@ -14,8 +16,9 @@ use tungstenite::{Message, WebSocket, client, http::Uri};
 pub struct Browser {
     socket: WebSocket<TcpStream>,
     id: u64,
+    pending: std::collections::BTreeMap<u64, Value>,
     session: Option<String>,
-    sheets: std::collections::BTreeMap<String, String>,
+    sheets: std::collections::BTreeMap<String, crate::maps::Sheet>,
 }
 type Answer = Result<Value, String>;
 
@@ -52,6 +55,7 @@ impl Browser {
         let mut b = Self {
             socket,
             id: 0,
+            pending: Default::default(),
             session: None,
             sheets: Default::default(),
         };
@@ -85,6 +89,10 @@ impl Browser {
         Ok(b)
     }
     fn call(&mut self, method: &str, params: Value) -> Answer {
+        let id = self.send(method, params)?;
+        self.receive(method, id)
+    }
+    fn send(&mut self, method: &str, params: Value) -> Result<u64, String> {
         self.id += 1;
         let mut msg = json!({"id":self.id,"method":method,"params":params});
         if let Some(s) = &self.session {
@@ -93,6 +101,12 @@ impl Browser {
         self.socket
             .send(Message::text(msg.to_string()))
             .map_err(|_| "CDP write failed")?;
+        Ok(self.id)
+    }
+    fn receive(&mut self, method: &str, id: u64) -> Answer {
+        if let Some(reply) = self.pending.remove(&id) {
+            return Self::result(method, reply);
+        }
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         while std::time::Instant::now() < deadline {
             let frame = self
@@ -102,40 +116,41 @@ impl Browser {
             if !frame.is_text() {
                 continue;
             }
-            let mut answer: Value =
+            let answer: Value =
                 serde_json::from_slice(&frame.into_data()).map_err(|_| "invalid CDP frame")?;
             if answer["method"] == "CSS.styleSheetAdded" {
                 let h = &answer["params"]["header"];
-                if let (Some(id), Some(url)) = (h["styleSheetId"].as_str(), h["sourceURL"].as_str())
-                    && (url.starts_with("https://") || url.starts_with("http://"))
-                    && let Some(path) = url
-                        .split(['?', '#'])
-                        .next()
-                        .and_then(|u| u.split_once("://"))
-                        .and_then(|(_, host)| host.split_once('/'))
-                        .map(|(_, path)| path)
-                {
-                    self.sheets.insert(id.to_string(), format!("/{path}"));
+                if let Some(id) = h["styleSheetId"].as_str() {
+                    self.sheets
+                        .insert(id.to_string(), crate::maps::Sheet::new(h));
                 }
             } else if answer["method"] == "CSS.styleSheetRemoved"
                 && let Some(id) = answer["params"]["styleSheetId"].as_str()
             {
                 self.sheets.remove(id);
             }
-            if answer["id"] != self.id {
-                continue;
+            if answer["id"] == id {
+                return Self::result(method, answer);
             }
-            if answer.get("error").is_some() {
-                return Err(format!("CDP failed at {method}"));
+            if let Some(other) = answer["id"].as_u64()
+                && other > id
+                && other <= self.id
+            {
+                self.pending.insert(other, answer);
             }
-            return Ok(answer["result"].take());
         }
         Err("CDP request expired".into())
+    }
+    fn result(method: &str, mut answer: Value) -> Answer {
+        if answer.get("error").is_some() {
+            return Err(format!("CDP failed at {method}"));
+        }
+        Ok(answer["result"].take())
     }
     fn eval(&mut self, js: &str) -> Answer {
         let mut r = self.call(
             "Runtime.evaluate",
-            json!({"expression":js,"returnByValue":true,"timeout":4000}),
+            json!({"expression":js,"returnByValue":true,"timeout":5000,"awaitPromise":true}),
         )?;
         if r.get("exceptionDetails").is_some() {
             return Err("probe failed in page".into());
@@ -154,10 +169,14 @@ impl Browser {
     }
 
     pub fn capture(&mut self, selectors: &[(&str, &str)]) -> Result<Snapshot, String> {
-        let doc = self.call("DOM.getDocument", json!({"depth":0}))?;
-        let root = &doc["root"]["nodeId"];
+        self.reset_maps();
+        self.call("DOM.getDocument", json!({"depth":0}))?;
+        let select = include_str!("browser/select.js").trim();
         let args = serde_json::to_string(selectors).map_err(|e| e.to_string())?;
-        let mut data = self.eval(&format!("{}({args})", include_str!("probe.js").trim()))?;
+        let mut data = self.eval(&format!(
+            "{}({args},{select})",
+            include_str!("probe.js").trim()
+        ))?;
         data["source"] = json!("cdp/1");
         let mut snap = snapshot::decode(&serde_json::to_vec(&data).map_err(|e| e.to_string())?)?;
         if !snap
@@ -172,69 +191,100 @@ impl Browser {
             if !node.matched() {
                 continue;
             }
-            let id =
-                self.call("DOM.querySelector", json!({"nodeId":root,"selector":sel}))?["nodeId"]
-                    .clone();
-            if id == 0 {
-                return Err("page changed while collecting CSS".into());
-            }
+            let expression = format!("{select}({})[0]", json!(sel));
+            let id = self.element_id(&expression)?;
             let matched = self.call("CSS.getMatchedStylesForNode", json!({"nodeId":id}))?;
             let mut evidence = css::collect(&matched);
-            for d in &mut evidence.declarations {
-                d.stylesheet_path = d.sheet.as_ref().and_then(|id| self.sheets.get(id)).cloned();
-            }
-            let names = serde_json::to_string(&evidence.names()).map_err(|e| e.to_string())?;
-            let selector = serde_json::to_string(sel).map_err(|e| e.to_string())?;
-            let mut vars = vec![
-                std::collections::BTreeSet::new();
-                1 + matched["inherited"].as_array().map_or(0, Vec::len)
-            ];
-            for d in &evidence.declarations {
-                vars[d.ancestor].extend(d.variables.iter().map(String::as_str));
-                if d.name.starts_with("--") {
-                    vars[d.ancestor].insert(d.name.as_str());
-                }
-            }
-            vars[0].extend(evidence.names().into_iter().filter(|n| n.starts_with("--")));
-            let vars = serde_json::to_string(&vars).map_err(|e| e.to_string())?;
-            let mut captured = self.eval(&format!(
-                "{}({selector},{names},{vars})",
+            self.sources(&mut evidence);
+            let args = Self::context_args(&evidence, &matched, false);
+            let captured = self.eval(&format!(
+                "{}({expression},...{args})",
                 include_str!("css/context.js").trim()
             ))?;
-            evidence.resolved = serde_json::from_value(captured["resolved"].take())
-                .map_err(|_| "invalid resolved values")?;
-            evidence.scopes = serde_json::from_value(captured["scopes"].take())
-                .map_err(|_| "invalid ancestor context")?;
-            let expansion: std::collections::BTreeMap<String, Vec<String>> =
-                serde_json::from_value(captured["expansion"].take())
-                    .map_err(|_| "invalid shorthand expansion")?;
-            for d in &mut evidence.declarations {
-                if d.longhands.is_empty()
-                    && let Some(parts) = expansion.get(&d.name)
-                {
-                    d.longhands = parts.clone()
-                }
-            }
-            let checks = evidence.syntax_checks();
-            if !checks.is_empty() {
-                let batch = serde_json::to_string(&checks).map_err(|e| e.to_string())?;
-                let valid = self.eval(&format!("{batch}.map(([,p,v])=>CSS.supports(p,v))"))?;
-                let valid: Vec<bool> =
-                    serde_json::from_value(valid).map_err(|_| "invalid CSS syntax response")?;
-                let indices: Vec<_> = checks.into_iter().map(|(i, _, _)| i).collect();
-                if valid.len() != indices.len() {
-                    return Err("missing CSS syntax responses".into());
-                }
-                for (i, v) in indices.into_iter().zip(valid) {
-                    evidence.declarations[i].syntax_valid = Some(v)
-                }
-            }
-            let check = self.call("DOM.querySelector", json!({"nodeId":root,"selector":sel}))?;
-            if check["nodeId"] != id {
+            Self::merge(&mut evidence, captured)?;
+            self.validate(std::slice::from_mut(&mut evidence))?;
+            if self.element_id(&expression)? != id {
                 return Err("element changed during capture".into());
             }
             node.css = Some(evidence);
         }
         Ok(snap)
+    }
+    fn element_id(&mut self, expression: &str) -> Answer {
+        let r = self.call(
+            "Runtime.evaluate",
+            json!({"expression":expression,"timeout":4000}),
+        )?;
+        let object = r["result"]["objectId"].as_str().ok_or("element missing")?;
+        let id = self.call("DOM.requestNode", json!({"objectId":object}));
+        self.call("Runtime.releaseObject", json!({"objectId":object}))?;
+        Ok(id?["nodeId"].take())
+    }
+    fn context_args(evidence: &css::Evidence, matched: &Value, graph: bool) -> Value {
+        let mut vars = vec![
+            std::collections::BTreeSet::new();
+            1 + matched["inherited"].as_array().map_or(0, Vec::len)
+        ];
+        for d in &evidence.declarations {
+            vars[d.ancestor].extend(d.variables.iter().map(String::as_str));
+            if d.name.starts_with("--") {
+                vars[d.ancestor].insert(d.name.as_str());
+            }
+        }
+        if graph {
+            // The reverse index needs values only for properties with var() calls.
+            let props: std::collections::BTreeSet<_> = evidence
+                .declarations
+                .iter()
+                .filter(|d| !d.name.starts_with("--") && !d.variables.is_empty())
+                .flat_map(|d| std::iter::once(&d.name).chain(d.longhands.iter()))
+                .collect();
+            return json!([props, vars]);
+        }
+        vars[0].extend(evidence.names().into_iter().filter(|n| n.starts_with("--")));
+        json!([evidence.names(), vars])
+    }
+    fn merge(evidence: &mut css::Evidence, mut captured: Value) -> Result<(), String> {
+        evidence.resolved = serde_json::from_value(captured["resolved"].take())
+            .map_err(|_| "invalid resolved values")?;
+        evidence.scopes = serde_json::from_value(captured["scopes"].take())
+            .map_err(|_| "invalid ancestor context")?;
+        let expansion: std::collections::BTreeMap<String, Vec<String>> =
+            serde_json::from_value(captured["expansion"].take())
+                .map_err(|_| "invalid shorthand expansion")?;
+        for d in &mut evidence.declarations {
+            if d.longhands.is_empty()
+                && let Some(parts) = expansion.get(&d.name)
+            {
+                d.longhands = parts.clone()
+            }
+        }
+        Ok(())
+    }
+    fn validate(&mut self, group: &mut [css::Evidence]) -> Result<(), String> {
+        let checks: Vec<_> = group
+            .iter()
+            .enumerate()
+            .flat_map(|(n, e)| {
+                e.syntax_checks()
+                    .into_iter()
+                    .map(move |(i, p, v)| (n, i, p, v))
+            })
+            .collect();
+        if checks.is_empty() {
+            return Ok(());
+        }
+        let batch = serde_json::to_string(&checks).map_err(|e| e.to_string())?;
+        let valid = self.eval(&format!("{batch}.map(([,,p,v])=>CSS.supports(p,v))"))?;
+        let valid: Vec<bool> =
+            serde_json::from_value(valid).map_err(|_| "invalid CSS syntax response")?;
+        let indices: Vec<_> = checks.into_iter().map(|(n, i, _, _)| (n, i)).collect();
+        if valid.len() != indices.len() {
+            return Err("missing CSS syntax responses".into());
+        }
+        for ((n, i), v) in indices.into_iter().zip(valid) {
+            group[n].declarations[i].syntax_valid = Some(v)
+        }
+        Ok(())
     }
 }
