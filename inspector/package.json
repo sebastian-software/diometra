@@ -1,0 +1,16 @@
+{
+  "name": "@eupal/inspector",
+  "version": "0.2.0",
+  "description": "Inspect target spacing, vertical rhythm and heading wraps in a live page using Eupal's Rust core.",
+  "type": "module",
+  "repository": {"type":"git","url":"git+https://github.com/sebastian-software/eupal.git","directory":"inspector"},
+  "exports": {
+    ".": {"types":"./index.d.ts","default":"./dist/index.js"},
+    "./vite": {"types":"./vite.d.ts","default":"./vite.js"}
+  },
+  "files": ["dist/index.js","dist/NOTICE.txt","vite.js","vite.d.ts","index.d.ts"],
+  "scripts": {"prepack":"cd .. && python3 -B tools/build_inspector.py"},
+  "publishConfig": {"access":"public"},
+  "peerDependencies": {"vite":">=5"},
+  "peerDependenciesMeta": {"vite":{"optional":true}}
+}

@@ -1,0 +1,106 @@
+name: Inspector
+on:
+  push:
+    branches: [main]
+    tags: ['inspector-v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Check release versions
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          const version = path => JSON.parse(readFileSync(path)).version
+          const v = version('inspector/package.json')
+          assert.equal(version('extension/manifest.json'),v)
+          if (process.env.GITHUB_REF_TYPE === 'tag') assert.equal(process.env.GITHUB_REF_NAME,'inspector-v'+v)
+          JS
+      - name: Test Rust and build packages
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo test --workspace --locked
+          cargo build --release --locked
+          python3 -B tools/build_extension.py
+          python3 -B tools/build_site.py
+          (cd inspector && npm pack --pack-destination ../target)
+          node --test tools/check_store.mjs
+      - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        id: chrome
+      - name: Test packed extension, landing page, Vite and snapshot replay
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: node tools/check_extension.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: inspector
+          if-no-files-found: error
+          path: |
+            target/eupal-extension.zip
+            target/eupal-inspector-*.tgz
+            target/eupal-inspector.js
+            target/site/index.html
+
+  npm:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/inspector-v') && vars.PUBLISH_INSPECTOR_NPM == 'true'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: inspector
+      - run: npm publish ./eupal-inspector-*.tgz --ignore-scripts --access public --provenance
+
+  chrome:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/inspector-v') && vars.PUBLISH_INSPECTOR_CHROME == 'true'
+    runs-on: ubuntu-latest
+    environment: chrome-web-store
+    timeout-minutes: 12
+    concurrency: chrome-web-store
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: inspector
+          path: target
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.CWS_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+      - name: Upload and submit for store review
+        env:
+          CWS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_PUBLISHER: ${{ vars.CWS_PUBLISHER }}
+          CWS_ITEM: ${{ vars.CWS_ITEM }}
+        run: node tools/submit_store.mjs

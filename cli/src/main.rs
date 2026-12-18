@@ -10,12 +10,19 @@ use serde_json::{Value, json};
 use snapshot::Snapshot;
 use std::{env, fs, process::ExitCode};
 
-const HELP: &str = "eupal skill\neupal views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\neupal attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\neupal tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\neupal focus SESSION [KEY] [--attention]\neupal wrap-trial SESSION SELECTOR [--attention]\neupal measure SESSION [SCOPE] [--hierarchy] [--targets]\neupal report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\neupal inspect SESSION SELECTOR FIELD [FIELD ...]\neupal screenshot SESSION [SELECTOR]\neupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
+const HELP: &str = "eupal skill\neupal inspector SESSION [close]\neupal views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\neupal attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\neupal tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\neupal focus SESSION [KEY] [--attention]\neupal wrap-trial SESSION SELECTOR [--attention]\neupal measure SESSION [SCOPE] [--hierarchy] [--targets]\neupal report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\neupal inspect SESSION SELECTOR FIELD [FIELD ...]\neupal screenshot SESSION [SELECTOR]\neupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\neupal mcp --snapshot FILE\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
 type Error = (u8, String);
 
 fn execute(args: &[String]) -> Result<Value, Error> {
     let bad = |msg: String| (2, msg);
     match args {
+        [cmd, session, rest @ ..]
+            if cmd == "inspector" && (rest.is_empty() || rest == ["close"]) =>
+        {
+            browser::Browser::for_session(session)
+                .and_then(|mut b| b.inspector(!rest.is_empty()))
+                .map_err(|e| (1, e))
+        }
         [cmd, session, args @ ..] if cmd == "views" => {
             let mut opts = browser::views::Views {
                 sizes: vec![],
@@ -248,8 +255,15 @@ fn load(path: &str) -> Result<Snapshot, Error> {
 
 fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
-    if args.first().is_some_and(|s| s == "mcp") && args.len() <= 2 {
-        return mcp::run(args.get(1).cloned());
+    if args.first().is_some_and(|s| s == "mcp") {
+        match &args[1..] {
+            [flag, file] if flag == "--snapshot" => return mcp::run(None, Some(file.into())),
+            [] => return mcp::run(None, None),
+            [session] if !session.starts_with("--") => {
+                return mcp::run(Some(session.clone()), None);
+            }
+            _ => {}
+        }
     }
     if args == ["skill"] {
         print!("{}", include_str!("../../skills/eupal/SKILL.md"));

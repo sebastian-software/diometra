@@ -166,6 +166,16 @@ impl Browser {
         }
         Ok(r["result"]["value"].take())
     }
+    pub fn inspector(&mut self, close: bool) -> Answer {
+        let bundle = include_str!(concat!(env!("OUT_DIR"), "/inspector.js"));
+        if bundle.is_empty() {
+            return Err("build with tools/build_inspector.py and EUPAL_EMBED_INSPECTOR=1".into());
+        }
+        if close {
+            return self.eval(r#"(()=>{document.querySelector("eupal-inspector[data-eupal-cli]")?.remove();return {open:false}})()"#);
+        }
+        self.eval(bundle)
+    }
     pub fn measure_scope(&mut self, scope: &str) -> Answer {
         self.measure_with(scope, false, false)
     }

@@ -1,5 +1,6 @@
 """Build the portable site with stable Rust, wasm32-unknown-unknown and Python 3."""
 import base64
+import build_inspector as inspector
 from pathlib import Path
 import subprocess
 
@@ -17,6 +18,7 @@ subprocess.run(["rustc", *flags, "--crate-type=cdylib", "-Clto", "--extern", f"e
                 "tools/playground.rs", "-o", wasm], check=True)
 page = Path("site/index.html").read_text()
 for token, value in {
+    "/* INSPECTOR */": inspector.bundle(),
     "/* STYLE */": Path("site/style.css").read_text(),
     "/* APPLICATION */": Path("site/app.js").read_text(),
     "/* HEADING */": Path("probes/heading.js").read_text().strip(),
@@ -25,4 +27,4 @@ for token, value in {
     assert page.count(token) == 1, token
     page = page.replace(token, value)
 (output / "index.html").write_text(page)
-print(f"Built {output}/index.html ({len(page.encode()):,} bytes including {wasm.stat().st_size:,} bytes of Wasm)")
+print(f"Built {output}/index.html ({len(page.encode()):,} bytes including both Wasm modules)")

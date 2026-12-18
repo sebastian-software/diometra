@@ -137,3 +137,12 @@ footer {padding:30px 0;font-size:14px;gap:16px;flex-wrap:wrap}
   .primary {padding-inline:10px}
   #wrap .canvas,#rhythm .canvas {min-height:270px;padding-block:12px}
 }
+#inspect-page {display:flex;align-items:center;gap:7px;min-height:42px;padding:8px 14px;border:1px solid #aebfae;border-radius:8px;font-weight:600}
+#inspect-page svg {width:18px}
+#inspect-page:hover {background:#fffef9}
+@media(max-width:600px){
+  nav {gap:12px}
+  nav .github {font-size:0;gap:0}
+  #inspect-page {font-size:13px;padding:6px 9px}
+}
+@media(max-width:415px){nav a[href$="#readme"]{display:none}}

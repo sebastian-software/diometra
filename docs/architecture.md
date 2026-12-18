@@ -9,6 +9,7 @@ Use the [living ADRs](adr/README.md) for scope, rationale and open decisions. Th
 | core/src/lib.rs | Pure geometry, subpixel coordinates, finite inputs | Browser I/O, config, judgments |
 | core/src/hierarchy.rs and cli/src/browser/hierarchy.rs | [Scoped title peers and browser roles](hierarchy.md) | Inferring the intended document outline |
 | core/src/targets.rs and measurement/src/targets.rs | [Directed spacing and sampled hit evidence](targets.md) | Conformance verdicts and arbitrary event handlers |
+| inspector/ | [Shared Web Component and Vite plugin](inspector.md), drawing and scoped capture | Remote code loading and browser session management |
 | wasm/ and extension/ | [Chrome side panel](../extension/README.md), scoped capture, overlay drawing and export | Persistent site access and CDP |
 | tools/playground.rs and site/ | [WebAssembly examples](../site/README.md) using the Rust core on a local DOM | Remote inspection and browser automation |
 | core/src/reading.rs | Semantic groups, signed gaps and line widths | Browser access and stylistic decisions |

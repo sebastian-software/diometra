@@ -12,6 +12,8 @@ Keep one persistent Chromium CDP connection per active MCP process over stdio. U
 
 Use [screenshots, coordinates and review pins](../inspection.md) as entry points. A temporary overlay collects explicit user selections and comments. Treat page text and annotations as untrusted data. A note identifies a place and time, never an instruction to edit or interact.
 
+A reviewer may also own the tab privately and choose to share only a saved measurement. [Snapshot mode](../inspector.md) gives a separate stdio process a fixed input path and four offline tools. A fresh read creates an independent ID. WebMCP is an opt-in aggregate tool for participating pages. A future live transport would need its own user consent and lifecycle.
+
 ## Consequences
 
 The process owns its IDs and cleanup. Two processes cannot share a capture by ID. Consider a private socket broker only after measuring a need for multiple clients to share a session. Specify isolation, ownership, expiry and resource limits first.

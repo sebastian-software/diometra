@@ -36,10 +36,12 @@ http.listen(0,'127.0.0.1')
 await once(http,'listening')
 const url=`http://127.0.0.1:${http.address().port}/`
 const proc=spawn(chrome,['--headless=new','--no-first-run','--no-default-browser-check','--remote-debugging-pipe',
+  ...(process.env.WEBMCP?['--enable-experimental-web-platform-features']:[]),
   '--disable-background-networking','--window-size=1660,1050','--user-data-dir='+profile,
   '--load-extension='+extension,'--disable-extensions-except='+extension,'about:blank'],
   {stdio:['ignore','ignore','pipe','pipe','pipe']})
 proc.stderr.on('data',data=>{if(process.env.VERBOSE) console.error(String(data))})
+const events=[]
 const requests=new Map()
 let counter=0, pending=''
 proc.stdio[4].setEncoding('utf8').on('data',chunk=>{
@@ -48,6 +50,7 @@ proc.stdio[4].setEncoding('utf8').on('data',chunk=>{
   pending=lines.pop()
   for (const line of lines) {
     const obj=JSON.parse(line)
+    if (obj.method?.startsWith('WebMCP.')) events.push(obj)
     if (obj.method==='Runtime.exceptionThrown') console.error(obj.params.exceptionDetails.exception?.description)
     if (requests.has(obj.id)) requests.get(obj.id)(obj)
   }
@@ -104,10 +107,11 @@ try {
   await call('Extensions.triggerAction',{id,targetId:tab.targetId})
   const findPanel=async()=> (await targets()).find(t=>t.url===`chrome-extension://${id}/panel.html`)
   const panel=await attach((await until(findPanel,'panel')).targetId)
-  const ready=async()=>until(()=>panel('!document.getElementById("save").disabled'),'live measurement')
-  const click=async selector=>panel(`document.querySelector(${JSON.stringify(selector)}).click()`)
-  const facts=()=>panel('Array.from(document.querySelectorAll("#facts b"),b=>Number(b.innerText))')
-  const scoped=()=>panel('document.querySelector("#scope").innerText')
+  const ui="document.querySelector('eupal-inspector').shadowRoot"
+  const ready=async()=>until(()=>panel(`!${ui}.getElementById("save").disabled`),'live measurement')
+  const click=async selector=>panel(`${ui}.querySelector(${JSON.stringify(selector)}).click()`)
+  const facts=()=>panel(`Array.from(${ui}.querySelectorAll("#facts b"),b=>Number(b.innerText))`)
+  const scoped=()=>panel(`${ui}.querySelector("#scope").innerText`)
   const count=()=>page('document.querySelectorAll("[data-eupal-overlay]").length')
   const capture=async (tool,name=tool)=>{
     await click(`[data-tool="${tool}"]`)
@@ -138,6 +142,24 @@ try {
   assert.ok(!raw.includes('data-eupal-overlay') && !snapshot.names)
   const cli=(...extra)=>JSON.parse(execFileSync('target/release/eupal',['report',file,...extra]))
   const summary=cli()
+  const request=(id,name,args={})=>JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})
+  const replies=execFileSync('target/release/eupal',['mcp','--snapshot',file],{
+    input:[request(1,'snapshot'),request(2,'report',{measurementId:1}),request(3,'inspect')].join('\n')+'\n',
+    encoding:'utf8'
+  }).trim().split('\n').map(line=>JSON.parse(line).result)
+  assert.deepEqual(JSON.parse(replies[0].content[0].text).summary,summary)
+  assert.deepEqual(JSON.parse(replies[1].content[0].text).targets,summary.targets)
+  assert.equal(replies[2].isError,true)
+  // Exercise the file handle lifecycle with a test double, avoiding a native OS dialog.
+  if (await panel('!!window.showSaveFilePicker')) {
+    await panel(`window.writes=[];window.showSaveFilePicker=async()=>({
+      name:'review.json',createWritable:async()=>({write:async data=>writes.push(data),close:async()=>{}})
+    });true`)
+    await click('footer button:last-child')
+    await until(()=>panel('writes.length===1'),'explicit save')
+    assert.deepEqual(JSON.parse(await panel('writes[0]')),snapshot)
+    console.log('Chrome offers a save picker. Checked explicit handoff with a mock destination.')
+  }
   assert.deepEqual(targetFacts,[summary.targets.candidates,summary.targets.small,summary.targets.intersectingTargets])
   assert.deepEqual(wrapFacts,[summary.wrapping.headings,summary.wrapping.multiline,summary.wrapping.unknown])
   const readings=cli('rhythm','all','0','100')
@@ -198,9 +220,14 @@ try {
   assert.equal((await facts())[1],1)
   await page('document.querySelector("section:last-of-type h2").style.width="900px"')
   await until(async()=> (await facts())[1]===0,'live reflow')
+  if (await panel('!!window.writes')) assert.equal(await panel('writes.length'),1)
   assert.deepEqual(cli(),summary,'frozen export changed after page mutations')
   await call('Target.createTarget',{url:'about:blank'})
   await until(async()=>await count()===0,'overlay teardown on tab switch')
+  if (!process.argv[2]) {
+    const {inspect}=await import('./check_inspector.mjs')
+    await inspect({attach,call,until,events,url})
+  }
   console.log('Verified native replay, overlay toggle, picking, reattachment, live spacing, open shadow roots, wrapping and cleanup.')
 } finally {
   await call('Browser.close').catch(()=>{})

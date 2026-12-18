@@ -1,0 +1,34 @@
+
+  <header>
+    <button id="grip" aria-label="Move inspector with arrow keys" title="Drag or use arrow keys">⠿</button>
+    <h1><svg width="26" height="26" viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" d="M1 2h34v6H1zm0 13h22v6H1zm0 13h34v6H1z"/><path stroke="#bb4520" stroke-width="2" d="M30 13v10m-5-5h10"/></svg>Eupal</h1>
+    <label class="toggle"><input id="overlay" type="checkbox" checked> Overlay</label>
+    <button id="fold" aria-expanded="true" aria-label="Collapse inspector">−</button>
+    <button id="close" aria-label="Close inspector">×</button>
+  </header>
+  <main>
+    <div class="scope">
+      <button id="pick" aria-pressed="false" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m1-11 11 4-5 2-2 5Z"/></svg> <span>Pick element</span></button>
+      <button id="parent" disabled>Parent</button>
+      <button id="page" disabled>Page</button>
+    </div>
+    <p id="scope" dir="auto">Current page</p>
+    <div id="tools" role="group" aria-label="Instrument">
+      <button data-tool="targets" aria-pressed="true">Target spacing</button>
+      <button data-tool="rhythm" aria-pressed="false">Rhythm</button>
+      <button data-tool="wrapping" aria-pressed="false">Wrapping</button>
+    </div>
+    <section aria-label="Measurements">
+      <h2 id="headline">Preparing Eupal…</h2>
+      <p id="note"></p>
+      <div id="facts"></div>
+      <p id="legend"></p>
+      <p id="status" role="status"></p>
+      <ol id="items"></ol>
+      <button id="more" hidden>Show more</button>
+    </section>
+  </main>
+  <footer>
+    <div><button id="refresh">Refresh</button><button id="save" disabled>Export JSON ↓</button></div>
+    <p id="meta">Local measurement · CSS pixels</p>
+  </footer>

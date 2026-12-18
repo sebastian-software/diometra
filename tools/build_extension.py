@@ -1,21 +1,18 @@
 """Build the unpacked Manifest V3 extension and its ZIP from the same files."""
 from pathlib import Path
 import struct
-import subprocess
+import build_inspector as inspector
 import zipfile
 import zlib
 
-triple = "wasm32-unknown-unknown"
-subprocess.run(["cargo", "build", "--locked", "--release", "--target", triple, "-p", "eupal-wasm"], check=True)
 out = Path("target/extension")
 out.mkdir(parents=True, exist_ok=True)
 files = {name: Path("extension", name).read_bytes() for name in
-         ["manifest.json", "worker.js", "panel.html", "panel.js", "panel.css"]}
-files["eupal.wasm"] = Path("target", triple, "release", "eupal_wasm.wasm").read_bytes()
-probes = ["const " + name + " = " + Path("probes", name + ".js").read_text().strip()
-          for name in ["heading", "measure", "path"]]
-source = "\n".join(probes + [Path("extension", name + ".js").read_text() for name in ["draw", "content"]])
-files["content.js"] = ("(() => {\n" + source + "\n})()\n").encode()
+         ["manifest.json", "worker.js", "panel.html"]}
+files["eupal.wasm"] = inspector.wasm_bytes()
+files["panel.js"] = (inspector.panel() + "\ndefineInspector()\n" + Path("extension/panel.js").read_text()).encode()
+files["content.js"] = ("(() => {\n" + inspector.capture() + "\n" + Path("extension/content.js").read_text() + "\n})()\n").encode()
+files["NOTICE.txt"] = Path("LICENSES/impeccable.txt").read_bytes()
 
 
 def icon(size):

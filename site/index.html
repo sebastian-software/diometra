@@ -14,7 +14,7 @@
       <svg viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" d="M1 2h34v6H1zm0 13h22v6H1zm0 13h34v6H1z"/><path stroke="var(--accent)" stroke-width="2" d="M30 13v10m-5-5h10"/></svg>Eupal
     </a>
     <nav aria-label="Main">
-      <a href="#instruments">Instruments</a>
+      <button id="inspect-page" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m1-11 11 4-5 2-2 5Z" fill="none" stroke="currentColor" stroke-width="2"/></svg>Inspect this page</button>
       <a href="https://github.com/sebastian-software/eupal#readme">Docs ↗</a>
       <a href="https://github.com/sebastian-software/eupal" class="github"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.2 9.1 7.6 10.6.6.1.8-.2.8-.5v-2.1c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.5 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.5.1-3 0 0 .9-.3 3.1 1.2a10.7 10.7 0 0 1 5.5 0c2.1-1.5 3-1.2 3-1.2.6 1.5.2 2.7.1 3 .7.8 1.2 1.8 1.2 3 0 4.3-2.7 5.2-5.1 5.5.4.4.7 1.1.7 2.1v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 1Z"/></svg>GitHub</a>
     </nav>
@@ -115,5 +115,19 @@ eupal report page.json targets intersection</code></pre>
   </main>
   <footer class="frame"><span>Eupal · Sebastian Software</span><a href="https://github.com/sebastian-software/eupal/blob/main/docs/adr/README.md">Design decisions ↗</a></footer>
   <script>/* APPLICATION */</script>
+  <script type="module">
+    /* INSPECTOR */
+    const launch = document.getElementById('inspect-page')
+    launch.addEventListener('click', () => {
+      if (launch.getAttribute('aria-expanded')==='true') return unmount()
+      launch.setAttribute('aria-expanded','true')
+      const host=mount({webmcp:true})
+      host.addEventListener('eupal-close',()=>{
+        launch.setAttribute('aria-expanded','false')
+        launch.focus({preventScroll:true})
+      },{once:true})
+      host.shadowRoot.getElementById('grip').focus({preventScroll:true})
+    })
+  </script>
 </body>
 </html>

@@ -46,7 +46,7 @@
     'perspective','clip-path','mask-image','mask-border-source']
   while (stack.length) {
     const [el, parent, display] = stack.pop()
-    if (el === options?.ignore) continue
+    if (el === options?.ignore || el === options?.inspector) continue
     if (el.shadowRoot) options?.observe?.(el.shadowRoot)
     const c = getComputedStyle(el)
     if (c.display === 'none' || +c.opacity === 0) continue

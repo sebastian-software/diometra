@@ -29,6 +29,8 @@ Changes to DOM content, scroll position, viewport, font loading and selected lay
 
 ## Replay the same question
 
+**Save for agent** opens a local file picker where supported. **Update file** replaces that file on request. The [snapshot MCP workflow](../docs/inspector.md) gives the agent access to the chosen measurement. The extension runs no local server.
+
 **Export JSON** saves the current `eupal.measurement/1` snapshot. The file includes all three instruments at that instant. Rename the download to `page.json` to follow the example.
 
 ```sh
@@ -56,6 +58,7 @@ Use Node 22 or later and a current Chrome for Testing with `Extensions.triggerAc
 cargo build --release --locked
 python3 -B tools/build_site.py
 python3 -B tools/build_extension.py
+(cd inspector && npm pack --pack-destination ../target)
 CHROME="/path/to/chrome" node tools/check_extension.mjs
 ```
 

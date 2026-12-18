@@ -11,6 +11,7 @@ use store::{Record, Store};
 #[derive(Default)]
 struct State {
     session: Option<String>,
+    shared_file: Option<std::path::PathBuf>,
     browser: Option<Browser>,
     store: Store,
 }
@@ -53,7 +54,19 @@ fn tools() -> Value {
     ]})
 }
 
+const OFFLINE: [&str; 3] = ["report", "attention", "release"];
+
 impl State {
+    fn available(&self) -> Value {
+        let mut list = tools();
+        if self.shared_file.is_some() {
+            let entries = list["tools"].as_array_mut().expect("tool array");
+            entries.retain(|v| OFFLINE.contains(&v["name"].as_str().unwrap_or_default()));
+            entries.push(json!({"name":"snapshot","description":"Read the user-selected measurement file now. Returns an immutable measurementId and summary. No live browser access.",
+                "inputSchema":{"type":"object","properties":{},"additionalProperties":false}}));
+        }
+        list
+    }
     fn connect(&mut self) -> Result<&mut Browser, String> {
         if self.browser.is_none() {
             self.browser = Some(match self.session.as_deref() {
@@ -64,6 +77,38 @@ impl State {
         self.browser.as_mut().ok_or("browser missing".into())
     }
     fn tool(&mut self, name: &str, a: &Value) -> Result<Value, String> {
+        if let Some(path) = &self.shared_file {
+            if name == "snapshot" {
+                if a != &json!({}) {
+                    return Err("snapshot takes no arguments".into());
+                }
+                self.store.room()?;
+                let file = std::fs::File::open(path).map_err(|_| "shared file unavailable")?;
+                if !file.metadata().is_ok_and(|m| m.is_file()) {
+                    return Err("expected a measurement file".into());
+                }
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                file.take(48_000_001)
+                    .read_to_end(&mut bytes)
+                    .map_err(|_| "shared file unreadable")?;
+                if bytes.len() > 48_000_000 {
+                    return Err("shared file over 48 MB".into());
+                }
+                let measurement = crate::measurement::Measurement::decode(
+                    serde_json::from_slice(&bytes).map_err(|_| "invalid measurement JSON")?,
+                )
+                .map_err(|_| "invalid measurement")?;
+                let summary = measurement.summary();
+                let id = self
+                    .store
+                    .insert(Record::Measurement(Box::new(measurement)))?;
+                return Ok(json!({"measurementId":id,"summary":summary}));
+            }
+            if !OFFLINE.contains(&name) {
+                return Err("unavailable in snapshot mode".into());
+            }
+        }
         let arg = |k: &str| a[k].as_str().ok_or_else(|| format!("expected string {k}"));
         if matches!(
             name,
@@ -384,7 +429,7 @@ impl State {
                 json!({"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"eupal","version":env!("CARGO_PKG_VERSION")}})
             }
             "ping" => json!({}),
-            "tools/list" => tools(),
+            "tools/list" => self.available(),
             "tools/call" => {
                 let args = params
                     .get("arguments")
@@ -423,9 +468,10 @@ impl State {
     }
 }
 
-pub fn run(session: Option<String>) -> ExitCode {
+pub fn run(session: Option<String>, shared_file: Option<std::path::PathBuf>) -> ExitCode {
     let mut state = State {
         session,
+        shared_file,
         ..State::default()
     };
     let mut output = io::stdout().lock();
@@ -446,4 +492,46 @@ pub fn run(session: Option<String>) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+    #[test]
+    fn only_a_user_selected_file_can_produce_measurements() {
+        let path =
+            std::env::temp_dir().join(format!("eupal-test-{}-shared.json", std::process::id()));
+        let mut state = State {
+            shared_file: Some(path.clone()),
+            ..State::default()
+        };
+        let list = state.available();
+        assert_eq!(list["tools"].as_array().unwrap().len(), 4);
+        for name in [
+            "screenshot",
+            "inspect",
+            "measure",
+            "views",
+            "tab_order",
+            "focus",
+            "scan",
+            "review",
+        ] {
+            assert!(state.tool(name, &json!({})).is_err());
+        }
+        assert!(state.tool("snapshot", &json!({"path":"other"})).is_err());
+        std::fs::write(&path, include_bytes!("../../examples/targets.json")).unwrap();
+        let first = state.tool("snapshot", &json!({})).unwrap();
+        std::fs::write(&path, include_bytes!("../../examples/reading.json")).unwrap();
+        let second = state.tool("snapshot", &json!({})).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(state.tool("snapshot", &json!({})).is_err());
+        assert_ne!(first["measurementId"], second["measurementId"]);
+        let previous = state
+            .tool("report", &json!({"measurementId":first["measurementId"]}))
+            .unwrap();
+        assert_eq!(previous["targets"]["intersectingTargets"], 2);
+        assert!(second["summary"].get("targets").is_none());
+        assert!(state.browser.is_none());
+    }
 }
