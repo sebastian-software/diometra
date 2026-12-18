@@ -1,5 +1,7 @@
 # Eupal architecture and extraction plan
 
+Use the [living ADRs](adr/README.md) for scope, rationale and open decisions. The [delivery plan](plans/rendered-ui.md) connects those decisions to fixtures and acceptance checks. This page maps current modules and extraction candidates.
+
 ## Boundaries
 
 | Component | Owns | Excludes |
@@ -19,7 +21,7 @@
 | cli/src/mcp.rs | Immutable records for captures, scans, screenshots, measurements and inspections, tool routing, stdin/stdout | Shared global browser state |
 | cli/src/review.js | Explicit, temporary human feedback | Measurement policy, edits, autonomous actions |
 
-Keep these modules together until another consumer needs a separate crate. Skills own design expectations. Auditable policies such as project token conformance can consume the same data in a separate deterministic checker.
+Keep these modules together until another consumer needs a separate crate. The [attention profile](adr/0005-attention.md) can surface evidence for review. The caller owns design expectations. Auditable policies such as project token conformance can consume the same data in a separate deterministic checker.
 
 ## What a trace means
 

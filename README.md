@@ -6,6 +6,8 @@ Eupal is a working name shortened from [Eupalinos of Megara](https://www.asce.or
 
 This is a local Rust prototype. The workspace contains a measurement library with no dependencies and a command-line executable that also serves MCP over stdio. The binary embeds its browser probes. It does not install a browser or change application source files.
 
+The [living decisions](docs/adr/README.md) explain Eupal’s scope and tradeoffs. The [implementation plan](docs/plans/rendered-ui.md) starts with a runnable Shadow DOM example where a field looks unchanged while its accessible name changes. It separates available tools from proposed accessibility workflows.
+
 ## Inspect only what you need
 
 For a known heading on a running session use `eupal inspect SESSION 'header h1' css:font-size`. Request `geometry typography lines fonts` for line fragments, sizes and actual rendered fonts. The CLI also offers `eupal screenshot SESSION [SELECTOR]` with a base64 PNG.
