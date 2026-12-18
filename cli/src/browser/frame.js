@@ -1,0 +1,46 @@
+// The returned object stays in a CDP object group. Only the frozen numeric
+// projection crosses the wire. Retaining a shot must not pin detached nodes.
+((options, select) => {
+  function sample() {
+    const view = visualViewport
+    if (view.scale !== 1) throw Error('pinch zoom unsupported')
+    const viewport = {x:view.pageLeft, y:view.pageTop, width:innerWidth, height:innerHeight}
+    const page = {x:0, y:0, width:Math.max(document.documentElement.scrollWidth,innerWidth),
+      height:Math.max(document.documentElement.scrollHeight,innerHeight)}
+    let clip = viewport
+    if (options.fullPage) clip = page
+    if (options.region) clip = {...options.region, x:options.region.x+viewport.x, y:options.region.y+viewport.y}
+    const box = r => ({x:r.x+scrollX, y:r.y+scrollY, width:r.width, height:r.height})
+    if (options.selector) {
+      const nodes = select(options.selector)
+      if (nodes.length !== 1) throw Error('expected exactly one element')
+      clip = box(nodes[0].getBoundingClientRect())
+    }
+    const refs = [], boxes = []
+    function visit(root, depth) {
+      for (const el of root.children) {
+        const rect = box(el.getBoundingClientRect())
+        if (rect.width && rect.height && rect.x < clip.x+clip.width && rect.x+rect.width > clip.x &&
+            rect.y < clip.y+clip.height && rect.y+rect.height > clip.y) {
+          const css = getComputedStyle(el)
+          if (css.visibility === 'visible' && css.opacity !== '0') {
+            boxes.push({tag:el.localName, host:el.getRootNode().host?.localName, part:el.getAttribute('part')||undefined,
+              depth, rect, pointerEvents:css.pointerEvents})
+            refs.push(new WeakRef(el))
+          }
+        }
+        if (el.shadowRoot) visit(el.shadowRoot,depth+1)
+        visit(el,depth+1)
+      }
+    }
+    if (options.index !== false) visit(document,0)
+    return {refs, data:{clip,viewport,dpr:devicePixelRatio,boxes}}
+  }
+  const first = sample()
+  return {refs:first.refs,data:first.data,check() {
+    const last = sample()
+    return first.refs.length === last.refs.length &&
+      first.refs.every((r,i) => r.deref() === last.refs[i].deref()) &&
+      JSON.stringify(first.data) === JSON.stringify(last.data)
+  }}
+})

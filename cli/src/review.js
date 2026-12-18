@@ -42,18 +42,20 @@
   const $ = sel => root.querySelector(sel)
   const box = $('#box'), field = $('textarea'), save = $('#save'), cancel = $('#cancel')
   const notes = [], abort = new AbortController()
-  let selected, hovered, picking = true
+  let selected, hovered, anchor, picking = true
   const path = el => {
+    const tree = el.getRootNode()
+    const prefix = tree.host ? path(tree.host)+' >>> ' : ''
     const parts = []
     for (let e = el; e; e = e.parentElement) {
-      if (e.id && document.querySelectorAll('#' + CSS.escape(e.id)).length === 1) {
+      if (e.id && tree.querySelectorAll('#' + CSS.escape(e.id)).length === 1) {
         parts.unshift('#' + CSS.escape(e.id))
         break
       }
-      const n = e.parentElement ? Array.from(e.parentElement.children).indexOf(e)+1 : 1
+      const n = Array.from(e.parentNode.children).indexOf(e)+1
       parts.unshift(CSS.escape(e.localName) + ':nth-child(' + n + ')')
     }
-    return parts.join(' > ')
+    return prefix + parts.join(' > ')
   }
   function paint() {
     const el = selected || hovered
@@ -86,7 +88,10 @@
     if (!picking || selected || e.target === host || !(e.target instanceof Element)) return
     e.preventDefault()
     e.stopImmediatePropagation()
-    selected = e.target
+    selected = e.composedPath().find(node => node instanceof Element)
+    const r = selected.getBoundingClientRect()
+    anchor = {point:{x:e.clientX,y:e.clientY},local:{x:e.clientX-r.left,y:e.clientY-r.top},
+      rect:{x:r.x,y:r.y,width:r.width,height:r.height},viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY]}
     render()
     field.focus()
   })
@@ -99,17 +104,16 @@
   cancel.onclick = () => {picking = selected ? true : !picking; reset()}
   save.onclick = () => {
     if (!selected?.isConnected || !field.value.trim()) return
-    const r = selected.getBoundingClientRect()
     const pin = document.createElement('i')
     pin.textContent = String(notes.length+1)
     root.append(pin)
     notes.push({element:selected,pin,note:{id:notes.length+1,selector:path(selected),
-      comment:field.value.trim(),viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],
-      rect:{x:r.x,y:r.y,width:r.width,height:r.height}}})
+      comment:field.value.trim(),...anchor}})
     reset()
     cancel.focus()
   }
   window[key] = {
+    element:id => notes.find(n => n.note.id === id)?.element,
     list:() => notes.map(({element,note}) => ({...note,connected:element.isConnected})),
     close:() => {abort.abort();host.remove();delete window[key]}
   }

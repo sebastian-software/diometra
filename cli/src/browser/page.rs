@@ -2,14 +2,14 @@ use super::*;
 use css::graph::Graph;
 
 impl Browser {
-    fn batch(&mut self, method: &str, params: Vec<Value>) -> Result<Vec<Value>, String> {
+    pub(super) fn batch(&mut self, method: &str, params: Vec<Value>) -> Result<Vec<Value>, String> {
         let ids = params
             .into_iter()
             .map(|p| self.send(method, p))
             .collect::<Result<Vec<_>, _>>()?;
         ids.into_iter().map(|id| self.receive(method, id)).collect()
     }
-    fn on_array(&mut self, id: &str, code: &str, inputs: Value) -> Answer {
+    pub(super) fn on_array(&mut self, id: &str, code: &str, inputs: Value) -> Answer {
         let r = self.call(
             "Runtime.callFunctionOn",
             json!({

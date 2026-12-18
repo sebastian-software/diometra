@@ -1,0 +1,401 @@
+use super::*;
+use serde::Deserialize;
+
+#[derive(PartialEq, Clone, Copy, Deserialize, serde::Serialize)]
+pub struct Rect {
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) width: f64,
+    pub(super) height: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Options {
+    pub selector: Option<String>,
+    pub full_page: Option<bool>,
+    pub region: Option<Rect>,
+    pub index: Option<bool>,
+}
+
+pub struct Shot {
+    pub meta: Value,
+    pub png: String,
+    boxes: Vec<Value>,
+    object: String,
+    group: String,
+}
+
+impl Shot {
+    pub fn locate(&self, x: f64, y: f64) -> Answer {
+        if self.meta["indexed"] != true {
+            return Err("screenshot has no spatial index".into());
+        }
+        let width = self.meta["width"].as_f64().unwrap();
+        let height = self.meta["height"].as_f64().unwrap();
+        if !(0.0..width).contains(&x) || !(0.0..height).contains(&y) {
+            return Err("point outside image pixels".into());
+        }
+        let c: Rect =
+            serde_json::from_value(self.meta["clip"].clone()).map_err(|_| "invalid clip")?;
+        let (px, py) = (c.x + x * c.width / width, c.y + y * c.height / height);
+        let mut hits = vec![];
+        for (i, b) in self.boxes.iter().enumerate() {
+            let r: Rect = serde_json::from_value(b["rect"].clone())
+                .map_err(|_| "invalid indexed rectangle")?;
+            if (r.x..r.x + r.width).contains(&px) && (r.y..r.y + r.height).contains(&py) {
+                let mut hit = b.clone();
+                hit["element"] = json!(i);
+                hits.push(hit)
+            }
+        }
+        hits.sort_by_key(|h| std::cmp::Reverse(h["depth"].as_u64()));
+        Ok(json!({"basis":"frozenBounds","pageCss":{"x":px,"y":py},"candidates":hits}))
+    }
+    pub fn reference(&self, index: usize) -> Result<Target, String> {
+        if index >= self.boxes.len() {
+            return Err("unknown element for this shot".into());
+        }
+        Ok(Target::Shot(self.object.clone(), index))
+    }
+    pub fn release(&self, browser: &mut Browser) {
+        let _ = browser.call(
+            "Runtime.releaseObjectGroup",
+            json!({"objectGroup":self.group}),
+        );
+    }
+}
+
+pub enum Target {
+    Selector(String),
+    Shot(String, usize),
+    Note(u64),
+}
+
+impl Browser {
+    pub fn screenshot(&mut self, options: &Value) -> Result<Shot, String> {
+        let o: Options =
+            serde_json::from_value(options.clone()).map_err(|_| "invalid screenshot options")?;
+        if o.selector.is_some() as u8
+            + o.region.is_some() as u8
+            + o.full_page.unwrap_or(false) as u8
+            > 1
+            || o.selector.as_deref() == Some("")
+        {
+            return Err("choose viewport, fullPage, region or one selector".into());
+        }
+        let group = format!("eupal-shot-{}", self.id);
+        let result = self.take_shot(options, o.index.unwrap_or(true), &group);
+        if result.is_err() {
+            let _ = self.call("Runtime.releaseObjectGroup", json!({"objectGroup":group}));
+        }
+        result
+    }
+    fn take_shot(&mut self, options: &Value, indexed: bool, group: &str) -> Result<Shot, String> {
+        let js = format!(
+            "{}({options},{})",
+            include_str!("frame.js").trim(),
+            include_str!("select.js").trim()
+        );
+        let reply = self.call(
+            "Runtime.evaluate",
+            json!({"expression":js,"objectGroup":group,"timeout":5000}),
+        )?;
+        let object = reply["result"]["objectId"]
+            .as_str()
+            .filter(|_| reply.get("exceptionDetails").is_none())
+            .ok_or("frame failed, check selector and pinch zoom")?
+            .to_owned();
+        let mut data = self.on_array(&object, "function(){return this.data}", Value::Null)?;
+        let mut clip: Rect =
+            serde_json::from_value(data["clip"].clone()).map_err(|_| "missing image clip")?;
+        let dpr = data["dpr"].as_f64().ok_or("missing device scale")?;
+        if clip.x < 0.
+            || clip.y < 0.
+            || clip.width < 1.
+            || clip.height < 1.
+            || clip.width * clip.height * dpr * dpr > 32_000_000.
+        {
+            return Err("invalid or oversized crop, use a smaller visible region".into());
+        }
+        let viewport: Rect =
+            serde_json::from_value(data["viewport"].clone()).map_err(|_| "invalid viewport")?;
+        let within = clip.x >= viewport.x
+            && clip.y >= viewport.y
+            && clip.x + clip.width <= viewport.x + viewport.width
+            && clip.y + clip.height <= viewport.y + viewport.height;
+        let mut params = json!({"format":"png","fromSurface":true});
+        if !within {
+            if dpr != 1.0 {
+                return Err("offscreen capture at non-unit DPR may reset browser emulation, use a visible crop".into());
+            }
+            params["clip"] = json!(clip);
+            params["clip"]["scale"] = json!(1);
+            params["captureBeyondViewport"] = json!(true)
+        }
+        let mut image = self.call("Page.captureScreenshot", params)?;
+        if self.on_array(&object, "function(){return this.check()}", Value::Null)? != true {
+            return Err("geometry changed during screenshot, retry when stable".into());
+        }
+        let Value::String(png) = image["data"].take() else {
+            return Err("missing PNG".into());
+        };
+        let png = if within && clip != viewport {
+            super::visual_crop::crop(&png, viewport, &mut clip)?
+        } else {
+            png
+        };
+        let header = base64_simd::STANDARD
+            .decode_to_vec(png.get(..32).ok_or("short PNG")?)
+            .map_err(|_| "invalid PNG header")?;
+        let width = u32::from_be_bytes(header[16..20].try_into().unwrap());
+        let height = u32::from_be_bytes(header[20..24].try_into().unwrap());
+        let Value::Array(boxes) = data["boxes"].take() else {
+            return Err("invalid spatial index".into());
+        };
+        let meta = json!({"schema":"eupal.screenshot/1","width":width,"height":height,"clip":clip,
+            "viewport":data["viewport"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
+        Ok(Shot {
+            meta,
+            png,
+            boxes,
+            object,
+            group: group.into(),
+        })
+    }
+    pub fn inspect(&mut self, target: Target, fields: &[String]) -> Answer {
+        validate_fields(fields)?;
+        let reply = match target {
+            Target::Selector(sel) => {
+                let js = format!(
+                    "(list=>list.length===1 ? list[0]:null)({}({}))",
+                    include_str!("select.js").trim(),
+                    json!(sel)
+                );
+                self.call("Runtime.evaluate", json!({"expression":js,"timeout":4000}))?
+            }
+            Target::Shot(object, index) => {
+                let params = json!({
+                    "objectId":object,
+                    "functionDeclaration":"function(i){return this.refs[i]?.deref()}",
+                    "arguments":[{"value":index}]
+                });
+                self.call("Runtime.callFunctionOn", params)
+                    .map_err(|_| "shot document no longer available")?
+            }
+            Target::Note(id) => {
+                let js = format!("window[Symbol.for('eupal.review.1')]?.element({id})");
+                self.call("Runtime.evaluate", json!({"expression":js}))?
+            }
+        };
+        let object = reply["result"]["objectId"]
+            .as_str()
+            .filter(|_| reply["result"]["subtype"] == "node")
+            .ok_or("missing, ambiguous or detached target")?;
+        let result = self.measure(object, fields);
+        let _ = self.call("Runtime.releaseObject", json!({"objectId":object}));
+        result
+    }
+    pub fn inspect_many(&mut self, selector: &str, fields: &[String], limit: usize) -> Answer {
+        validate_fields(fields)?;
+        if !(1..=50).contains(&limit) {
+            return Err("limit must be 1..50".into());
+        }
+        if fields
+            .iter()
+            .any(|f| f.starts_with("trace:") || f == "accessibility")
+        {
+            return Err("use a single target for provenance or accessibility".into());
+        }
+        let group = format!("eupal-list-{}", self.id);
+        let expression = format!(
+            "(list=>Object.assign(list.slice(0,{limit}),{{matched:list.length}}))({}({}))",
+            include_str!("select.js").trim(),
+            json!(selector)
+        );
+        let reply = self.call(
+            "Runtime.evaluate",
+            json!({"expression":expression,"objectGroup":group,"timeout":4000}),
+        )?;
+        let result = reply["result"]["objectId"]
+            .as_str()
+            .filter(|_| reply.get("exceptionDetails").is_none())
+            .ok_or("invalid selector".to_string())
+            .and_then(|object| self.measure_many(object, fields));
+        self.call("Runtime.releaseObjectGroup", json!({"objectGroup":group}))?;
+        result
+    }
+
+    fn measure_many(&mut self, object: &str, fields: &[String]) -> Answer {
+        let code = format!(
+            "function(fields){{const read={};return {{matched:this.matched,items:this.map(el=>read.call(el,fields))}}}}",
+            include_str!("inspect.js")
+        );
+        let mut data = self.on_array(object, &code, json!(fields))?;
+        let items = data["items"].as_array_mut().ok_or("missing measurements")?;
+        let count = items.len();
+        if items.iter().any(|i| !i.is_object()) {
+            return Err("element detached while measuring".into());
+        }
+        if fields.iter().any(|f| f == "fonts") && count > 0 {
+            self.call("DOM.getDocument", json!({"depth":0}))?;
+            let properties = self.call(
+                "Runtime.getProperties",
+                json!({"objectId":object,"ownProperties":true}),
+            )?;
+            let mut requests = vec![Value::Null; count];
+            for property in properties["result"].as_array().ok_or("missing handles")? {
+                if let Some(i) = property["name"]
+                    .as_str()
+                    .and_then(|n| n.parse::<usize>().ok())
+                    && let Some(request) = requests.get_mut(i)
+                {
+                    *request = json!({"objectId":property["value"]["objectId"]});
+                }
+            }
+            let ids = self.batch("DOM.requestNode", requests)?;
+            let fonts = self.batch("CSS.getPlatformFontsForNode", ids)?;
+            for (item, mut f) in items.iter_mut().zip(fonts) {
+                item["fonts"] = f["fonts"].take()
+            }
+            if self.on_array(
+                object,
+                "function(){return this.every(el=>el.isConnected && el.ownerDocument===document)}",
+                Value::Null,
+            )? != true
+            {
+                return Err("element detached during font lookup".into());
+            }
+        }
+        data["truncated"] = json!(data["matched"].as_u64().unwrap_or_default() > count as u64);
+        Ok(data)
+    }
+
+    fn measure(&mut self, object: &str, fields: &[String]) -> Answer {
+        let mut measured = self.on_array(object, include_str!("inspect.js"), json!(fields))?;
+        if !measured.is_object() {
+            return Err("detached element, take a new screenshot".into());
+        }
+        let traces: Vec<_> = fields
+            .iter()
+            .filter_map(|s| s.strip_prefix("trace:"))
+            .collect();
+        let wants = |field: &str| fields.iter().any(|f| f == field);
+        if wants("fonts") || wants("accessibility") || !traces.is_empty() {
+            self.call("DOM.getDocument", json!({"depth":0}))?;
+            let node = self.call("DOM.requestNode", json!({"objectId":object}))?;
+            if wants("fonts") {
+                measured["fonts"] =
+                    self.call("CSS.getPlatformFontsForNode", node.clone())?["fonts"].take();
+            }
+            if wants("accessibility") {
+                let ax = self.call(
+                    "Accessibility.getPartialAXTree",
+                    json!({"nodeId":node["nodeId"],"fetchRelatives":false}),
+                )?;
+                let a = &ax["nodes"][0];
+                measured["accessibility"] = json!({"name":a["name"]["value"],"role":a["role"]["value"],"ignored":a["ignored"]});
+            }
+            if !traces.is_empty() {
+                self.reset_maps();
+                let matched = self.call("CSS.getMatchedStylesForNode", node)?;
+                let mut evidence = css::collect(&matched);
+                self.sources(&mut evidence);
+                let args = Self::context_args(&evidence, &matched, false);
+                let probe = format!(
+                    "function(args){{const read={};return read(this,...args)}}",
+                    include_str!("../css/context.js").trim()
+                );
+                let captured = self.on_array(object, &probe, args)?;
+                Self::merge(&mut evidence, captured)?;
+                self.validate(std::slice::from_mut(&mut evidence))?;
+                for name in traces {
+                    measured["trace"][name] = evidence.trace(name, false)["resolution"].take()
+                }
+            }
+            if self.on_array(
+                object,
+                "function(){return this.isConnected && this.ownerDocument===document}",
+                Value::Null,
+            )? != true
+            {
+                return Err("detached during inspection".into());
+            }
+        }
+        Ok(measured)
+    }
+}
+
+pub fn validate_fields(fields: &[String]) -> Result<(), String> {
+    if fields.is_empty() || fields.len() > 32 {
+        return Err("request 1..32 fields".into());
+    }
+    for f in fields {
+        if !matches!(
+            f.as_str(),
+            "geometry" | "layout" | "typography" | "lines" | "fonts" | "accessibility"
+        ) && !f
+            .strip_prefix("css:")
+            .or_else(|| f.strip_prefix("trace:"))
+            .is_some_and(|p| {
+                !p.is_empty()
+                    && p.chars()
+                        .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
+            })
+        {
+            return Err(format!("unknown inspection field {f}"));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn transform_uses_actual_image_size_and_scrolled_crop() {
+        let mut shot = Shot {
+            meta: json!({"width":400,"height":200,"indexed":true,"clip":{"x":14,"y":82,"width":200,"height":100}}),
+            png: String::new(),
+            object: String::new(),
+            group: String::new(),
+            boxes: vec![
+                json!({"depth":1,"rect":{"x":0,"y":0,"width":300,"height":500}}),
+                json!({"depth":2,"rect":{"x":24,"y":102,"width":10,"height":5}}),
+            ],
+        };
+        let r = shot.locate(20., 40.).unwrap();
+        assert_eq!(r["pageCss"], json!({"x":24.0,"y":102.0}));
+        assert_eq!(r["candidates"][0]["element"], 1);
+        assert_eq!(
+            shot.locate(40., 40.).unwrap()["candidates"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(shot.locate(400., 0.).is_err() && shot.locate(-1., 0.).is_err());
+        assert!(shot.reference(2).is_err());
+        shot.meta["indexed"] = json!(false);
+        assert!(shot.locate(0., 0.).is_err());
+    }
+    #[test]
+    fn field_names_are_explicit() {
+        assert!(
+            validate_fields(&[
+                "fonts".into(),
+                "trace:--title".into(),
+                "css:font-size".into()
+            ])
+            .is_ok()
+        );
+        for v in [
+            vec![],
+            vec!["css:".into()],
+            vec!["all".into()],
+            vec!["fonts".into(); 33],
+        ] {
+            assert!(validate_fields(&v).is_err());
+        }
+    }
+}

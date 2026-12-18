@@ -11,7 +11,7 @@
 | cli/src/snapshot.rs | Versioned file types, validation and queries | Live browser access during replay |
 | cli/src/maps.rs | Map decoding and lookup of generated positions | Reading project files |
 | cli/src/css/graph.rs | [Token graph](tokens.md), ownership and lookup | Simulating edits |
-| cli/src/mcp.rs | Independent snapshot and graph caches, tool routing, stdin/stdout | Shared global browser state |
+| cli/src/mcp.rs | Immutable records for captures, scans, screenshots and inspections, tool routing, stdin/stdout | Shared global browser state |
 | cli/src/review.js | Explicit, temporary human feedback | Measurement policy, edits, autonomous actions |
 
 Keep these modules together until another consumer needs a separate crate. Skills own design expectations. Auditable policies such as project token conformance can consume the same data in a separate deterministic checker.
@@ -19,6 +19,10 @@ Keep these modules together until another consumer needs a separate crate. Skill
 ## What a trace means
 
 The [cascade contract](cascade.md) describes the captured facts, selection order, variable graph, status values, and cases where Eupal cannot establish provenance. See the [third-party notices](../THIRD_PARTY_NOTICES.md) for inherited-property metadata.
+
+## Visual inspection
+
+The [inspection guide](inspection.md) describes the screenshot lifecycle, field selection and benchmarks. The persistent browser connection owns weak element references. Each screenshot stores an immutable spatial index in Rust. Locate reads that index offline. Inspect acquires fresh measurements and writes a new record. Skills guide the choice of evidence.
 
 ## Transport
 
@@ -41,6 +45,6 @@ This tree contains newly written code based on the earlier local prototype. No I
 
 ## Verification
 
-Run cargo test --workspace --locked, cargo fmt --all -- --check and cargo clippy --workspace --all-targets --locked -- -D warnings. The offline tests include actual recorded snapshots, CSS fallback and cycle parsing, error states and MCP framing. For the live check, run the style fixture from the README in a dedicated tab, keep its session open and launch eupal mcp with the same session. Capture title=h1 and sub=p, check 24px for font-size and padding-left, check the reverse path from --step, reject a stale revision, then add a note to #total and remove the overlay.
+Run cargo test --workspace --locked, cargo fmt --all -- --check and cargo clippy --workspace --all-targets --locked -- -D warnings. The offline tests include actual recorded snapshots, CSS fallback and cycle parsing, error states and MCP framing. For the live check, run the style fixture from the README in a dedicated tab, keep its session open and launch eupal mcp with the same session. Capture title=h1 and sub=p, check 24px for font-size and padding-left, check the reverse path from --step, replay a previous revision, release it and verify rejection, then add a note to #total and remove the overlay.
 
 Before the cascade work, a local smoke measurement used agent-browser 0.43.0, Chrome 151.0.7922.71, two nodes, a debug binary and a Python stdio client. The first call including discovery took about 24 ms with the browser already open. Ten subsequent captures had a median near 7.9 ms. The median of 100 additional cached relate calls was 0.079 ms. This is a tiny local fixture, not a production latency claim.

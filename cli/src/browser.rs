@@ -1,6 +1,8 @@
 //! A single attached tab. No navigation or process management.
 mod page;
 mod sources;
+pub mod visual;
+mod visual_crop;
 use crate::{
     css,
     snapshot::{self, Snapshot},

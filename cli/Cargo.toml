@@ -15,3 +15,6 @@ cssparser = "0.37"
 oxc_sourcemap = "8.1.2"
 data-url = "0.3.2"
 url = "2.5.8"
+
+base64-simd = "0.8"
+png = "0.18"

@@ -9,12 +9,32 @@ use serde_json::{Value, json};
 use snapshot::Snapshot;
 use std::{env, fs, process::ExitCode};
 
-const HELP: &str = "eupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\nAll results are JSON. Use a dedicated agent-browser session for capture.";
+const HELP: &str = "eupal skill\neupal inspect SESSION SELECTOR FIELD [FIELD ...]\neupal screenshot SESSION [SELECTOR]\neupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
 type Error = (u8, String);
 
 fn execute(args: &[String]) -> Result<Value, Error> {
     let bad = |msg: String| (2, msg);
     match args {
+        [cmd, session, selector, fields @ ..] if cmd == "inspect" && !fields.is_empty() => {
+            browser::visual::validate_fields(fields).map_err(bad)?;
+            browser::Browser::for_session(session)
+                .and_then(|mut b| {
+                    b.inspect(browser::visual::Target::Selector(selector.clone()), fields)
+                })
+                .map_err(|e| (1, e))
+        }
+        [cmd, session, rest @ ..] if cmd == "screenshot" && rest.len() <= 1 => {
+            let mut opts = json!({"index":false});
+            if let Some(s) = rest.first() {
+                opts["selector"] = json!(s)
+            }
+            let shot = browser::Browser::for_session(session)
+                .and_then(|mut b| b.screenshot(&opts))
+                .map_err(|e| (1, e))?;
+            let mut output = shot.meta;
+            output["pngBase64"] = Value::String(shot.png);
+            Ok(output)
+        }
         [cmd, session] if cmd == "scan" => {
             let graph = browser::Browser::for_session(session)
                 .and_then(|mut b| b.scan())
@@ -78,6 +98,10 @@ fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
     if args.first().is_some_and(|s| s == "mcp") && args.len() <= 2 {
         return mcp::run(args.get(1).cloned());
+    }
+    if args == ["skill"] {
+        print!("{}", include_str!("../../skills/eupal/SKILL.md"));
+        return ExitCode::SUCCESS;
     }
     if args == ["--help"] {
         println!("{HELP}");

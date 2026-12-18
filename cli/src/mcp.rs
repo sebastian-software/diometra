@@ -1,23 +1,23 @@
+mod store;
+use crate::browser::visual::Target;
 use crate::{browser::Browser, capture, snapshot::Snapshot};
 use serde_json::{Value, json};
 use std::{
     io::{self, BufRead, Write},
     process::ExitCode,
 };
+use store::{Record, Store};
 
 #[derive(Default)]
 struct State {
     session: Option<String>,
     browser: Option<Browser>,
-    snapshot: Option<Snapshot>,
-    revision: u64,
-    graph: Option<crate::css::graph::Graph>,
-    scan_id: u64,
+    store: Store,
 }
 
 fn tools() -> Value {
     let string = json!({"type":"string"});
-    let key = json!({"type":"string","description":"A key from the most recent capture"});
+    let key = json!({"type":"string","description":"A key from the specified capture"});
     let rev = json!({"type":"integer","minimum":1});
     let tool = |name: &str, description: &str, props: Value, required: Value| {
         json!({
@@ -25,8 +25,16 @@ fn tools() -> Value {
             "inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}
         })
     };
+    let coord = json!({"type":"number","minimum":0});
+    let rect = json!({"type":"object","properties":{"x":coord,"y":coord,"width":{"type":"number","minimum":1},"height":{"type":"number","minimum":1}},"required":["x","y","width","height"],"additionalProperties":false});
     json!({"tools":[
-        tool("capture","Replace current snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
+        tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"index":{"type":"boolean"}}),json!([])),
+        tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
+        tool("inspect","Measure live by selector, shotId + element, or active review noteId. Selector plus limit returns a list in document order (up to 50, no trace or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. trace:property adds CSS provenance.",json!({"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
+        tool("read","Replay a stored inspection or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
+        tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
+        tool("release","Free a stored inspection, screenshot, capture or scan. IDs are never reused in this session.",json!({"id":rev}),json!(["id"])),
+        tool("capture","Add a snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
         tool("scan","Index CSS variable dependencies in the document including open shadow roots. Returns scanId independent of capture revisions.",json!({}),json!([])),
         tool("tokens","List observed tokens and edge counts by prefix.",json!({"scanId":rev,"prefix":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":500}}),json!(["scanId"])),
         tool("impact","Read observed consumers and fallback uses. Optional owner selects a definition element in the graph.",json!({"scanId":rev,"token":string,"owner":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":500}}),json!(["scanId","token"])),
@@ -49,6 +57,95 @@ impl State {
     }
     fn tool(&mut self, name: &str, a: &Value) -> Result<Value, String> {
         let arg = |k: &str| a[k].as_str().ok_or_else(|| format!("expected string {k}"));
+        if matches!(name, "capture" | "scan" | "inspect" | "screenshot") {
+            self.store.room()?
+        }
+        match name {
+            "screenshot" => {
+                let shot = self.connect()?.screenshot(a)?;
+                let mut reply = shot.meta.clone();
+                reply["shotId"] = json!(self.store.insert(Record::Screenshot(shot))?);
+                return Ok(reply);
+            }
+            "locate" => {
+                let number = |k: &str| a[k].as_f64().ok_or("expected PNG pixel coordinates");
+                let mut r = self
+                    .store
+                    .shot(&a["shotId"])?
+                    .locate(number("x")?, number("y")?)?;
+                r["shotId"] = a["shotId"].clone();
+                return Ok(r);
+            }
+            "inspect" => {
+                let fields: Vec<String> =
+                    serde_json::from_value(a["fields"].clone()).map_err(|_| "supply fields")?;
+                let target = match (
+                    a.get("selector"),
+                    a.get("shotId"),
+                    a.get("element"),
+                    a.get("noteId"),
+                ) {
+                    (Some(_), None, None, None) => Target::Selector(arg("selector")?.to_owned()),
+                    (None, Some(shot), Some(element), None) => self.store.shot(shot)?.reference(
+                        element
+                            .as_u64()
+                            .and_then(|n| usize::try_from(n).ok())
+                            .ok_or("invalid element")?,
+                    )?,
+                    (None, None, None, Some(note)) => {
+                        Target::Note(note.as_u64().ok_or("invalid noteId")?)
+                    }
+                    _ => return Err("select by selector, shotId and element, or noteId".into()),
+                };
+                let result = if let Some(n) = a.get("limit") {
+                    let Target::Selector(selector) = target else {
+                        return Err("limit needs a selector".into());
+                    };
+                    let limit = n
+                        .as_u64()
+                        .and_then(|v| usize::try_from(v).ok())
+                        .ok_or("invalid limit")?;
+                    self.connect()?.inspect_many(&selector, &fields, limit)?
+                } else {
+                    self.connect()?.inspect(target, &fields)?
+                };
+                let mut response = json!({"query":a,"data":result});
+                response["inspectionId"] =
+                    json!(self.store.insert(Record::Inspection(response.clone()))?);
+                return Ok(response);
+            }
+            "read" => {
+                return match self.store.get(&a["id"])? {
+                    Record::Screenshot(s) => {
+                        let mut v = s.meta.clone();
+                        v["shotId"] = a["id"].clone();
+                        Ok(v)
+                    }
+                    Record::Inspection(v) => {
+                        let mut v = v.clone();
+                        v["inspectionId"] = a["id"].clone();
+                        Ok(v)
+                    }
+                    _ => Err("use show, trace, tokens or impact for that record".into()),
+                };
+            }
+            "diff" => {
+                let before = self.store.inspection(&a["before"])?;
+                let after = self.store.inspection(&a["after"])?;
+                return Ok(
+                    json!({"before":a["before"],"after":a["after"],"changes":store::diff(&before["data"],&after["data"])}),
+                );
+            }
+            "release" => {
+                if let Record::Screenshot(shot) = self.store.remove(&a["id"])?
+                    && let Some(b) = &mut self.browser
+                {
+                    shot.release(b)
+                }
+                return Ok(json!({"released":a["id"]}));
+            }
+            _ => (),
+        }
         if name == "review" {
             return self.connect()?.review(arg("action")?);
         }
@@ -60,23 +157,21 @@ impl State {
             }
             let selectors = capture::parse(&input)?;
             let snapshot = self.connect()?.capture(&selectors)?;
-            self.revision += 1;
-            let response = json!({"revision":self.revision,"keys":snapshot.nodes.iter().map(|n|&n.key).collect::<Vec<_>>()});
-            self.snapshot = Some(snapshot);
+            let keys = json!(snapshot.nodes.iter().map(|n| &n.key).collect::<Vec<_>>());
+            let revision = self.store.insert(Record::Capture(snapshot))?;
+            let response = json!({"revision":revision,"keys":keys});
             return Ok(response);
         }
         if name == "scan" {
             let graph = self.connect()?.scan()?;
-            self.scan_id += 1;
-            let response = json!({"scanId":self.scan_id,"summary":graph.summary()});
-            self.graph = Some(graph);
-            return Ok(response);
+            let summary = graph.summary();
+            let id = self.store.insert(Record::Graph(graph))?;
+            return Ok(json!({"scanId":id,"summary":summary}));
         }
         if matches!(name, "impact" | "tokens") {
-            let graph = self.graph.as_ref().ok_or("scan first")?;
-            if a["scanId"] != self.scan_id {
-                return Err("stale or missing scanId".into());
-            }
+            let Record::Graph(graph) = self.store.get(&a["scanId"])? else {
+                return Err("expected scanId".into());
+            };
             let number = |key: &str| {
                 a.get(key)
                     .map(|v| {
@@ -108,10 +203,9 @@ impl State {
                 limit,
             );
         }
-        let s = self.snapshot.as_ref().ok_or("capture first")?;
-        if a["revision"] != self.revision {
-            return Err("stale or missing revision".into());
-        }
+        let Record::Capture(s) = self.store.get(&a["revision"])? else {
+            return Err("expected capture revision".into());
+        };
         match name {
             "show" => Ok(json!(s.node(arg("key")?)?)),
             "relate" => s.report(arg("a")?, arg("b")?),
@@ -131,12 +225,24 @@ impl State {
             "ping" => json!({}),
             "tools/list" => tools(),
             "tools/call" => {
-                let (text, error) =
-                    match self.tool(params["name"].as_str().unwrap_or(""), &params["arguments"]) {
-                        Ok(v) => (v.to_string(), false),
-                        Err(e) => (e, true),
-                    };
-                json!({"content":[{"type":"text","text":text}],"isError":error})
+                let args = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+                match self.tool(params["name"].as_str().unwrap_or(""), &args) {
+                    Ok(v) => {
+                        let mut content = vec![json!({"type":"text","text":v.to_string()})];
+                        if let Some(id) = v.get("shotId")
+                            && v["schema"] == "eupal.screenshot/1"
+                            && let Ok(s) = self.store.shot(id)
+                        {
+                            content
+                                .push(json!({"type":"image","mimeType":"image/png","data":s.png}))
+                        }
+                        json!({"content":content,"isError":false})
+                    }
+                    Err(e) => json!({"content":[{"type":"text","text":e}],"isError":true}),
+                }
             }
             _ => {
                 return Some(

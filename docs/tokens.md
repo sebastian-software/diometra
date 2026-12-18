@@ -35,7 +35,7 @@ Use **scan** for discovery. The browser enumerates elements in the current docum
 
 Use **capture** for selected elements, including the selectors returned by **impact**. A space-delimited ` >>> ` starts a query inside each matching host's open root. This separator is reserved by Eupal. The returned positional selectors are valid for that document structure. The detailed snapshot holds geometry, CSS rules, source ranges and variable branches. It can be replayed independently of the graph.
 
-For MCP, call scan once and pass its scanId to tokens or impact. An optional prefix filters token names. The default page contains 50 entries. Use offset and limit (1–500) to paginate. A successful rescan replaces the graph and rejects older scan IDs. Capture revisions remain independent. Page edits do not automatically refresh either cache.
+For MCP, call scan once and pass its scanId to tokens or impact. An optional prefix filters token names. The default page contains 50 entries. Use offset and limit (1–500) to paginate. A successful rescan adds an immutable graph. Previous scan IDs and capture revisions remain usable until released. See [session storage](inspection.md) for limits.
 
 ## Read the graph
 
