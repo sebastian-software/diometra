@@ -1,4 +1,4 @@
-((scope, select, readHeading, makePath, hierarchy, targets) => {
+((scope, select, readHeading, makePath, hierarchy, targets, options) => {
   const roots = select(scope)
   if (roots.length !== 1) return {matches: roots.length}
   const elements = hierarchy && []
@@ -46,6 +46,8 @@
     'perspective','clip-path','mask-image','mask-border-source']
   while (stack.length) {
     const [el, parent, display] = stack.pop()
+    if (el === options?.ignore) continue
+    if (el.shadowRoot) options?.observe?.(el.shadowRoot)
     const c = getComputedStyle(el)
     if (c.display === 'none' || +c.opacity === 0) continue
     let next = parent
@@ -99,6 +101,7 @@
           samples:sample ? (extra.focus?.samples || samplesFor(el)) : []}
       }
       if (hierarchy) elements.push(el)
+      options?.row?.(el)
       rows.push({
         ...extra,
         parent, selector:path(el), tag:el.localName, role:el.getAttribute('role'),

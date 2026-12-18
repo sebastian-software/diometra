@@ -10,8 +10,8 @@ impl Browser {
             "{}({},{},{})",
             include_str!("trial.js").trim(),
             json!(selector),
-            include_str!("select.js").trim(),
-            include_str!("heading.js").trim()
+            include_str!("../../../probes/select.js").trim(),
+            include_str!("../../../probes/heading.js").trim()
         ))?;
         let mut result = json!({"schema":"eupal.wrap-trial/1","selector":selector,"variants":{}});
         let mut counts = [None; 4];

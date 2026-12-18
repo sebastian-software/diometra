@@ -172,11 +172,11 @@ impl Browser {
     pub fn measure_with(&mut self, scope: &str, hierarchy: bool, targets: bool) -> Answer {
         let probe = format!(
             "{}({},{},{},{},{},{})",
-            include_str!("browser/measure.js").trim(),
+            include_str!("../../probes/measure.js").trim(),
             json!(scope),
-            include_str!("browser/select.js").trim(),
-            include_str!("browser/heading.js").trim(),
-            include_str!("browser/path.js").trim(),
+            include_str!("../../probes/select.js").trim(),
+            include_str!("../../probes/heading.js").trim(),
+            include_str!("../../probes/path.js").trim(),
             if hierarchy {
                 include_str!("browser/hierarchy.js").trim()
             } else {
@@ -207,7 +207,7 @@ impl Browser {
     pub fn capture(&mut self, selectors: &[(&str, &str)]) -> Result<Snapshot, String> {
         self.reset_maps();
         self.call("DOM.getDocument", json!({"depth":0}))?;
-        let select = include_str!("browser/select.js").trim();
+        let select = include_str!("../../probes/select.js").trim();
         let args = serde_json::to_string(selectors).map_err(|e| e.to_string())?;
         let mut data = self.eval(&format!(
             "{}({args},{select})",

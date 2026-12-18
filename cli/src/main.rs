@@ -3,7 +3,7 @@ mod capture;
 mod css;
 mod maps;
 mod mcp;
-mod measurement;
+use eupal_measurement as measurement;
 mod snapshot;
 
 use serde_json::{Value, json};

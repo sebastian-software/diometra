@@ -6,7 +6,7 @@ impl Browser {
         let probe = format!(
             "function(){{return ({}).call(this,{})}}",
             include_str!("labels.js"),
-            include_str!("path.js")
+            include_str!("../../../probes/path.js")
         );
         let evidence = self.on_array(object, &probe, Value::Null)?;
         if !evidence.is_object() {

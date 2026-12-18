@@ -8,7 +8,8 @@ Use the [living ADRs](adr/README.md) for scope, rationale and open decisions. Th
 | --- | --- | --- |
 | core/src/lib.rs | Pure geometry, subpixel coordinates, finite inputs | Browser I/O, config, judgments |
 | core/src/hierarchy.rs and cli/src/browser/hierarchy.rs | [Scoped title peers and browser roles](hierarchy.md) | Inferring the intended document outline |
-| core/src/targets.rs and cli/src/measurement/targets.rs | [Directed spacing and sampled hit evidence](targets.md) | Conformance verdicts and arbitrary event handlers |
+| core/src/targets.rs and measurement/src/targets.rs | [Directed spacing and sampled hit evidence](targets.md) | Conformance verdicts and arbitrary event handlers |
+| wasm/ and extension/ | [Chrome side panel](../extension/README.md), scoped capture, overlay drawing and export | Persistent site access and CDP |
 | tools/playground.rs and site/ | [WebAssembly examples](../site/README.md) using the Rust core on a local DOM | Remote inspection and browser automation |
 | core/src/reading.rs | Semantic groups, signed gaps and line widths | Browser access and stylistic decisions |
 | core/src/labels.rs and cli/src/browser/labels.rs | [Single-control label evidence](keyboard.md), normalized comparison and optional hints | Inferring intent from proximity |
@@ -16,7 +17,7 @@ Use the [living ADRs](adr/README.md) for scope, rationale and open decisions. Th
 | core/src/attention.rs | Optional, versioned prompts for review | User intent and conformance verdicts |
 | cli/src/browser/views.rs and interaction.rs | [Viewport changes, keyboard steps and explicit wrap trials](reading.md) | Autonomous navigation |
 | core/src/instruments.rs and shadow.rs | [Four measurement indexes](instruments.md), containment, shadow parsing and peer overlap | DOM, I/O, design policy |
-| cli/src/browser/measure.js and cli/src/measurement.rs | Composed traversal, versioned rows and paged evidence | Source resolution or browser access during replay |
+| probes/measure.js and measurement/src/lib.rs | Composed traversal, versioned rows and paged evidence | Source resolution or browser access during replay |
 | cli/src/probe.js | Batched DOM geometry and selected resolved styles | Browser startup, screenshots, interactions |
 | cli/src/browser.rs | One attached tab, CDP requests, CSS metadata | General automation, page navigation |
 | cli/src/css.rs | CSS evidence and offline cascade modules | Inferring provenance from equal pixel values |
@@ -26,7 +27,7 @@ Use the [living ADRs](adr/README.md) for scope, rationale and open decisions. Th
 | cli/src/mcp.rs | Immutable records for captures, scans, screenshots, measurements and inspections, tool routing, stdin/stdout | Shared global browser state |
 | cli/src/review.js | Explicit, temporary human feedback | Measurement policy, edits, autonomous actions |
 
-Keep these modules together until another consumer needs a separate crate. The [attention profile](adr/0005-attention.md) can surface evidence for review. The caller owns design expectations. Auditable policies such as project token conformance can consume the same data in a separate deterministic checker.
+The CLI and Wasm extension share the measurement reader, indexes and snapshot format. The dependency-free core owns geometry. Chrome acquisition and export stay with the host. The extension replaces the entire live observation after invalidation and ignores drawing commands for older revisions. The [attention profile](adr/0005-attention.md) can surface evidence for review. The caller owns design expectations. Auditable policies such as project token conformance can consume the same data in a separate deterministic checker.
 
 ## What a trace means
 

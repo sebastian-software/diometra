@@ -158,6 +158,7 @@ dependencies = [
  "cssparser",
  "data-url",
  "eupal-core",
+ "eupal-measurement",
  "oxc_sourcemap",
  "png",
  "serde",
@@ -169,6 +170,23 @@ dependencies = [
 [[package]]
 name = "eupal-core"
 version = "0.1.0"
+
+[[package]]
+name = "eupal-measurement"
+version = "0.1.0"
+dependencies = [
+ "eupal-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "eupal-wasm"
+version = "0.1.0"
+dependencies = [
+ "eupal-measurement",
+ "serde_json",
+]
 
 [[package]]
 name = "fastrand"

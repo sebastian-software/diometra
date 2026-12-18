@@ -19,7 +19,7 @@ page = Path("site/index.html").read_text()
 for token, value in {
     "/* STYLE */": Path("site/style.css").read_text(),
     "/* APPLICATION */": Path("site/app.js").read_text(),
-    "/* HEADING */": Path("cli/src/browser/heading.js").read_text().strip(),
+    "/* HEADING */": Path("probes/heading.js").read_text().strip(),
     "WASM_BASE64": base64.b64encode(wasm.read_bytes()).decode(),
 }.items():
     assert page.count(token) == 1, token

@@ -1,4 +1,5 @@
 mod hierarchy;
+mod overlays;
 pub mod reading;
 mod targets;
 use eupal_core::{

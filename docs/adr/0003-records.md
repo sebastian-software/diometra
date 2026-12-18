@@ -8,9 +8,11 @@ A resize, font load, component rerender or keyboard action can invalidate both a
 
 ## Decision
 
-Keep each capture, measurement, inspection, screenshot and token graph as a separate observation. A snapshot here means a frozen observation, with the specific formats defined in the [CLI](../../cli/src/snapshot.rs) and [measurement reader](../../cli/src/measurement.rs). Keep record IDs local to the [session store](../../cli/src/mcp/store.rs), row offsets local to a measurement and element references local to a shot. Reacquire after a change. Never patch a graph in place.
+Keep each capture, measurement, inspection, screenshot and token graph as a separate observation. A snapshot here means a frozen observation, with the specific formats defined in the [CLI](../../cli/src/snapshot.rs) and [measurement reader](../../measurement/src/lib.rs). Keep record IDs local to the [session store](../../cli/src/mcp/store.rs), row offsets local to a measurement and element references local to a shot. Reacquire after a change. Never patch a graph in place.
 
 A [view](../reading.md) pairs an image and a measurement at one size. Bracketing the image with stable reads reduces drift but cannot guarantee an atomic capture. Keep image pixels, viewport CSS pixels, document offsets and scale distinct. Crop and locate use the original image. Inspect reads the live target and must fail if its saved reference has detached.
+
+The [Chrome extension](../../extension/README.md) invalidates the displayed overlay when it observes a page change. It takes a fresh measurement after batching events. The content script accepts drawings only for the current revision. Export preserves the measurement string the Wasm reader consumed. Panel labels are transient. [The browser test](../../tools/check_extension.mjs) replays a downloaded file before and after the tab changes.
 
 ## Consequences
 

@@ -86,7 +86,7 @@ impl Browser {
         let expr = format!(
             "{}({})",
             include_str!("tab_order.js").trim(),
-            include_str!("path.js").trim()
+            include_str!("../../../probes/path.js").trim()
         );
         let r = self.call(
             "Runtime.evaluate",

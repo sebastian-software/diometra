@@ -122,7 +122,7 @@ impl Browser {
         let js = format!(
             "{}({options},{})",
             include_str!("frame.js").trim(),
-            include_str!("select.js").trim()
+            include_str!("../../../probes/select.js").trim()
         );
         let reply = self.call(
             "Runtime.evaluate",
@@ -217,7 +217,7 @@ impl Browser {
             Target::Selector(sel) => {
                 let js = format!(
                     "(list=>list.length===1 ? list[0]:null)({}({}))",
-                    include_str!("select.js").trim(),
+                    include_str!("../../../probes/select.js").trim(),
                     json!(sel)
                 );
                 self.call("Runtime.evaluate", json!({"expression":js,"timeout":4000}))?
@@ -261,7 +261,7 @@ impl Browser {
         let group = format!("eupal-list-{}", self.id);
         let expression = format!(
             "(list=>Object.assign(list.slice(0,{limit}),{{matched:list.length}}))({}({}))",
-            include_str!("select.js").trim(),
+            include_str!("../../../probes/select.js").trim(),
             json!(selector)
         );
         let reply = self.call(

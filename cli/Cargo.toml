@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+eupal-measurement = { path = "../measurement" }
 eupal-core = { path = "../core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

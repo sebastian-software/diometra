@@ -4,6 +4,10 @@
 
 Eupal is a Rust CLI and MCP server for frontend teams and coding agents. Compare what people see with the headings Chrome exposes, the names it gives form controls and the path the Tab key takes. When a layout looks wrong, trace the rendered values back to CSS.
 
+## Inspect the page you have open
+
+[Load the Chrome extension](extension/README.md) to see target spacing, vertical rhythm and heading wraps on a live page. Pick an element, move up to its parent or compare the whole document. Export the measurement as JSON to replay it with the CLI. The extension runs locally and uses temporary access to the selected tab.
+
 ## Try four instruments in your browser
 
 [Build the interactive page](site/README.md) with stable Rust and Python. Move two buttons apart, adjust the space between sections, resize a heading or follow the Tab key. Each example uses Eupal’s Rust core compiled to WebAssembly.
