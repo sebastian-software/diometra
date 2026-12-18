@@ -62,6 +62,9 @@ impl Browser {
 
     fn restore(&mut self, s: &Value) -> Result<(), String> {
         self.call("Emulation.clearDeviceMetricsOverride", json!({}))?;
+        // Chrome may acknowledge the clear before the renderer applies it.
+        // Compare settled dimensions before deciding whether to re-emulate.
+        self.settle()?;
         let actual = self.dimensions()?;
         if actual[0] != s[0] || actual[1] != s[1] || actual[2] != s[2] {
             self.resize(

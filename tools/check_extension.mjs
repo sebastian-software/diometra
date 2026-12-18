@@ -37,7 +37,8 @@ await once(http,'listening')
 const url=`http://127.0.0.1:${http.address().port}/`
 const proc=spawn(chrome,['--headless=new','--no-first-run','--no-default-browser-check','--remote-debugging-pipe',
   ...(process.env.WEBMCP?['--enable-experimental-web-platform-features']:[]),
-  '--disable-background-networking','--window-size=1660,1050','--user-data-dir='+profile,
+  // Keep Chrome for Testing independent of OS dialogs on fresh macOS runners.
+  '--use-mock-keychain','--disable-background-networking','--window-size=1660,1050','--user-data-dir='+profile,
   '--load-extension='+extension,'--disable-extensions-except='+extension,'about:blank'],
   {stdio:['ignore','ignore','pipe','pipe','pipe']})
 proc.stderr.on('data',data=>{if(process.env.VERBOSE) console.error(String(data))})
@@ -58,7 +59,7 @@ proc.stdio[4].setEncoding('utf8').on('data',chunk=>{
 function call(method,params={},sessionId) {
   return new Promise((ok,fail)=>{
     const id=++counter
-    const timeout=setTimeout(()=>fail(Error('Timeout '+method)),10000)
+    const timeout=setTimeout(()=>fail(Error('Timeout '+method)),30000)
     requests.set(id,obj=>{
       clearTimeout(timeout)
       requests.delete(id)
@@ -79,9 +80,12 @@ async function until(fn,desc) {
 }
 const targets=async()=> (await call('Target.getTargets')).targetInfos
 async function attach(targetId) {
+  const {targetInfo}=await call('Target.getTargetInfo',{targetId})
+  console.log('Attaching to',targetInfo.type,targetInfo.url)
   const {sessionId}=await call('Target.attachToTarget',{targetId,flatten:true})
   const c=(m,p)=>call(m,p,sessionId)
   await c('Runtime.enable')
+  console.log('Runtime ready')
   const evaluate=async expression=>{
     const v=await c('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})
     if (v.exceptionDetails) throw Error(v.exceptionDetails.exception?.description || expression)
@@ -98,8 +102,9 @@ try {
   console.log((await call('Browser.getVersion')).product)
   const worker=await until(async()=> (await targets()).find(t=>t.url.endsWith('/worker.js')),'extension worker')
   const id=new URL(worker.url).hostname
-  const {targetId}=await call('Target.createTarget',{url})
+  const {targetId}=await call('Target.createTarget',{url:'about:blank'})
   const page=await attach(targetId)
+  await page.c('Page.navigate',{url})
   await until(()=>page('document.readyState==="complete" && !!document.querySelector("h1")'),'page')
   const tabs=await call('Target.getTargets',{filter:[{type:'tab'}]})
   const tab=tabs.targetInfos.find(t=>t.url===url)

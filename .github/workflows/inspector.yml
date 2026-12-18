@@ -43,6 +43,7 @@ jobs:
         id: chrome
       - name: Test packed extension, landing page, Vite and snapshot replay
         env:
+          VERBOSE: 1
           CHROME: ${{ steps.chrome.outputs.chrome-path }}
         run: node tools/check_extension.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
