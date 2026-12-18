@@ -1,5 +1,5 @@
 mod store;
-use crate::browser::visual::Target;
+use crate::browser::visual::{self, Target};
 use crate::{browser::Browser, capture, snapshot::Snapshot};
 use serde_json::{Value, json};
 use std::{
@@ -26,10 +26,12 @@ fn tools() -> Value {
             "inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}
         })
     };
+    let freeze_css = json!({"type":"array","maxItems":16,"items":{"type":"string","maxLength":128,"pattern":"^[-_a-zA-Z0-9]+$"},
+        "description":"Extra computed CSS names to store for every indexed element, e.g. color. Geometry and typography are automatic."});
     let coord = json!({"type":"number","minimum":0});
     let rect = json!({"type":"object","properties":{"x":coord,"y":coord,"width":{"type":"number","minimum":1},"height":{"type":"number","minimum":1}},"required":["x","y","width","height"],"additionalProperties":false});
     json!({"tools":[
-        tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. Read images separately. Restores dimensions and scroll.",json!({"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"},"scope":string}),json!(["sizes"])),
+        tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. Read images separately. Restores dimensions and scroll.",json!({"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"},"scope":string,"freezeCss":freeze_css}),json!(["sizes"])),
         tool("crop","Crop a frozen shot in original image pixels. Add sourcePixels offset for locate. No live access.",json!({"shotId":rev,"region":rect}),json!(["shotId","region"])),
         tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus","hierarchy","targets"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("wrap_trial","Experiment on one heading in a disposable tab. Temporarily varies font size and max-width and restores inline style. Can trigger app observers.",json!({"selector":string,"attention":{"type":"boolean"}}),json!(["selector"])),
@@ -37,9 +39,9 @@ fn tools() -> Value {
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set targets for pointer spacing and hit samples. Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"}}),json!([])),
         tool("report","Read frozen summaries, list instrument groups, or page through a group's evidence. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
-        tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"index":{"type":"boolean"}}),json!([])),
+        tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
-        tool("inspect","Measure live by selector, shotId + element, or active review noteId. Selector plus limit returns a list in document order (up to 50, no trace, labels or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
+        tool("inspect","With shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50, no trace, labels or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
         tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
         tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. IDs are never reused in this session.",json!({"id":rev}),json!(["id"])),
@@ -76,6 +78,74 @@ impl State {
         }
         self.browser.as_mut().ok_or("browser missing".into())
     }
+    fn inspect(&mut self, args: &Value) -> Result<Value, String> {
+        let fields: Vec<String> =
+            serde_json::from_value(args["fields"].clone()).map_err(|_| "supply fields")?;
+        visual::validate_fields(&fields)?;
+        let snapshot = match args.get("source") {
+            None => args.get("shotId").is_some(),
+            Some(v) if v == "snapshot" => true,
+            Some(v) if v == "live" => false,
+            _ => return Err("source must be snapshot or live".into()),
+        };
+        let limit = args
+            .get("limit")
+            .map(|v| {
+                v.as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("invalid limit")
+            })
+            .transpose()?;
+        if limit.is_some() && args.get("selector").is_none() {
+            return Err("limit needs a selector".into());
+        }
+        let mut original = None;
+        let target = match (
+            args.get("selector"),
+            args.get("shotId"),
+            args.get("element"),
+            args.get("noteId"),
+        ) {
+            (None, Some(id), Some(element), None) => {
+                let shot = self.store.shot(id)?;
+                let index = element
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("invalid element")?;
+                if snapshot {
+                    return shot.frozen(index, &fields);
+                }
+                original = Some((shot.meta["viewport"].clone(), shot.meta["dpr"].clone()));
+                shot.reference(index)?
+            }
+            _ if snapshot => return Err("snapshot requires shotId and element".into()),
+            (Some(Value::String(sel)), None, None, None) => Target::Selector(sel.clone()),
+            (None, None, None, Some(note)) => Target::Note(note.as_u64().ok_or("invalid noteId")?),
+            _ => return Err("select by selector, shotId and element, or noteId".into()),
+        };
+        let browser = self.connect()?;
+        let mut response = browser.inspection_view()?;
+        response["observedAtMs"] = json!(visual::observed_at_ms());
+        let data = match (target, limit) {
+            (Target::Selector(selector), Some(n)) => browser.inspect_many(&selector, &fields, n)?,
+            (target, _) => browser.inspect(target, &fields)?,
+        };
+        if let Some((viewport, dpr)) = original {
+            let after = browser.inspection_view()?;
+            if response["viewport"] != after["viewport"] || response["dpr"] != after["dpr"] {
+                return Err("viewport changed during live inspection".into());
+            }
+            response["matchesShotViewport"] =
+                json!(viewport == response["viewport"] && dpr.as_f64() == response["dpr"].as_f64());
+            response["shotViewport"] = viewport;
+            response["shotDpr"] = dpr;
+        }
+        response["source"] = json!("live");
+        response["data"] = data;
+        response["unavailable"] = json!([]);
+        Ok(response)
+    }
+
     fn tool(&mut self, name: &str, a: &Value) -> Result<Value, String> {
         if let Some(path) = &self.shared_file {
             if name == "snapshot" {
@@ -278,39 +348,8 @@ impl State {
                 return Ok(r);
             }
             "inspect" => {
-                let fields: Vec<String> =
-                    serde_json::from_value(a["fields"].clone()).map_err(|_| "supply fields")?;
-                let target = match (
-                    a.get("selector"),
-                    a.get("shotId"),
-                    a.get("element"),
-                    a.get("noteId"),
-                ) {
-                    (Some(_), None, None, None) => Target::Selector(arg("selector")?.to_owned()),
-                    (None, Some(shot), Some(element), None) => self.store.shot(shot)?.reference(
-                        element
-                            .as_u64()
-                            .and_then(|n| usize::try_from(n).ok())
-                            .ok_or("invalid element")?,
-                    )?,
-                    (None, None, None, Some(note)) => {
-                        Target::Note(note.as_u64().ok_or("invalid noteId")?)
-                    }
-                    _ => return Err("select by selector, shotId and element, or noteId".into()),
-                };
-                let result = if let Some(n) = a.get("limit") {
-                    let Target::Selector(selector) = target else {
-                        return Err("limit needs a selector".into());
-                    };
-                    let limit = n
-                        .as_u64()
-                        .and_then(|v| usize::try_from(v).ok())
-                        .ok_or("invalid limit")?;
-                    self.connect()?.inspect_many(&selector, &fields, limit)?
-                } else {
-                    self.connect()?.inspect(target, &fields)?
-                };
-                let mut response = json!({"query":a,"data":result});
+                let mut response = self.inspect(a)?;
+                response["query"] = a.clone();
                 response["inspectionId"] =
                     json!(self.store.insert(Record::Inspection(response.clone()))?);
                 return Ok(response);
@@ -338,9 +377,15 @@ impl State {
             "diff" => {
                 let before = self.store.inspection(&a["before"])?;
                 let after = self.store.inspection(&a["after"])?;
-                return Ok(
-                    json!({"before":a["before"],"after":a["after"],"changes":store::diff(&before["data"],&after["data"])}),
-                );
+                if [before, after]
+                    .iter()
+                    .any(|r| r["unavailable"].as_array().is_some_and(|v| !v.is_empty()))
+                {
+                    return Err("inspect only available fields before comparing".into());
+                }
+                return Ok(json!({"before":a["before"],"after":a["after"],
+                    "beforeSource":before["source"],"afterSource":after["source"],
+                    "changes":store::diff(&before["data"],&after["data"])}));
             }
             "release" => {
                 if let Record::Screenshot(shot) = self.store.remove(&a["id"])?
@@ -497,6 +542,35 @@ pub fn run(session: Option<String>, shared_file: Option<std::path::PathBuf>) -> 
 #[cfg(test)]
 mod snapshot_tests {
     use super::*;
+    #[test]
+    fn snapshot_inputs_are_explicit_before_connecting() {
+        let mut state = State::default();
+        for args in [
+            json!({"selector":"h1","fields":["geometry"],"source":"snapshot"}),
+            json!({"noteId":1,"fields":["layout"],"source":"invalid"}),
+            json!({"shotId":1,"element":2,"fields":["geometry"],"limit":1}),
+            json!({"shotId":1,"element":2,"fields":["unknown"]}),
+        ] {
+            assert!(state.tool("inspect", &args).is_err());
+            assert!(state.browser.is_none());
+        }
+        let list = state.available();
+        for name in ["screenshot", "views", "inspect"] {
+            let item = list["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["name"] == name)
+                .unwrap();
+            let key = if name == "inspect" {
+                "source"
+            } else {
+                "freezeCss"
+            };
+            assert!(item["inputSchema"]["properties"][key].is_object());
+        }
+    }
+
     #[test]
     fn only_a_user_selected_file_can_produce_measurements() {
         let path =

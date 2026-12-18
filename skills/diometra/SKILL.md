@@ -33,7 +33,7 @@ Report replays frozen evidence. Use the returned selector for live inspect with 
 
 ## Compare widths and states
 
-Use a dedicated test tab. Call views with `{"sizes":[[1440,900],[390,844],[320,800]],"fullPage":true}`. Each size returns a shotId and measurementId. Use read for one image. The browser returns to the original dimensions. Inspect is live, so never attribute a new live value to a stored width without checking the state.
+Use a dedicated test tab. Call views with `{"sizes":[[1440,900],[390,844],[320,800]],"fullPage":true}`. Each size returns a shotId and measurementId. Use read for one image. The browser returns to the original dimensions. Use inspect with shotId and element for the saved view. Add `"freezeCss":["color","gap"]` to views or screenshot when you need those computed values later. Scope limits the measurement, not the screenshot index.
 
 - For pointer targets, set `"targets":true` on measure or views. Scope to the whole neighborhood. Ask report for instrument targets, group intersection. Compare circleClearance, targetClearance and the sampled hits. Read coverage.truncated, unsampled, hitMismatch and inline before interpreting the optional targets hints. A small rectangle alone cannot establish a problem.
 - For titles in repeated groups, pass `{"scope":"#settings","hierarchy":true}` to measure or add hierarchy to views. Read report instrument hierarchy, group outline first, then pairs. For optional hints use the hierarchy topic and paired shotId. Compare title.labels on both peers. A section heading can legitimately outrank a card title. Unpaired or unknown results cannot establish agreement.
@@ -47,10 +47,11 @@ Use a dedicated test tab. Call views with `{"sizes":[[1440,900],[390,844],[320,8
 
 1. Call screenshot with {} for the viewport. For a known crop use selector or region. Use index false only for an image with no later point lookup. Avoid capturing unrelated private content.
 2. Call locate with the returned shotId and x, y in the original PNG pixels. Scale coordinates back if the viewer resized the image. Choose a candidate by tag, host, part and rectangle. Overlapping bounds can be ambiguous.
-3. Pass shotId and the chosen element together to inspect with fields. A detached target needs a new observation. Never silently substitute the current occupant of the old coordinates.
+3. Pass shotId and element to inspect with fields such as `["geometry","typography","css:font-size"]`. This defaults to source snapshot. Check unavailable. Only geometry, computed typography and extra CSS requested at capture are stored. Use viewport and dpr to identify the view.
+4. For rendered fonts, layout, lines, accessibility, labels or CSS provenance, add `"source":"live"` to explicitly remeasure the original node. Check matchesShotViewport. Never attribute a live result to an earlier image. A matching size does not establish that the page is unchanged. If the target detached, take a fresh screenshot.
 
 ## Compare
 
-Keep inspectionId values and call diff with before and after. Read retrieves an inspection or shot by id. Earlier captures and scans remain queryable. Inspect and screenshot acquire new data. Release unused ids before reaching the 64-record limit. IDs belong to one process.
+Keep inspectionId values and call diff with before and after. Read retrieves an inspection or shot by id. Earlier captures and scans remain queryable. Use comparable available fields for diff. Selector and note inspections are live. Release unused ids before reaching the 64-record limit. IDs belong to one process.
 
 For a one-off CLI query use `diometra inspect SESSION 'header h1' geometry typography lines fonts`. Use `diometra --help` for saved-file commands.

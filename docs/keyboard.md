@@ -9,7 +9,7 @@ diometra inspect demo '#email' labels
 diometra inspect demo '#account >>> input' labels:attention geometry
 ```
 
-For MCP use `inspect {"selector":"#account >>> input","fields":["labels"]}`. From a regular indexed screenshot use `locate` first, then `inspect` with `shotId`, `element` and the same fields. Inspection reads the live element. It rejects a detached reference. Use `read` on the inspection ID to replay the original answer and `diff` to compare two inspections. Both label fields require a single target.
+For MCP use `inspect {"selector":"#account >>> input","fields":["labels"]}`. From a regular indexed screenshot use `locate` first, then `inspect` with `shotId`, `element`, `"source":"live"` and the same fields. Labels require the current DOM. It rejects a detached reference. Use `read` on the inspection ID to replay the original answer and `diff` to compare two inspections. Both label fields require a single target.
 
 `labels.candidates` contains native labels, explicit naming references, relevant host labels and supported button or link content. Each item reports its owner, selector, text and Range fragments in viewport CSS pixels. `host` and `slot` retain component context. `accessible` records Chrome's role, name, ignored state and available source metadata. Field values are excluded from the text probe. Names, related text, selectors and screenshots can still be sensitive.
 

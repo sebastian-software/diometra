@@ -52,7 +52,7 @@ def check():
         return tool("locate", shotId=shot, x=x, y=y)
     original = hit()
     el = next(c["element"] for c in original["candidates"] if c["tag"] == "h1")
-    ref = dict(shotId=shot, element=el, fields=fields)
+    ref = dict(source="live", shotId=shot, element=el, fields=fields)
     before = tool("inspect", **ref)
     data = before["data"]
     assert data["fonts"][0]["glyphCount"] > 0 and data["typography"]["font-size"] == "48px"
@@ -96,7 +96,7 @@ def check():
     hits = tool("locate", shotId=shot["shotId"], x=5, y=5)["candidates"]
     button = next(c for c in hits if c["tag"]=="button")
     assert button["host"] == "x-action"
-    assert tool("inspect", shotId=shot["shotId"],element=button["element"],fields=["layout"])["data"]["tag"] == "button"
+    assert tool("inspect", source="live", shotId=shot["shotId"],element=button["element"],fields=["layout"])["data"]["tag"] == "button"
     browser("eval", "scrollTo(0,0); true")
     print("Verified frozen shots, identity, edits, replay, diff, crops, shadow, graphs and captures.")
 
@@ -124,7 +124,7 @@ def measure(size):
         r = sample("locate", "locate", shotId=b["shotId"], x=70*b["width"]/b["clip"]["width"],
                    y=110*b["height"]/b["clip"]["height"])
         element = next(c["element"] for c in r["candidates"] if c["tag"] == "h1")
-        q = sample("byRef", "inspect", shotId=b["shotId"], element=element, fields=fields)
+        q = sample("byRef", "inspect", source="live", shotId=b["shotId"], element=element, fields=fields)
         assert q["data"]["typography"]["font-size"] == "48px"
         stats.setdefault("workflow", []).append((1000*(time.perf_counter()-start),
                     sum(stats[k][-1][1] for k in ("indexed","locate","byRef"))))

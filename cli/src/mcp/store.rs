@@ -67,6 +67,14 @@ pub fn diff(a: &Value, b: &Value) -> Value {
         if a == b {
             return;
         }
+        // Snapshot rectangles pass through Rust f64. CDP can send the same
+        // CSS coordinate as an integer, e.g. 104 instead of 104.0.
+        if let (Some(Value::Number(x)), Some(Value::Number(y))) = (a, b)
+            && (x.is_f64() || y.is_f64())
+            && x.as_f64() == y.as_f64()
+        {
+            return;
+        }
         if let (Some(Value::Object(x)), Some(Value::Object(y))) = (a, b) {
             for k in x
                 .keys()
@@ -103,6 +111,14 @@ mod tests {
         s.remove(&json!(1)).unwrap();
         assert_eq!(s.insert(Record::Inspection(json!(null))).unwrap(), 65);
         assert!(s.get(&json!(1)).is_err());
+    }
+    #[test]
+    fn diff_ignores_integral_float_representation() {
+        assert_eq!(
+            diff(&json!({"width":104.0}), &json!({"width":104})),
+            json!([])
+        );
+        assert_eq!(diff(&json!(104.5), &json!(104))[0]["before"], 104.5);
     }
     #[test]
     fn diff_preserves_missing_fields() {

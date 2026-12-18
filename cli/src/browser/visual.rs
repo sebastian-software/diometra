@@ -16,12 +16,15 @@ pub struct Options {
     pub full_page: Option<bool>,
     pub region: Option<Rect>,
     pub index: Option<bool>,
+    #[serde(default)]
+    pub freeze_css: Vec<String>,
 }
 
 pub struct Shot {
     pub meta: Value,
     pub png: String,
     boxes: Vec<Value>,
+    styles: Vec<Value>,
     object: String,
     group: String,
 }
@@ -71,12 +74,52 @@ impl Shot {
                 .map_err(|_| "invalid indexed rectangle")?;
             if (r.x..r.x + r.width).contains(&px) && (r.y..r.y + r.height).contains(&py) {
                 let mut hit = b.clone();
+                hit.as_object_mut().unwrap().remove("styleId");
                 hit["element"] = json!(i);
                 hits.push(hit)
             }
         }
         hits.sort_by_key(|h| std::cmp::Reverse(h["depth"].as_u64()));
         Ok(json!({"basis":"frozenBounds","pageCss":{"x":px,"y":py},"candidates":hits}))
+    }
+    /// Return only evidence stored alongside this image, even after navigation.
+    pub fn frozen(&self, index: usize, fields: &[String]) -> Answer {
+        let b = self
+            .boxes
+            .get(index)
+            .ok_or("unknown element for this shot")?;
+        let style = b["styleId"]
+            .as_u64()
+            .and_then(|i| self.styles.get(i as usize));
+        let viewport = &self.meta["viewport"];
+        let mut data = json!({"tag":b["tag"]});
+        let mut unavailable = vec![];
+        for field in fields {
+            if field == "geometry" {
+                // The spatial index uses document CSS pixels. Match live inspect's
+                // viewport coordinates, including when a region has its own origin.
+                let mut rect: Rect = serde_json::from_value(b["rect"].clone())
+                    .map_err(|_| "invalid spatial index")?;
+                rect.x -= viewport["x"].as_f64().ok_or("invalid viewport")?;
+                rect.y -= viewport["y"].as_f64().ok_or("invalid viewport")?;
+                data["geometry"] = json!(rect);
+            } else if field == "typography"
+                && let Some(s) = style
+            {
+                data["typography"] = s["typography"].clone();
+            } else if let Some(name) = field.strip_prefix("css:")
+                && let Some(value) =
+                    style.and_then(|s| s["css"].get(name).or_else(|| s["typography"].get(name)))
+            {
+                data["css"][name] = value.clone();
+            } else {
+                unavailable.push(field);
+            }
+        }
+        Ok(
+            json!({"source":"snapshot","data":data,"unavailable":unavailable,
+            "viewport":viewport,"dpr":self.meta["dpr"],"observedAtMs":self.meta["observedAtMs"]}),
+        )
     }
     pub fn reference(&self, index: usize) -> Result<Target, String> {
         if index >= self.boxes.len() {
@@ -103,6 +146,10 @@ impl Browser {
     pub fn screenshot(&mut self, options: &Value) -> Result<Shot, String> {
         let o: Options =
             serde_json::from_value(options.clone()).map_err(|_| "invalid screenshot options")?;
+        validate_css(&o.freeze_css)?;
+        if o.index == Some(false) && !o.freeze_css.is_empty() {
+            return Err("freezeCss needs an indexed screenshot".into());
+        }
         if o.selector.is_some() as u8
             + o.region.is_some() as u8
             + o.full_page.unwrap_or(false) as u8
@@ -120,10 +167,12 @@ impl Browser {
     }
     fn take_shot(&mut self, options: &Value, indexed: bool, group: &str) -> Result<Shot, String> {
         let js = format!(
-            "{}({options},{})",
+            "{}({options},{},{})",
             include_str!("frame.js").trim(),
-            include_str!("../../../probes/select.js").trim()
+            include_str!("../../../probes/select.js").trim(),
+            include_str!("inspect.js")
         );
+        let observed_at = observed_at_ms();
         let reply = self.call(
             "Runtime.evaluate",
             json!({"expression":js,"objectGroup":group,"timeout":5000}),
@@ -199,15 +248,22 @@ impl Browser {
         let Value::Array(boxes) = data["boxes"].take() else {
             return Err("invalid spatial index".into());
         };
-        let meta = json!({"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
+        let Value::Array(styles) = data["styles"].take() else {
+            return Err("invalid snapshot styles".into());
+        };
+        let meta = json!({"observedAtMs":observed_at,"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
             "viewport":data["viewport"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
         Ok(Shot {
             meta,
             png,
             boxes,
+            styles,
             object,
             group: group.into(),
         })
+    }
+    pub fn inspection_view(&mut self) -> Answer {
+        self.eval("({viewport:{x:visualViewport.pageLeft,y:visualViewport.pageTop,width:innerWidth,height:innerHeight},dpr:devicePixelRatio})")
     }
     pub fn inspect(&mut self, target: Target, fields: &[String]) -> Answer {
         validate_fields(fields)?;
@@ -394,6 +450,28 @@ impl Browser {
     }
 }
 
+pub fn observed_at_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+pub(super) fn validate_css(names: &[String]) -> Result<(), String> {
+    if names.len() > 16
+        || names.iter().any(|name| {
+            name.is_empty()
+                || name.len() > 128
+                || !name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        })
+    {
+        return Err("freezeCss expects up to 16 CSS property names".into());
+    }
+    Ok(())
+}
+
 pub fn validate_fields(fields: &[String]) -> Result<(), String> {
     if fields.is_empty() || fields.len() > 32 {
         return Err("request 1..32 fields".into());
@@ -434,6 +512,7 @@ mod tests {
             png: String::new(),
             object: String::new(),
             group: String::new(),
+            styles: vec![],
             boxes: vec![
                 json!({"depth":1,"rect":{"x":0,"y":0,"width":300,"height":500}}),
                 json!({"depth":2,"rect":{"x":24,"y":102,"width":10,"height":5}}),
@@ -453,6 +532,40 @@ mod tests {
         assert!(shot.reference(2).is_err());
         shot.meta["indexed"] = json!(false);
         assert!(shot.locate(0., 0.).is_err());
+    }
+    #[test]
+    fn frozen_geometry_uses_scroll_not_crop_or_dpr() {
+        let shot = Shot {
+            meta: json!({"viewport":{"x":14,"y":82,"width":200,"height":100},
+                "clip":{"x":24,"y":100},"dpr":2,"observedAtMs":1234}),
+            png: String::new(),
+            object: String::new(),
+            group: String::new(),
+            styles: vec![
+                json!({"typography":{"font-size":"32px","font-weight":"400"},
+                "css":{"color":"red"}}),
+            ],
+            boxes: vec![
+                json!({"tag":"h1","rect":{"x":25.5,"y":79,"width":60,"height":50},"styleId":0}),
+                json!({"tag":"p","styleId":null}),
+            ],
+        };
+        let v = shot
+            .frozen(
+                0,
+                &["geometry", "css:font-size", "css:color", "fonts"].map(String::from),
+            )
+            .unwrap();
+        assert_eq!(
+            v["data"]["geometry"],
+            json!({"x":11.5,"y":-3.0,"width":60.0,"height":50.0})
+        );
+        assert_eq!(v["data"]["css"], json!({"font-size":"32px","color":"red"}));
+        assert!(v["data"].get("typography").is_none());
+        assert_eq!(v["unavailable"], json!(["fonts"]));
+        let absent = shot.frozen(1, &["typography".into()]).unwrap();
+        assert_eq!(absent["unavailable"], json!(["typography"]));
+        assert!(shot.frozen(2, &["geometry".into()]).is_err());
     }
     #[test]
     fn field_names_are_explicit() {

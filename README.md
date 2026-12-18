@@ -61,7 +61,7 @@ The [product brief](docs/product.md) connects review questions to reproducible e
 
 For a known heading on a running session use `diometra inspect SESSION 'header h1' css:font-size`. Request `geometry typography lines fonts` for line fragments, sizes and actual rendered fonts. The CLI also offers `diometra screenshot SESSION [SELECTOR]` with a base64 PNG.
 
-For a visual workflow use one MCP process. Take a screenshot, locate the candidates under a PNG pixel, then inspect the selected live element. The [inspection guide](docs/inspection.md) includes field combinations, review notes, replay, diffs and benchmarks.
+For a visual workflow use one MCP process. Take a screenshot, locate the candidates under a PNG pixel, then inspect the saved element. With `shotId` and `element`, inspection now defaults to the screenshot. To remeasure the original node in the current tab, explicitly set `"source":"live"`. The [inspection guide](docs/inspection.md) includes field combinations, review notes, replay, diffs and benchmarks.
 
 The binary ships the optional [Diometra skill](skills/diometra/SKILL.md). Run `diometra skill` to print its Markdown or use the skills/diometra directory with a skill manager. Installation and browser connections are separate. No styling rules or external configuration changes are included.
 
@@ -183,9 +183,10 @@ The implementation is a small, sequential [stdio MCP](https://modelcontextprotoc
 | focus | {"key":"Tab"} | A live keyboard step with before and after screenshot IDs and pixel differences. Omit key to sample only. |
 | measure | {"scope":"main"} | Freeze the scope and return measurementId and seven summaries. Omit scope for the document. |
 | report | {"measurementId":1,"instrument":"elevation","group":"outer:ring"} | Page through frozen evidence. Omit group to list groups. |
-| screenshot | {} | PNG and frozen element bounds. Returns shotId. |
+| screenshot | {"freezeCss":["color"]} | PNG, shotId and frozen bounds, typography and requested CSS. |
 | locate | {"shotId":1,"x":70,"y":110} | Candidates in original PNG pixels. |
-| inspect | {"shotId":1,"element":4,"fields":["typography","fonts"]} | Live fields and a new inspectionId. Also accepts selector or noteId. |
+| inspect | {"shotId":1,"element":4,"fields":["geometry","typography","css:color"]} | Replay the saved element. Check unavailable before comparing. |
+| inspect | {"shotId":1,"element":4,"source":"live","fields":["fonts"]} | Remeasure the same node. Check matchesShotViewport and page state. Selectors and note IDs always read live. |
 | read | {"id":2} | Replay a screenshot or inspection. |
 | diff | {"before":2,"after":3} | Compare two inspections. |
 | release | {"id":1} | Free one record. |

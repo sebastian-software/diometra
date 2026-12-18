@@ -1,6 +1,7 @@
-// The returned object stays in a CDP object group. Only the frozen numeric
+// The returned object stays in a CDP object group. Only the frozen
 // projection crosses the wire. Retaining a shot must not pin detached nodes.
-((options, select) => {
+((options, select, inspect) => {
+  const fields = ['typography', ...(options.freezeCss || []).map(name => 'css:' + name)]
   function sample() {
     const view = visualViewport
     if (view.scale !== 1) throw Error('pinch zoom unsupported')
@@ -16,7 +17,23 @@
       if (nodes.length !== 1) throw Error('expected exactly one element')
       clip = box(nodes[0].getBoundingClientRect())
     }
-    const refs = [], boxes = []
+    const refs = [], boxes = [], styles = [], ids = new Map()
+    // Intern repeated projections before crossing CDP. Avoid copying large
+    // values (e.g. data URLs) into every frame or leaking them through locate.
+    let remaining = 4_000_000
+    function styleId(el) {
+      const {typography, css} = inspect.call(el, fields)
+      const style = {typography, css}
+      if (css) for (const [name, value] of Object.entries(css)) {
+        if (value.length > 4096) delete css[name]
+      }
+      const key = JSON.stringify(style)
+      if (ids.has(key)) return ids.get(key)
+      if (key.length > remaining) return null
+      remaining -= key.length
+      ids.set(key, styles.length)
+      return styles.push(style) - 1
+    }
     function visit(root, depth) {
       for (const el of root.children) {
         const rect = box(el.getBoundingClientRect())
@@ -25,7 +42,7 @@
           const css = getComputedStyle(el)
           if (css.visibility === 'visible' && css.opacity !== '0') {
             boxes.push({tag:el.localName, host:el.getRootNode().host?.localName, part:el.getAttribute('part')||undefined,
-              depth, rect, pointerEvents:css.pointerEvents})
+              depth, rect, pointerEvents:css.pointerEvents, styleId:styleId(el)})
             refs.push(new WeakRef(el))
           }
         }
@@ -34,13 +51,16 @@
       }
     }
     if (options.index !== false) visit(document,0)
-    return {refs, data:{clip,viewport,dpr:devicePixelRatio,boxes}}
+    return {refs, data:{clip,viewport,dpr:devicePixelRatio,boxes,styles}}
   }
   const first = sample()
   return {refs:first.refs,data:first.data,check() {
     const last = sample()
-    return first.refs.length === last.refs.length &&
+    const stable = first.refs.length === last.refs.length &&
       first.refs.every((r,i) => r.deref() === last.refs[i].deref()) &&
       JSON.stringify(first.data) === JSON.stringify(last.data)
+    // Rust owns the frozen data now. Keep only weak references for live queries.
+    this.data = first.data = null
+    return stable
   }}
 })

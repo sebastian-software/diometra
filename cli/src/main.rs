@@ -27,6 +27,7 @@ fn execute(args: &[String]) -> Result<Value, Error> {
         [cmd, session, args @ ..] if cmd == "views" => {
             let mut opts = browser::views::Views {
                 sizes: vec![],
+                freeze_css: vec![],
                 scope: None,
                 dpr: None,
                 hierarchy: false,

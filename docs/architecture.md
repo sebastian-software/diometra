@@ -36,7 +36,7 @@ The [cascade contract](cascade.md) describes the captured facts, selection order
 
 ## Visual inspection
 
-The [inspection guide](inspection.md) describes the screenshot lifecycle, field selection and benchmarks. The persistent browser connection owns weak element references. Each screenshot stores an immutable spatial index in Rust. Locate reads that index offline. Inspect acquires fresh measurements and writes a new record. Skills guide the choice of evidence.
+The [inspection guide](inspection.md) describes the screenshot lifecycle, field selection and benchmarks. The persistent browser connection owns weak element references. Indexed screenshots keep bounds and an interned table of computed styles in Rust. Locate and shot-based inspect read this evidence without Chrome. Selector and note queries and explicit live inspections acquire new measurements. Each inspection writes its own record. Skills guide the choice of evidence.
 
 ## Transport
 

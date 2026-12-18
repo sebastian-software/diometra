@@ -16,8 +16,9 @@ A selector must resolve to one element unless a limit of 1–50 is supplied. Wit
 ```text
 screenshot {}
 locate     {"shotId":3,"x":70,"y":110}
-inspect    {"shotId":3,"element":4,"fields":["geometry","typography","lines","fonts"]}
-inspect    {"shotId":3,"element":4,"fields":["trace:font-size"]}
+inspect    {"shotId":3,"element":4,"fields":["geometry","typography"]}
+inspect    {"shotId":3,"element":4,"source":"live","fields":["lines","fonts"]}
+inspect    {"shotId":3,"element":4,"source":"live","fields":["trace:font-size"]}
 ```
 
 On the [test header](../examples/header.js) the target is an h1. The browser reported Georgia, 28 glyphs, 48px type and 52.8px line height. The two text fragments were 329.19 and 304.72 CSS pixels wide. Its font size came from --heading set to 3rem. A font-family list alone cannot tell you which face rendered the glyphs.
@@ -41,7 +42,24 @@ Screenshot returns JSON metadata plus an MCP image block. Default is the viewpor
 
 Locate reads frozen bounding boxes. Convert display coordinates to original PNG pixels by multiplying each axis by the ratio of original to displayed image size. Diometra maps those pixels through the clip rectangle into document CSS coordinates. It sorts candidates by DOM depth, including open shadow roots. Overlapping, transparent, clipped or transformed elements can produce ambiguous results. This is a geometric lookup, with no reconstruction of paint order. Select an element from the returned candidates. Always keep its shotId with it.
 
-The index uses weak references. A new inspect call reads the original element at the time of the request. Movement is allowed. A replaced, unavailable or detached target fails even when a new element matches an earlier selector. A framework can repurpose the same DOM node. Check context before assuming it represents the same item. Taking a screenshot samples geometry on either side of the image and rejects observed changes. Sampling cannot guarantee an atomic rendering or detect paint-only changes.
+## Snapshot or live?
+
+**Changed default for MCP callers.** An indexed shot stores geometry, computed typography and any extra CSS properties requested through `freezeCss`. Inspection by shot ID and element reads these values from Rust, even after the tab resizes, navigates or replaces the node. Older clients that expect fresh data must add `"source":"live"`. Selector and review note queries are always live.
+
+```text
+views    {"sizes":[[390,844]],"freezeCss":["color","background-color"]}
+locate   {"shotId":2,"x":94,"y":200}
+inspect  {"shotId":2,"element":4,"fields":["geometry","css:font-size","css:color"]}
+inspect  {"shotId":2,"element":4,"source":"live","fields":["geometry","css:font-size","css:color"]}
+```
+
+Substitute the returned IDs. On the 390 px view of the Diometra homepage, the heading was 352.78 CSS px wide at 40.17 px. Once Chrome restored the 1440 px tab the live node was 492.80 px wide at 62.30 px. The snapshot still returned the mobile values. Each result identifies its `source`, `viewport`, `dpr` and observation start time (`observedAtMs`, Unix milliseconds). Geometry uses the viewport at that time. A live shot query also includes `shotViewport`, `shotDpr` and `matchesShotViewport` including scroll offsets. Even a match cannot prove that the DOM or styles stayed the same.
+
+Check `unavailable` for fields missing from the snapshot. No automatic live fallback occurs. `diff` requires complete inspections. Request the shared subset again if necessary. Typography includes computed font properties and supports individual queries like `css:font-size`. Rendered faces, fragments, layout, accessibility, labels and declaration traces require a live read. The index uses weak references. A detached or replaced node fails a live query even if the old selector matches another element.
+
+Choose up to 16 extra CSS names on `screenshot` or `views`. They apply to every indexed element in the image regardless of measurement scope. Treat them as potentially sensitive. The browser shares identical style sets and skips individual extra values over 4,096 UTF-16 code units. Once the table exceeds its budget of 4 million serialized code units, new sets that do not fit are unavailable. Geometry remains available. The capture checks sampled values before and after the PNG, which cannot guarantee atomic rendering or detect every paint change.
+
+The [CI regression](../tools/check_frozen.py) uses a local fixture, a temporary Chrome profile and the actual stdio server. Run `cargo build --release --locked` and `CHROME=/path/to/chrome python3 -B tools/check_frozen.py`. The Inspector workflow retains the two synthetic PNGs and inspection JSON files in the `mcp-review` artifact for seven days.
 
 Visible crops are computed locally from a viewport PNG. Chrome's clip mode can reset another CDP client's device emulation. Diometra owns the device metrics during offscreen capture and restores the viewport afterward. Padded narrow rasters are cropped at the observed DPR. See [views and frozen crops](reading.md). Pinch zoom and negative document clip origins are unsupported. The requested raster is limited to 32 million estimated pixels. A full page can include fixed or sticky content whose location differs from the original viewport. No frame traversal or closed-root indexing.
 

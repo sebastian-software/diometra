@@ -13,10 +13,13 @@ pub struct Views {
     pub targets: bool,
     pub dpr: Option<u32>,
     pub scope: Option<String>,
+    #[serde(default)]
+    pub freeze_css: Vec<String>,
 }
 
 impl Views {
     pub fn validate(&self) -> Result<(), String> {
+        super::visual::validate_css(&self.freeze_css)?;
         let scale = self.dpr.unwrap_or(1);
         if !(1..=6).contains(&self.sizes.len())
             || !(1..=3).contains(&scale)
@@ -115,7 +118,9 @@ impl Browser {
                     attempts += 1;
                     b.settle()?;
                     let facts = b.measure_with(scope, options.hierarchy, options.targets)?;
-                    let mut shot = match b.screenshot(&json!({"fullPage":options.full_page})) {
+                    let mut shot = match b.screenshot(
+                        &json!({"fullPage":options.full_page,"freezeCss":options.freeze_css}),
+                    ) {
                         Err(e) if attempts < 3 && e.starts_with("geometry changed") => continue,
                         other => other?,
                     };

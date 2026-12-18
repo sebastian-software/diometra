@@ -24,7 +24,7 @@ def live():
     first = m.tool("screenshot", selector="#contact")
     assert before["data"]["accessibility"]["name"] == "Phone", before
     hits = m.tool("locate", shotId=first["shotId"], x=first["width"] // 2, y=first["height"] // 2)
-    ref = dict(shotId=first["shotId"], element=next(c["element"] for c in hits["candidates"] if c["tag"] == "input"))
+    ref = dict(source="live", shotId=first["shotId"], element=next(c["element"] for c in hits["candidates"] if c["tag"] == "input"))
     assert m.tool("inspect", **ref, fields=["labels"])["data"]["labels"] == labels
     m.browser("eval", """document.querySelector('#contact').shadowRoot
         .querySelector('#email').removeAttribute('aria-label'); true""")
