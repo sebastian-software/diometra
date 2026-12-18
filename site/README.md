@@ -34,6 +34,8 @@ The [test](../tools/check_site.py) loads the built page offline, saves five view
 
 Diometra uses the plumb bob as its measuring instrument. Keep the numbered
 sections independent. The connecting thread belongs to Palamedes.
+Align section labels with the copy and set them in green type. Reserve
+solid terracotta fills for interactive controls.
 
 ## Refresh the Kerameikos components
 

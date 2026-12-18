@@ -59,7 +59,15 @@ h1 em {color:var(--accent);font-style:normal}
 .slip-detail {margin-top:.5rem;border-top:1px solid var(--line);padding-top:.45rem;color:var(--muted);font-size:var(--kr-step--1)}
 .slip-detail button {flex:none;min-height:2rem;color:var(--kr-color-clay-deep);font-weight:550}
 .step {margin-block:clamp(8rem,11cqi,10rem);scroll-margin-top:1.2rem}
-.station > span {left:auto}
+.station {min-height:0;margin-bottom:.8rem}
+.station > span {
+  left:auto;background:none;box-shadow:none;color:var(--kr-color-green-text);
+  font:500 var(--kr-step--1)/1.4 var(--kr-font-inscription);
+  letter-spacing:var(--kr-caps-label)
+}
+.station > span > span {padding:0}
+.station [aria-hidden] {display:inline;width:auto;border:0}
+.station [aria-hidden]::after {content:"·";margin-inline:.55em}
 .story h2 {font:400 var(--kr-step-3)/1.2 var(--voice);letter-spacing:-.01em;text-wrap:balance;margin:0 0 1.05rem}
 .story p:not(.station) {margin-bottom:1.05rem;text-wrap:pretty}
 .note {font:italic 400 var(--kr-step-1)/1.42 var(--voice);color:var(--kr-color-green-text);padding-top:.65rem}

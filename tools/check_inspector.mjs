@@ -22,6 +22,10 @@ export async function inspect({attach,call,until,events,url}) {
       Math.round(story.querySelector(selector).getBoundingClientRect().left-left))
   })`)
   assert.deepEqual(offsets,[[0,0,0],[0,0,0],[0,0,0]],'Markers, headings and copy align with the column')
+  assert.ok(await page(`[...document.querySelectorAll(".station > span")].every(label=>{
+    const style=getComputedStyle(label)
+    return style.backgroundImage==="none" && style.backgroundColor==="rgba(0, 0, 0, 0)" && style.boxShadow==="none"
+  })`),'Section labels have no button surface')
   await page('document.querySelector("#compare").click()')
   assert.equal(await page('document.querySelector("#gap").value'), '8')
   assert.match(await page('document.querySelector("#slip-result").textContent'),/just touch/)
