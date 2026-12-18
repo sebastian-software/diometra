@@ -43,9 +43,13 @@ jobs:
         id: chrome
       - name: Test packed extension, landing page, Vite and snapshot replay
         env:
+          # Reuse the runner's installed Chrome sandbox for the separate testing binary.
+          CHROME_DEVEL_SANDBOX: /opt/google/chrome/chrome-sandbox
           VERBOSE: 1
           CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: node tools/check_extension.mjs
+        run: |
+          test -u "$CHROME_DEVEL_SANDBOX"
+          node tools/check_extension.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: inspector
