@@ -44,8 +44,9 @@ export async function inspect({attach,call,until,events,url}) {
   await page(`${root}.querySelector('[data-tool="wrapping"]').click()`)
   assert.equal((await stats())[0],3)
   await page.c('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false})
-  await wait(450)
-  assert.ok(await page(`${root}.querySelector(".sheet").getBoundingClientRect().right<=390`))
+  await until(()=>page(`innerWidth===390 && innerHeight===844 &&
+    ${root}.querySelector(".sheet").getBoundingClientRect().right<=390 &&
+    ${root}.getElementById("meta").textContent.includes("390 × 844")`),'mobile panel and measurement')
   await page.shot('floating-mobile')
   await click('close')
   assert.equal(await page('document.querySelectorAll("eupal-inspector,[data-eupal-overlay]").length'),0)

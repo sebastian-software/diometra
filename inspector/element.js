@@ -19,7 +19,8 @@ function defineInspector(start) {
       const grip = root.getElementById('grip')
       const fold = root.getElementById('fold')
       const place = (left,top) => {
-        sheet.style.left = Math.max(0,Math.min(innerWidth-sheet.offsetWidth,left))+'px'
+        // CSS keeps the panel in view even before the next resize event.
+        sheet.style.left = 'clamp(0px,'+left+'px,100vw - var(--eupal-width))'
         sheet.style.top = Math.max(0,Math.min(innerHeight-sheet.offsetHeight,top))+'px'
       }
       const fit = () => place(sheet.offsetLeft,sheet.offsetTop)
