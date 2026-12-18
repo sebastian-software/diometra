@@ -41,6 +41,9 @@ jobs:
           python3 -B tools/build_extension.py
           python3 -B tools/build_site.py
           (cd inspector && npm pack --pack-destination ../target)
+          cp tools/publish-inspector.sh target/
+          (cd target && for archive in diometra-inspector-*.tgz; do shasum -a 256 "$archive" > "$archive.sha256"; done)
+          bash target/publish-inspector.sh --dry-run
           node --test tools/check_store.mjs
       - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
         id: chrome
@@ -61,6 +64,8 @@ jobs:
           path: |
             target/diometra-extension.zip
             target/diometra-inspector-*.tgz
+            target/diometra-inspector-*.tgz.sha256
+            target/publish-inspector.sh
             target/diometra-inspector.js
             target/site/index.html
             target/skills/diometra/SKILL.md

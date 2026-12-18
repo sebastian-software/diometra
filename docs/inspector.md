@@ -3,7 +3,7 @@
 | Where you are | How to start |
 | --- | --- |
 | Diometra demo | Build [the page](../site/README.md), open it and choose **Inspect this page**. Compare the 4 px and 8 px settings in the target spacing demo. |
-| App, component library or Storybook | [Install the tarball](../inspector/README.md) and call `mount()` on demand or use the development-only Vite plugin. |
+| App, component library or Storybook | [Install the inspector](../inspector/README.md) and call `mount()` on demand or use the development-only Vite plugin. |
 | Existing Chrome tab | [Load the extension](../extension/README.md) and click its toolbar action. Chrome can resize the viewport for a side panel. |
 | Disposable agent-browser session | Embed the inspector in the CLI using the build below. The command operates on the attached page until navigation. |
 
@@ -37,6 +37,15 @@ The demo opts into the experimental [WebMCP API](https://developer.chrome.com/do
 ## Build and release
 
 [The workflow](../.github/workflows/inspector.yml) builds, tests and uploads one GitHub Actions artifact called `inspector` on pull requests, pushes to main, manual runs and `inspector-v*` tags. It includes the static site, skill, npm tarball, standalone JavaScript and extension ZIP. Run `node tools/check_extension.mjs` with `CHROME` pointing at Chrome for Testing after building the CLI, site, npm tarball and extension. The test uses a local fixture, a temporary profile, a real export, a simulated save picker and a Vite app under `target/`. Set `WEBMCP=1` to enable experimental browser features for that test process.
+
+For the first public release of `@diometra/inspector@0.2.0`, download and
+extract the tested `inspector` artifact. From its root, run
+`bash publish-inspector.sh --dry-run` to check the package without logging in.
+Then run `bash publish-inspector.sh` in an interactive terminal. npm handles
+the login and second factor. The script publishes the existing archive with
+public access and verifies its SHA-512 integrity and the latest tag against
+the public registry. It also works as `tools/publish-inspector.sh` in a checkout
+with the archive under `target/`. This step only publishes the npm package.
 
 The npm and Chrome publishing jobs default to off. Use protected release tags and environments. A push of `inspector-v0.2.0` illustrates the tag format. Both package and manifest versions must match the tag. Bump both before each subsequent release. The publish jobs consume the tested archives.
 

@@ -4,10 +4,10 @@ Inspect target spacing, vertical rhythm and heading wrapping in the page you are
 
 ## Vite
 
-Install the packed tarball in the consuming project. From a Diometra checkout, create it with `rustup target add wasm32-unknown-unknown` and `(cd inspector && npm pack --pack-destination ../target)` after creating `target/`. The prepack script uses stable Rust and Python 3.
+Install the inspector as a development dependency.
 
 ```sh
-npm install --save-dev /path/to/diometra-inspector-0.2.0.tgz
+npm install --save-dev @diometra/inspector
 ```
 
 ```ts

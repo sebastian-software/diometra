@@ -1,4 +1,15 @@
 const $ = selector => document.querySelector(selector)
+const header = $('header')
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+function sizeHeader() {
+  const ratio = reduceMotion.matches ? Number(scrollY >= 40) : Math.min(1, Math.max(0, scrollY / 80))
+  header.style.setProperty('--shrink', ratio)
+  header.classList.toggle('collapsed', ratio >= 0.5)
+}
+sizeHeader()
+addEventListener('scroll', sizeHeader, {passive:true})
+reduceMotion.addEventListener('change', sizeHeader)
+
 const tabs = [...document.querySelectorAll('[role=tab]')]
 const fields = [...document.querySelectorAll('#path input')]
 const heading = /* HEADING */
@@ -20,6 +31,7 @@ function show(title, detail) {
 }
 
 function spacing(gap) {
+  $('#slip-gap').textContent = gap + ' px'
   $('#pair').style.gap = gap + 'px'
   const [a,b] = [...$('#pair').children].map(el => el.getBoundingClientRect())
   const distance = b.left - a.left

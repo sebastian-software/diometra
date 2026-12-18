@@ -9,28 +9,52 @@
   <meta property="og:url" content="https://diometra.dev/">
   <meta property="og:title" content="Diometra — See what a screenshot leaves out">
   <meta property="og:description" content="Measure spacing, heading wraps and Tab order on a rendered page. Try the instruments in your browser.">
-  <meta name="theme-color" content="#12392f">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22-4%20-4%2044%2044%22%3E%3Crect%20x%3D%22-4%22%20y%3D%22-4%22%20width%3D%2244%22%20height%3D%2244%22%20rx%3D%228%22%20fill%3D%22%2312392f%22%2F%3E%3Cpath%20fill%3D%22%23fffef9%22%20fill-rule%3D%22evenodd%22%20d%3D%22M3%202h13a16%2016%200%200%201%200%2032H3Zm6%206v20h7a10%2010%200%200%200%200-20Z%22%2F%3E%3Cpath%20stroke%3D%22%23ff8d51%22%20stroke-width%3D%222.5%22%20d%3D%22M17%2012v12m-6-6h12%22%2F%3E%3C%2Fsvg%3E">
+  <meta name="theme-color" content="#faf9f4">
+  <link rel="icon" href="asset:brand/mark-small-on-dark.svg">
   <style>/* STYLE */</style>
 </head>
 <body id="top">
   <header class="frame">
     <a class="brand" href="#top" aria-label="Diometra home">
-      <svg viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 2h13a16 16 0 0 1 0 32H3Zm6 6v20h7a10 10 0 0 0 0-20Z"/><path stroke="var(--accent)" stroke-width="2.5" d="M17 12v12m-6-6h12"/></svg>Diometra
+      <img class="medallion" src="asset:brand/mark-on-dark.svg" alt="">
+      <img class="compact" src="asset:brand/mark-small-on-dark.svg" alt="">Diometra
     </a>
     <nav aria-label="Main">
       <button id="inspect-page" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m1-11 11 4-5 2-2 5Z" fill="none" stroke="currentColor" stroke-width="2"/></svg>Inspect this page</button>
       <a href="https://github.com/sebastian-software/diometra#readme">Docs ↗</a>
-      <a href="https://github.com/sebastian-software/diometra" class="github"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.2 9.1 7.6 10.6.6.1.8-.2.8-.5v-2.1c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.5 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.5.1-3 0 0 .9-.3 3.1 1.2a10.7 10.7 0 0 1 5.5 0c2.1-1.5 3-1.2 3-1.2.6 1.5.2 2.7.1 3 .7.8 1.2 1.8 1.2 3 0 4.3-2.7 5.2-5.1 5.5.4.4.7 1.1.7 2.1v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 1Z"/></svg>GitHub</a>
+      <a href="https://github.com/sebastian-software/diometra" class="github" aria-label="GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.2 9.1 7.6 10.6.6.1.8-.2.8-.5v-2.1c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.5 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.5.1-3 0 0 .9-.3 3.1 1.2a10.7 10.7 0 0 1 5.5 0c2.1-1.5 3-1.2 3-1.2.6 1.5.2 2.7.1 3 .7.8 1.2 1.8 1.2 3 0 4.3-2.7 5.2-5.1 5.5.4.4.7 1.1.7 2.1v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 1Z"/></svg>GitHub</a>
     </nav>
   </header>
   <main id="content">
-    <div class="frame hero">
-      <div class="intro">
-        <p class="eyebrow"><span></span>Rendered UI instruments</p>
-        <h1>See what a<br>screenshot<br><em>leaves out.</em></h1>
-        <p class="lead">Measure the space between buttons, follow the Tab key and trace styles back to CSS. Diometra gives you and your coding agent the same evidence from Chrome.</p>
-        <div class="actions"><a class="primary" href="#start">Get started <span>↓</span></a><a href="#instruments" id="try">Try the instruments <span>↗</span></a></div>
+    <div class="opening">
+      <div class="frame">
+        <div class="intro">
+          <p class="eyebrow">Rendered UI instruments</p>
+          <h1>See what a<br>screenshot<br><em>leaves out.</em></h1>
+          <p class="lead">Measure the space between buttons, spot awkward line breaks and follow the Tab key. Diometra gives you and your coding agent the same view of what Chrome rendered.</p>
+          <div class="actions">
+            <a class="primary" href="#instruments" id="try">Try the instruments <span aria-hidden="true">↓</span></a>
+            <a href="#start">Run locally <span aria-hidden="true">↘</span></a>
+          </div>
+          <p class="fineprint">Rust · WebAssembly · Works locally without an account</p>
+        </div>
+      </div>
+      <figure>
+        <img src="asset:site/photos/action.webp" fetchpriority="high" alt="A geometer checks the alignment of a limestone doorway with a suspended bronze plumb bob.">
+        <figcaption>
+          <span class="slip-label">Target spacing</span>
+          <span class="measure"><span></span><b id="slip-gap">4 px</b><span></span></span>
+          <span>Between two 16 px buttons</span>
+        </figcaption>
+      </figure>
+    </div>
+    <div class="frame study">
+      <div class="story">
+        <p class="eyebrow">The workbench</p>
+        <h2>How close is <em>too close?</em></h2>
+        <p>Two small buttons can look separate and still be hard to tap. Change the gap and watch what happens to the 24 px circles around their centers.</p>
+        <p>Switch instruments to compare section spacing, heading wraps or keyboard order. Each example runs in your browser.</p>
+        <img src="asset:site/photos/detail.webp" alt="The point of a plumb bob poised above a mark on stone." loading="lazy">
       </div>
       <section id="instruments" aria-label="Interactive instruments">
         <div role="tablist" aria-label="Choose an instrument">
@@ -94,9 +118,10 @@
         <noscript>Enable JavaScript and WebAssembly for the examples. The CLI instructions are below.</noscript>
       </section>
     </div>
+    <img class="chapter" src="asset:site/photos/chapter.webp" loading="lazy" alt="A stone doorway on a terrace overlooking the Aegean.">
     <section class="frame start" id="start">
       <div>
-        <p class="eyebrow"><span></span>From demo to review</p>
+        <p class="eyebrow">From demo to review</p>
         <h2>Try it on <em>your UI.</em></h2>
         <p>The examples above run Rust in your browser. The local CLI connects to Chrome, records your component and lets you revisit the same measurement after a change.</p>
         <p>Working with an agent? Set <code>diometra mcp demo</code> as your agent’s stdio command to reuse the browser session.</p>
@@ -118,7 +143,7 @@ diometra report page.json targets intersection</code></pre>
       </div>
     </section>
   </main>
-  <footer class="frame"><span>Diometra · Sebastian Software</span><a href="https://github.com/sebastian-software/diometra/blob/main/docs/adr/README.md">Design decisions ↗</a></footer>
+  <footer class="frame"><a class="family" href="https://kerameikos.design/"><img src="asset:brand/mark-small-on-dark.svg" width="36" height="36" alt="">A member of Kerameikos</a><a href="https://sebastian-software.de/">Sebastian Software</a><a href="https://github.com/sebastian-software/diometra/blob/main/docs/adr/README.md">Design decisions ↗</a></footer>
   <script>/* APPLICATION */</script>
   <script type="module">
     /* INSPECTOR */

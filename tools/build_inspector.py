@@ -23,6 +23,8 @@ def capture():
 
 def panel():
     markup = '<style>' + source("panel.css") + '</style><div class="sheet">' + source("view.html") + '</div>'
+    mark = Path("brand/mark-small-on-dark.svg").read_text().replace("<svg ", '<svg width="30" height="30" aria-hidden="true" ', 1)
+    markup = markup.replace("<!-- MARK -->", mark)
     return source("element.js").replace("/* MARKUP */", json.dumps(markup)) + "\n" + source("ui.js")
 
 

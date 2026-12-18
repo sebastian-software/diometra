@@ -1,21 +1,20 @@
 * {box-sizing:border-box}
-.sheet {background:#faf9f2;color:#12392f;font:14px/1.45 system-ui,sans-serif}
+.sheet {background:#faf9f4;color:#0e2a4d;font:14px/1.45 system-ui,sans-serif}
 .sheet,h1,h2,p,ol {margin:0}
 .sheet {display:flex;flex-direction:column;min-height:100vh}
 header,footer,main {padding:16px}
 header,h1,.toggle,.scope,footer div,#facts,#tools,#pick,.row {display:flex;gap:7px;align-items:center}
 header,footer div,.row {justify-content:space-between}
-header {border-bottom:1px solid #cbd4c8}
+header {border-bottom:1px solid #ddd6c6}
 h1 {font-size:23px;letter-spacing:-1px}
-h1 img {border-radius:6px}
-input {accent-color:#12392f;width:17px;height:17px;margin:0}
+input {accent-color:#0e2a4d;width:17px;height:17px;margin:0}
 button,.toggle {cursor:pointer;font:550 13px/1.25 system-ui;min-height:38px}
-button {border:1px solid #bcc9bd;border-radius:8px;color:inherit;background:#fffef9;padding:8px 11px}
+button {border:1px solid #c4bdad;border-radius:8px;color:inherit;background:#fffef9;padding:8px 11px}
 button:disabled {opacity:.5;cursor:default}
-button:hover:enabled {border-color:#12392f;background:#eef3eb}
+button:hover:enabled {border-color:#0e2a4d;background:#e8edf2}
 button:focus-visible,input:focus-visible {outline:3px solid #2357c8;outline-offset:2px}
-#pick,#save,[aria-pressed=true] {background:#12392f;color:#fff;border-color:#12392f}
-#pick:hover:enabled,#save:hover:enabled,[aria-pressed=true]:hover:enabled {background:#245d4b}
+#pick,#save,[aria-pressed=true] {background:#0e2a4d;color:#fff;border-color:#0e2a4d}
+#pick:hover:enabled,#save:hover:enabled,[aria-pressed=true]:hover:enabled {background:#3f5471}
 #pick[aria-pressed=true] {background:#a53c15}
 #pick {flex:1;justify-content:center}
 #pick svg {width:17px;stroke:currentColor;fill:none;stroke-width:1.75}
@@ -40,13 +39,13 @@ ol {padding:0;list-style:none}
 .row span {flex:none;font-weight:550;font-size:12px}
 .row.hot span {color:#a0390f}
 #more {margin-top:10px;width:100%}
-footer {position:sticky;bottom:0;margin-top:auto;border-top:1px solid #cbd4c8;background:#faf9f2}
+footer {position:sticky;bottom:0;margin-top:auto;border-top:1px solid #ddd6c6;background:#faf9f4}
 footer div button {flex:1}
 #meta {text-align:center;margin-top:8px;font-size:11px}
 @media(max-width:335px){header,footer,main{padding:12px}button{padding:6px}#tools button {font-size:12px}}
 :host {display:block}
 #grip,#close,#fold {display:none}
-.floating {position:fixed;right:14px;top:14px;--diometra-width:min(352px,calc(100vw - 24px));width:var(--diometra-width);height:min(640px,calc(100dvh - 28px));min-height:0;border:1px solid #afc0b5;box-shadow:0 10px 38px #12392f30,0 1px 5px #122b2720;border-radius:15px;overflow:hidden;pointer-events:auto;color-scheme:light;line-height:1.45;letter-spacing:normal;text-align:left;direction:ltr}
+.floating {position:fixed;right:14px;top:14px;--diometra-width:min(352px,calc(100vw - 24px));width:var(--diometra-width);height:min(640px,calc(100dvh - 28px));min-height:0;border:1px solid #afc0b5;box-shadow:0 10px 38px #0e2a4d30,0 1px 5px #122b2720;border-radius:15px;overflow:hidden;pointer-events:auto;color-scheme:light;line-height:1.45;letter-spacing:normal;text-align:left;direction:ltr}
 .floating header {padding:8px 10px;gap:4px}
 .floating header h1 {flex:1;font-size:20px}
 .floating .toggle {font-size:12px}

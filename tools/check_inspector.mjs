@@ -14,6 +14,7 @@ export async function inspect({attach,call,until,events,url}) {
   const ready=()=>until(()=>page(`!!${host} && !${root}.getElementById("save").disabled`),'inspector')
   assert.equal(await page('document.querySelector("link[rel=canonical]").href'),'https://diometra.dev/')
   assert.equal(await page('document.querySelector(".brand").textContent.trim()'),'Diometra')
+  assert.ok(await page('document.querySelector(".brand img").naturalWidth > 0 && document.querySelector(".opening img").naturalWidth > 0'))
   const width=await page('innerWidth')
   const supported=await page('!!document.modelContext?.registerTool')
   if (supported) await page.c('WebMCP.enable')
@@ -27,6 +28,7 @@ export async function inspect({attach,call,until,events,url}) {
   assert.equal((await stats())[2],2)
   await page('document.querySelector("#gap").value=8;document.querySelector("#gap").dispatchEvent(new Event("input"))')
   await until(async()=> (await stats())[2]===0,'new gap')
+  assert.equal(await page('document.getElementById("slip-gap").textContent'),'8 px')
   if (supported) {
     const tool=await until(()=>events.find(e=>e.method==='WebMCP.toolsAdded')?.params.tools.find(t=>t.name==='diometra_summary'),'registration')
     const {invocationId}=await page.c('WebMCP.invokeTool',{frameId:tool.frameId,toolName:tool.name,input:{}})
@@ -44,7 +46,7 @@ export async function inspect({attach,call,until,events,url}) {
     await page.c('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1})
   assert.ok(await page(`${root}.querySelector(".sheet").offsetLeft<180`))
   await page(`${root}.querySelector('[data-tool="wrapping"]').click()`)
-  assert.equal((await stats())[0],3)
+  assert.equal((await stats())[0],4)
   await page.c('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false})
   await until(()=>page(`innerWidth===390 && innerHeight===844 &&
     ${root}.querySelector(".sheet").getBoundingClientRect().right<=390 &&
