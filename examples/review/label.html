@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket delivery · West Pier Museum</title>
+<link rel="stylesheet" href="museum.css">
+<body>
+<main>
+  <header>West Pier Museum</header>
+  <h1>Ticket delivery</h1>
+  <p>We’ll send your tickets by email.</p>
+  <museum-contact id="contact">
+    <template shadowrootmode="open">
+      <style>
+        label { display: block; font-weight: bold; margin-bottom: 8px }
+        input { width: 100%; box-sizing: border-box; font: inherit; padding: 10px;
+                border: 1px solid #1b5354; border-radius: 6px }
+      </style>
+      <label>Email</label>
+      <input id="email" type="email">
+    </template>
+  </museum-contact>
+</main>
+<script>
+  if (new URLSearchParams(location.search).has('fixed')) {
+    document.querySelector('museum-contact').shadowRoot.querySelector('label').htmlFor = 'email'
+  }
+  document.body.dataset.ready = ''
+</script>
+</body>
+</html>

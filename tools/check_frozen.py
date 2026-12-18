@@ -1,12 +1,10 @@
 """Exercise the real stdio MCP server against an isolated Chrome for Testing tab."""
 import json
-import os
 from pathlib import Path
-import subprocess
 import tempfile
-import time
 
 import bench_header as m
+from chrome_mcp import session
 
 # Unlike a public website this page has no external assets, clock or fonts to wait for.
 PAGE = """<!doctype html><meta charset="utf-8">
@@ -95,52 +93,9 @@ def check():
     print("Verified 390px snapshot at DPR 2, restored desktop, CSS, same-size edits, replacement and replay.")
 
 
-def run():
-    with tempfile.TemporaryDirectory(prefix="diometra-mcp-") as directory:
-        root = Path(directory)
-        fixture = root / "index.html"
-        fixture.write_text(PAGE)
-        profile = root / "profile"
-        port = profile / "DevToolsActivePort"
-        args = [os.environ["CHROME"], "--headless=new", "--remote-debugging-port=0",
-                f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
-                "--disable-background-networking", "--use-mock-keychain", "--window-size=1440,900",
-                fixture.as_uri()]
-        with subprocess.Popen(args) as chrome:
-            try:
-                for _ in range(150):
-                    if chrome.poll() is not None:
-                        raise RuntimeError("Chrome exited during startup")
-                    if port.exists() and len(lines := port.read_text().splitlines()) == 2:
-                        break
-                    time.sleep(.1)
-                else:
-                    raise RuntimeError("No Chrome debugging endpoint")
-                endpoint = f"ws://127.0.0.1:{lines[0]}{lines[1]}"
-                env = dict(os.environ, DIOMETRA_CDP=endpoint)
-                env.pop("DIOMETRA_TARGET", None)
-                with subprocess.Popen([m.exe, "mcp"], env=env, text=True,
-                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE) as m.server:
-                    try:
-                        # Chrome can expose its port before parsing the local document.
-                        for _ in range(100):
-                            try:
-                                title = m.tool("inspect", selector="h1", fields=["geometry"])
-                            except AssertionError as error:
-                                if "missing, ambiguous or detached target" not in str(error):
-                                    raise
-                                time.sleep(.05)
-                                continue
-                            assert title["data"]["geometry"]["width"] == 640
-                            break
-                        else:
-                            raise RuntimeError("Fixture not ready")
-                        check()
-                    finally:
-                        m.server.stdin.close()
-            finally:
-                chrome.terminate()
-
-
 if __name__ == "__main__":
-    run()
+    with tempfile.TemporaryDirectory(prefix="diometra-frozen-") as directory:
+        fixture = Path(directory) / "index.html"
+        fixture.write_text(PAGE)
+        with session(fixture.as_uri()):
+            check()

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tickets · West Pier Museum</title>
+<link rel="stylesheet" href="museum.css">
+<body>
+<main>
+  <header>West Pier Museum</header>
+  <h1 id="exhibit">Book your next museum visit</h1>
+  <p>Choose a day and arrival time. Your ticket includes all exhibitions.</p>
+</main>
+<script>
+  if (new URLSearchParams(location.search).has('fixed')) {
+    document.querySelector('h1').classList.add('responsive')
+  }
+  document.body.dataset.ready = ''
+</script>
+</body>
+</html>

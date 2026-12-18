@@ -1,0 +1,28 @@
+* { box-sizing: border-box; margin: 0 }
+body { background: #f9f6ef; color: #172f34; font: 17px/1.5 Arial, sans-serif }
+main { max-width: 960px; margin: auto; padding: 32px 28px }
+header {
+  margin-bottom: 32px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid;
+  color: #99603a;
+  font: bold 20px Georgia, serif;
+}
+h1, h2 { font-size: 30px; line-height: 1.1; margin-bottom: 16px }
+p { max-width: 46ch }
+#visit { margin-top: 4px }
+#exhibit { font-size: 66px; text-wrap: balance }
+#exhibit.responsive { font-size: clamp(34px, 7vw, 66px) }
+form { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px }
+#date { order: -1 }
+button {
+  background: transparent;
+  border: 1px solid #1b5354;
+  color: #1b5354;
+  border-radius: 6px;
+  font: inherit;
+  padding: 12px 20px;
+}
+#next { background: #1b5354; color: white }
+button:focus-visible { outline: 3px solid #ad5124; outline-offset: 3px }
+museum-contact { display: block; margin-top: 24px }

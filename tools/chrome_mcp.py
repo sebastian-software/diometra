@@ -1,0 +1,57 @@
+"""Start one local test page with its own Chrome profile and stdio MCP server."""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+import bench_header as m
+
+
+@contextmanager
+def session(url, ready="h1", width=1440):
+    with tempfile.TemporaryDirectory(prefix="diometra-mcp-") as directory:
+        root = Path(directory)
+        profile = root / "profile"
+        port = profile / "DevToolsActivePort"
+        args = [os.environ["CHROME"], "--headless=new", "--remote-debugging-port=0",
+                f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
+                "--disable-background-networking", "--use-mock-keychain", f"--window-size={width},900",
+                url]
+        with subprocess.Popen(args) as chrome:
+            try:
+                for _ in range(150):
+                    if chrome.poll() is not None:
+                        raise RuntimeError("Chrome exited during startup")
+                    if port.exists() and len(lines := port.read_text().splitlines()) == 2:
+                        break
+                    time.sleep(.1)
+                else:
+                    raise RuntimeError("No Chrome debugging endpoint")
+                endpoint = f"ws://127.0.0.1:{lines[0]}{lines[1]}"
+                env = dict(os.environ, DIOMETRA_CDP=endpoint)
+                env.pop("DIOMETRA_TARGET", None)
+                with subprocess.Popen([m.exe, "mcp"], env=env, text=True,
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE) as m.server:
+                    try:
+                        # Chrome can expose its port before parsing the local document.
+                        for _ in range(100):
+                            try:
+                                m.tool("inspect", selector=ready, fields=["geometry"])
+                            except AssertionError as error:
+                                if not any(reason in str(error) for reason in (
+                                    "missing, ambiguous or detached target",
+                                    "select exactly one page with DIOMETRA_TARGET",
+                                )):
+                                    raise
+                                time.sleep(.05)
+                                continue
+                            break
+                        else:
+                            raise RuntimeError("Fixture not ready")
+                        yield
+                    finally:
+                        m.server.stdin.close()
+            finally:
+                chrome.terminate()

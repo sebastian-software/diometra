@@ -57,9 +57,15 @@ pub(super) fn finish(mut data: Value, ax: &Value, attention: bool) -> Value {
         let reason = match comparison {
             Comparison::Mismatch => Some("label-name-mismatch"),
             Comparison::MissingName => Some("label-without-name"),
+            Comparison::NoVisibleText
+                if ax["role"]["value"] == "textbox"
+                    && name.is_some_and(|s| s.trim().is_empty()) =>
+            {
+                Some("unnamed-textbox")
+            }
             _ => None,
         };
-        data["attention"] = json!({"profile":"labels/1","items":reason.map(|r|json!({"reason":r})).into_iter().collect::<Vec<_>>()});
+        data["attention"] = json!({"profile":"labels/2","items":reason.map(|r|json!({"reason":r})).into_iter().collect::<Vec<_>>()});
     }
     let status = match comparison {
         Comparison::Unknown => "unknown",
@@ -83,4 +89,34 @@ pub(super) fn finish(mut data: Value, ax: &Value, attention: bool) -> Value {
         json!({"name":name,"role":ax["role"]["value"],"ignored":ax["ignored"],"sources":sources});
     data["comparison"] = json!({"status":status,"text":visible,"hostContext":host_only});
     data
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_known_empty_textbox_name_prompts_review_without_a_label() {
+        let data = json!({"candidates":[],"unresolved":[]});
+        let ax = json!({"ignored":false,"role":{"value":"textbox"},"name":{"value":""}});
+        let hints = |data, ax: &Value| finish(data, ax, true)["attention"]["items"].clone();
+        assert_eq!(
+            hints(data.clone(), &ax),
+            json!([{"reason":"unnamed-textbox"}])
+        );
+        assert!(finish(data.clone(), &ax, false).get("attention").is_none());
+        for (key, value) in [
+            ("name", json!({"value":"Email"})),
+            ("name", Value::Null),
+            ("role", json!({"value":"button"})),
+            ("ignored", json!(true)),
+        ] {
+            let mut other = ax.clone();
+            other[key] = value;
+            assert_eq!(hints(data.clone(), &other), json!([]));
+        }
+        let mut uncertain = data;
+        uncertain["unresolved"] = json!([{"id":"unknown"}]);
+        assert_eq!(hints(uncertain, &ax), json!([]));
+    }
 }

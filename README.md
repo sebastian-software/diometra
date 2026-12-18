@@ -17,6 +17,8 @@ agent-browser --session demo --engine chrome --headed open http://localhost:3000
 
 Set your agent’s stdio MCP command to `diometra` and its arguments to `["mcp", "demo"]`. Ask for a screenshot, a close look at one element and a proposed change. To point out a problem yourself, [leave a comment](#comment-on-an-element). The [inspection guide](docs/inspection.md) covers the individual MCP calls.
 
+[Run four example reviews](examples/review/README.md) to compare section spacing, heading wraps, Tab order and field labels before and after a change. The last two changes are invisible in plain screenshots. Diometra reveals them through the keyboard path and the accessible name.
+
 ## Inspect your app during development
 
 Open the [floating inspector](docs/inspector.md) in the [playground](https://diometra.dev/playground/#inspect) or integrate [@diometra/inspector](inspector/README.md) with Vite. Its Shadow DOM controls leave the viewport width unchanged. Use `diometra mcp --snapshot FILE` to let a local agent compare explicitly saved measurements.

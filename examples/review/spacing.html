@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visiting information · West Pier Museum</title>
+<link rel="stylesheet" href="museum.css">
+<body>
+<main>
+  <header>West Pier Museum</header>
+  <section id="hours">
+    <h1>Opening hours</h1>
+    <p>Tuesday to Sunday, 10 am to 6 pm. Last entry is at 5 pm.</p>
+  </section>
+  <section id="visit" aria-labelledby="access">
+    <h2 id="access">Getting here</h2>
+    <p>Take the ferry to West Pier. The main entrance faces the water.</p>
+  </section>
+</main>
+<script>
+  if (new URLSearchParams(location.search).has('fixed')) {
+    document.querySelector('#visit').style.marginTop = '40px'
+  }
+  document.body.dataset.ready = ''
+</script>
+</body>
+</html>

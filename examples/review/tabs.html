@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your visit · West Pier Museum</title>
+<link rel="stylesheet" href="museum.css">
+<body>
+<main>
+  <header>West Pier Museum</header>
+  <h1>Your visit</h1>
+  <p>Saturday, 12 June · 2 pm · Two adults</p>
+  <form>
+    <button id="tickets" type="button">Edit tickets</button>
+    <button id="date" type="button">Edit date</button>
+    <button id="next" type="button">Continue</button>
+  </form>
+</main>
+<script>
+  if (new URLSearchParams(location.search).has('fixed')) {
+    document.querySelector('form').prepend(document.querySelector('#date'))
+  }
+  document.body.dataset.ready = ''
+</script>
+</body>
+</html>

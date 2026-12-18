@@ -145,8 +145,10 @@ pub(super) fn annotate(
         let bound = |pos: f64, size: u32| {
             (pos.round() as i32).clamp(radius, (size as i32 - radius - 1).max(radius))
         };
-        let cx = bound((x - 19.) * sx, info.width);
-        let cy = bound((y + h / 2.) * sy, info.height);
+        // Attach the badge to the target's top edge. A fixed offset to
+        // the left puts it on the preceding control in a tight button row.
+        let cx = bound((x.max(0.) + (x + w).min(vw)) * 0.5 * sx, info.width);
+        let cy = bound((y - 4.) * sy, info.height);
         let number = p["step"].to_string();
         for dy in -radius..=radius {
             for dx in -radius..=radius {
@@ -187,6 +189,35 @@ pub(super) fn annotate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tab_badges_stay_on_their_own_button_in_a_tight_row() {
+        let mut bytes = Vec::new();
+        let mut encoder = png::Encoder::new(&mut bytes, 320, 160);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&vec![255; 320 * 160 * 3])
+            .unwrap();
+        let png = base64_simd::STANDARD.encode_to_string(bytes);
+        let path = [
+            serde_json::Value::Null,
+            serde_json::json!({"step":1,"segment":1,"view":[0,0,160,80],"rect":[80,24,64,44]}),
+            serde_json::json!({"step":2,"segment":1,"view":[0,0,160,80],"rect":[8,24,64,44]}),
+        ];
+        let result = annotate(&png, &path, &serde_json::json!(1)).unwrap();
+        let (_, pixels) = decode(&result).unwrap();
+        let pixel = |x: usize, y: usize| {
+            let at = (y * 320 + x) * 3;
+            &pixels[at..at + 3]
+        };
+        // At DPR 2, sample the blue disk outside the central digit.
+        for center in [80, 224] {
+            assert_eq!(pixel(center + 16, 40), [20, 55, 176]);
+        }
+        assert_eq!(pixel(138, 92), [255, 255, 255]);
+    }
+
     #[test]
     fn trims_padding_instead_of_rescaling_the_right_edge() {
         let mut bytes = Vec::new();
