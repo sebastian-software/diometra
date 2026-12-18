@@ -1,5 +1,5 @@
 use super::*;
-use eupal_core::{
+use diometra_core::{
     attention,
     reading::{self, Node, Reading},
 };
@@ -236,7 +236,7 @@ impl Measurement {
                 )
             }
         }
-        let mut result = json!({"schema":"eupal.attention/1","profile":if self.hierarchy.is_some() {"reading/2"}else{"reading/1"},"total":total,"items":items});
+        let mut result = json!({"schema":"diometra.attention/1","profile":if self.hierarchy.is_some() {"reading/2"}else{"reading/1"},"total":total,"items":items});
         if (topics.is_empty() || topics.iter().any(|t| t == "targets"))
             && let Some(summary) = self.target_summary()
         {

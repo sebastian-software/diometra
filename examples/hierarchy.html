@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Same pixels, different headings · Eupal</title>
+<title>Same pixels, different headings · Diometra</title>
 <style>
 * { box-sizing:border-box; margin:0 }
 :root { color:#102f28; background:#fffefa; font:16px/1.5 system-ui,sans-serif }
@@ -55,12 +55,12 @@ footer p {font-size:14px;color:#405951}
 </head>
 <body>
 <header>
-  <strong><svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#146c4c" stroke-width="3"><path d="M12 3H3v26h9M20 3h9v26h-9M9 10h14M9 16h10M9 22h14"/></svg>Eupal</strong>
-  <a href="https://github.com/sebastian-software/eupal">View on GitHub ↗</a>
+  <strong><svg width="29" height="29" viewBox="0 0 36 36" aria-hidden="true"><path fill="#146c4c" fill-rule="evenodd" d="M3 2h13a16 16 0 0 1 0 32H3Zm6 6v20h7a10 10 0 0 0 0-20Z"/><path stroke="#bb4520" stroke-width="2.5" d="M17 12v12m-6-6h12"/></svg>Diometra</strong>
+  <a href="https://github.com/sebastian-software/diometra">View on GitHub ↗</a>
 </header>
 <main>
 <h1>Same pixels. <em>Different headings.</em></h1>
-<p class="lead">These three titles look alike. Chrome exposes only two as headings. Switch the HTML to see what Eupal can catch in a UI review.</p>
+<p class="lead">These three titles look alike. Chrome exposes only two as headings. Switch the HTML to see what Diometra can catch in a UI review.</p>
 <div class="bar">
   <p class="caption">Account settings</p>
   <div class="controls" role="group" aria-label="Compare markup">
@@ -83,8 +83,8 @@ footer p {font-size:14px;color:#405951}
 </main>
 <footer>
   <h2 class="caption">Replay the original measurement</h2>
-  <code>cargo run --locked -p eupal -- report examples/hierarchy.json hierarchy outline</code>
-  <p>Run this from the <a href="https://github.com/sebastian-software/eupal">Eupal checkout</a> with Rust installed. The demo switches real HTML tags. The command reads the saved Chrome measurement. <a href="https://github.com/sebastian-software/eupal/blob/main/docs/hierarchy.md">How Eupal compares titles</a></p>
+  <code>cargo run --locked -p diometra -- report examples/hierarchy.json hierarchy outline</code>
+  <p>Run this from the <a href="https://github.com/sebastian-software/diometra">Diometra checkout</a> with Rust installed. The demo switches real HTML tags. The command reads the saved Chrome measurement. <a href="https://github.com/sebastian-software/diometra/blob/main/docs/hierarchy.md">How Diometra compares titles</a></p>
 </footer>
 <script>
 const original = document.querySelector('#original')

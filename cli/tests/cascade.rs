@@ -3,9 +3,9 @@ use serde_json::{Value, json};
 use std::process::Command;
 
 fn run(cmd: &str, key: &str, name: &str) -> Value {
-    let path =
-        std::env::var("EUPAL_TEST_SNAPSHOT").unwrap_or_else(|_| "../examples/cascade.json".into());
-    let out = Command::new(env!("CARGO_BIN_EXE_eupal"))
+    let path = std::env::var("DIOMETRA_TEST_SNAPSHOT")
+        .unwrap_or_else(|_| "../examples/cascade.json".into());
+    let out = Command::new(env!("CARGO_BIN_EXE_diometra"))
         .args([cmd, &path, key, name])
         .output()
         .unwrap();
@@ -137,7 +137,7 @@ fn reverse_distinguishes_mentioned_from_active() {
 
 #[test]
 fn legacy_snapshot_does_not_invent_provenance() {
-    let out = Command::new(env!("CARGO_BIN_EXE_eupal"))
+    let out = Command::new(env!("CARGO_BIN_EXE_diometra"))
         .args(["trace", "../examples/styles.json", "title", "font-size"])
         .output()
         .unwrap();

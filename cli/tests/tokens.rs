@@ -7,7 +7,7 @@ fn run(command: &str, args: &[&str]) -> Value {
     } else {
         "../examples/tokens.json"
     };
-    let out = Command::new(env!("CARGO_BIN_EXE_eupal"))
+    let out = Command::new(env!("CARGO_BIN_EXE_diometra"))
         .args([command, file])
         .args(args)
         .output()

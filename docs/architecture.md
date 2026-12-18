@@ -1,4 +1,4 @@
-# Eupal architecture and extraction plan
+# Diometra architecture and extraction plan
 
 Use the [living ADRs](adr/README.md) for scope, rationale and open decisions. The [delivery plan](plans/rendered-ui.md) connects those decisions to fixtures and acceptance checks. This page maps current modules and extraction candidates.
 
@@ -32,7 +32,7 @@ The CLI and Wasm extension share the measurement reader, indexes and snapshot fo
 
 ## What a trace means
 
-The [cascade contract](cascade.md) describes the captured facts, selection order, variable graph, status values, and cases where Eupal cannot establish provenance. See the [third-party notices](../THIRD_PARTY_NOTICES.md) for inherited-property metadata.
+The [cascade contract](cascade.md) describes the captured facts, selection order, variable graph, status values, and cases where Diometra cannot establish provenance. See the [third-party notices](../THIRD_PARTY_NOTICES.md) for inherited-property metadata.
 
 ## Visual inspection
 
@@ -59,6 +59,6 @@ The first port adapts shadow parsing and candidate checks from [measures.rs](htt
 
 ## Verification
 
-Run cargo test --workspace --locked, cargo fmt --all -- --check and cargo clippy --workspace --all-targets --locked -- -D warnings. The offline tests include actual recorded snapshots, CSS fallback and cycle parsing, error states and MCP framing. For the live check, run the style fixture from the README in a dedicated tab, keep its session open and launch eupal mcp with the same session. Capture title=h1 and sub=p, check 24px for font-size and padding-left, check the reverse path from --step, replay a previous revision, release it and verify rejection, then add a note to #total and remove the overlay.
+Run cargo test --workspace --locked, cargo fmt --all -- --check and cargo clippy --workspace --all-targets --locked -- -D warnings. The offline tests include actual recorded snapshots, CSS fallback and cycle parsing, error states and MCP framing. For the live check, run the style fixture from the README in a dedicated tab, keep its session open and launch diometra mcp with the same session. Capture title=h1 and sub=p, check 24px for font-size and padding-left, check the reverse path from --step, replay a previous revision, release it and verify rejection, then add a note to #total and remove the overlay.
 
 Before the cascade work, a local smoke measurement used agent-browser 0.43.0, Chrome 151.0.7922.71, two nodes, a debug binary and a Python stdio client. The first call including discovery took about 24 ms with the browser already open. Ten subsequent captures had a median near 7.9 ms. The median of 100 additional cached relate calls was 0.079 ms. This is a tiny local fixture, not a production latency claim.

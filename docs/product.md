@@ -1,10 +1,10 @@
-# Why reach for Eupal during a UI review?
+# Why reach for Diometra during a UI review?
 
-**Working position · 18 December 2026.** Start with frontend engineers and design system maintainers reviewing a component change, often alongside a coding agent. They have a rendered page and a concrete question. The moment to try Eupal is when a screenshot looks right but the reviewer still needs to know what a user can reach, or how the browser describes it.
+**Working position · 18 December 2026.** Start with frontend engineers and design system maintainers reviewing a component change, often alongside a coding agent. They have a rendered page and a concrete question. The moment to try Diometra is when a screenshot looks right but the reviewer still needs to know what a user can reach, or how the browser describes it.
 
 **One sentence for the reviewer**
 
-Eupal puts the screenshot, the keyboard path and the browser’s description of a component within reach of the same review.
+Diometra puts the screenshot, the keyboard path and the browser’s description of a component within reach of the same review.
 
 ## Which problem should lead?
 
@@ -14,7 +14,7 @@ Eupal puts the screenshot, the keyboard path and the browser’s description of 
 | Debug an unfamiliar design system | Walk the cascade in DevTools and search the source | Follow an inherited custom property to its owner and list other consumers in the same capture. | Keep this as the next question when a reviewer asks why a style won. |
 | Give an agent a shorter route to browser evidence | Write a page-specific script or request many individual observations | Select a scope, ask for a compact outline, then retrieve the source rectangles and crop for a specific pair. | Use this as the integration story. Measure the workflow before making time-saving claims. |
 
-For a single computed value, opening DevTools may take less effort. The hypothesis is that reproducible comparisons across multiple elements, states or reviewers justify adding Eupal to a project. No adoption, buyer demand or willingness to pay has been established.
+For a single computed value, opening DevTools may take less effort. The hypothesis is that reproducible comparisons across multiple elements, states or reviewers justify adding Diometra to a project. No adoption, buyer demand or willingness to pay has been established.
 
 ## Show the work
 

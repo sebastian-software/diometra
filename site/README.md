@@ -1,4 +1,6 @@
-# Build the interactive page for eupal.dev
+# Build the interactive page for [diometra.dev](https://diometra.dev/)
+
+The [Inspector workflow](../.github/workflows/inspector.yml) tests the generated page and deploys it to GitHub Pages on `main`. The custom domain is configured in the repository’s Pages settings.
 
 Run these commands from the repository root with stable Rust and Python 3.
 
@@ -22,4 +24,4 @@ cargo build --release --locked
 python3 -B tools/check_site.py
 ```
 
-The [test](../tools/check_site.py) loads the built page offline, saves five viewport screenshots under `target/`, compares the examples against the native server and traverses the form using real Tab keys. To test the CLI on the demo itself, open the built file with agent-browser and use `eupal measure demo '#pair' --targets` while Target spacing is selected.
+The [test](../tools/check_site.py) loads the built page offline, saves five viewport screenshots under `target/`, compares the examples against the native server and traverses the form using real Tab keys. To test the CLI on the demo itself, open the built file with agent-browser and use `diometra measure demo '#pair' --targets` while Target spacing is selected.

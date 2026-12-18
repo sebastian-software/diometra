@@ -1,5 +1,7 @@
 [package]
-name = "eupal-core"
+homepage.workspace = true
+repository.workspace = true
+name = "diometra-core"
 version = "0.1.0"
 edition = "2024"
 publish = false

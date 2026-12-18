@@ -46,7 +46,7 @@ footer div button {flex:1}
 @media(max-width:335px){header,footer,main{padding:12px}button{padding:6px}#tools button {font-size:12px}}
 :host {display:block}
 #grip,#close,#fold {display:none}
-.floating {position:fixed;right:14px;top:14px;--eupal-width:min(352px,calc(100vw - 24px));width:var(--eupal-width);height:min(640px,calc(100dvh - 28px));min-height:0;border:1px solid #afc0b5;box-shadow:0 10px 38px #12392f30,0 1px 5px #122b2720;border-radius:15px;overflow:hidden;pointer-events:auto;color-scheme:light;line-height:1.45;letter-spacing:normal;text-align:left;direction:ltr}
+.floating {position:fixed;right:14px;top:14px;--diometra-width:min(352px,calc(100vw - 24px));width:var(--diometra-width);height:min(640px,calc(100dvh - 28px));min-height:0;border:1px solid #afc0b5;box-shadow:0 10px 38px #12392f30,0 1px 5px #122b2720;border-radius:15px;overflow:hidden;pointer-events:auto;color-scheme:light;line-height:1.45;letter-spacing:normal;text-align:left;direction:ltr}
 .floating header {padding:8px 10px;gap:4px}
 .floating header h1 {flex:1;font-size:20px}
 .floating .toggle {font-size:12px}
@@ -60,4 +60,5 @@ footer div button {flex:1}
 .folded main,.folded footer {display:none}
 .sheet.sampling,.sampling * {pointer-events:none!important}
 @media(max-width:600px){.floating:not(.folded){height:min(494px,calc(100dvh - 28px));top:auto;bottom:14px}.floating main{padding-block:10px}.floating h2{margin-top:12px}}
+@media(max-width:390px){.floating header h1{font-size:18px;gap:4px}.floating header h1 svg{width:21px}}
 @media(max-width:350px){.floating header h1 svg{display:none}.floating header{padding:5px}}

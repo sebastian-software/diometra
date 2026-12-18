@@ -1,5 +1,5 @@
 use super::*;
-use eupal_core::hierarchy::{self, Hierarchy, Title};
+use diometra_core::hierarchy::{self, Hierarchy, Title};
 use serde::Serialize;
 
 #[derive(Deserialize, Serialize, PartialEq)]

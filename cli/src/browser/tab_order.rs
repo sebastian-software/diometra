@@ -57,7 +57,7 @@ fn hints(path: &[Value], reverse: bool) -> Vec<Value> {
             if let (Ok(r), Ok(s)) = (
                 serde_json::from_value::<[f64; 4]>(a["rect"].clone()),
                 serde_json::from_value::<[f64; 4]>(b["rect"].clone()),
-            ) && eupal_core::attention::visual_backtrack(r, s, p["direction"] == "rtl")
+            ) && diometra_core::attention::visual_backtrack(r, s, p["direction"] == "rtl")
             {
                 add("visual-backtrack")
             }
@@ -218,7 +218,7 @@ impl Browser {
                 }
             }
         }
-        let mut data = json!({"schema":"eupal.tab-order/1","key":key,"requested":opts.steps,"attempted":attempts,
+        let mut data = json!({"schema":"diometra.tab-order/1","key":key,"requested":opts.steps,"attempted":attempts,
             "stop":stop,"coverage":"partial","omittedSegments":omitted,"error":error});
         if opts.attention {
             data["attention"] = json!({"profile":"tab-order/1","items":hints(&path,opts.reverse)});

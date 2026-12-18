@@ -1,16 +1,17 @@
 mod browser;
 mod capture;
 mod css;
+mod legacy;
 mod maps;
 mod mcp;
-use eupal_measurement as measurement;
+use diometra_measurement as measurement;
 mod snapshot;
 
 use serde_json::{Value, json};
 use snapshot::Snapshot;
 use std::{env, fs, process::ExitCode};
 
-const HELP: &str = "eupal skill\neupal inspector SESSION [close]\neupal views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\neupal attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\neupal tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\neupal focus SESSION [KEY] [--attention]\neupal wrap-trial SESSION SELECTOR [--attention]\neupal measure SESSION [SCOPE] [--hierarchy] [--targets]\neupal report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\neupal inspect SESSION SELECTOR FIELD [FIELD ...]\neupal screenshot SESSION [SELECTOR]\neupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\neupal mcp --snapshot FILE\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
+const HELP: &str = "diometra skill\ndiometra inspector SESSION [close]\ndiometra views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\ndiometra attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\ndiometra tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\ndiometra focus SESSION [KEY] [--attention]\ndiometra wrap-trial SESSION SELECTOR [--attention]\ndiometra measure SESSION [SCOPE] [--hierarchy] [--targets]\ndiometra report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\ndiometra inspect SESSION SELECTOR FIELD [FIELD ...]\ndiometra screenshot SESSION [SELECTOR]\ndiometra capture SESSION KEY=CSS [KEY=CSS ...]\ndiometra show FILE KEY\ndiometra relate FILE A B\ndiometra live KEY=CSS [KEY=CSS ...]\ndiometra trace FILE KEY PROPERTY\ndiometra uses FILE KEY VARIABLE\ndiometra scan SESSION\ndiometra tokens GRAPH [PREFIX]\ndiometra impact GRAPH --token [OWNER]\ndiometra mcp [SESSION]\ndiometra mcp --snapshot FILE\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
 type Error = (u8, String);
 
 fn execute(args: &[String]) -> Result<Value, Error> {
@@ -61,7 +62,7 @@ fn execute(args: &[String]) -> Result<Value, Error> {
                 .into_iter()
                 .map(|(shot, measurement)| json!({"shot":shot.export(),"measurement":measurement}))
                 .collect::<Vec<_>>();
-            Ok(json!({"schema":"eupal.views/1","views":views}))
+            Ok(json!({"schema":"diometra.views/1","views":views}))
         }
         [cmd, session, n, flags @ ..] if cmd == "tab-order" => {
             let mut opts = browser::tab_order::Options {
@@ -206,7 +207,7 @@ fn execute(args: &[String]) -> Result<Value, Error> {
         [cmd, path, key] if cmd == "show" => {
             let s = load(path)?;
             let node = s.node(key).map_err(bad)?;
-            Ok(json!({"schema":"eupal.node/1","space":s.space,"node":node}))
+            Ok(json!({"schema":"diometra.node/1","space":s.space,"node":node}))
         }
         [cmd, path, a, b] if cmd == "relate" => {
             let s = load(path)?;
@@ -223,11 +224,11 @@ fn replay_measurements(
     let data = fs::read(path).map_err(|e| (1, e.to_string()))?;
     let mut v: Value = serde_json::from_slice(&data).map_err(|e| (2, e.to_string()))?;
     let run = |value| {
-        measurement::Measurement::decode(value)
+        legacy::read_measurement(value)
             .and_then(|m| query(&m))
             .map_err(|e| (2, e))
     };
-    if v["schema"] == "eupal.views/1" {
+    if legacy::is_views(&v["schema"]) {
         let mut results = vec![];
         for pair in v["views"]
             .as_array_mut()
@@ -266,7 +267,7 @@ fn main() -> ExitCode {
         }
     }
     if args == ["skill"] {
-        print!("{}", include_str!("../../skills/eupal/SKILL.md"));
+        print!("{}", include_str!("../../skills/diometra/SKILL.md"));
         return ExitCode::SUCCESS;
     }
     if args == ["--help"] {
@@ -281,7 +282,7 @@ fn main() -> ExitCode {
         Err((code, message)) => {
             eprintln!(
                 "{}",
-                json!({"schema":"eupal.error/1","message":message,"code":code})
+                json!({"schema":"diometra.error/1","message":message,"code":code})
             );
             ExitCode::from(code)
         }

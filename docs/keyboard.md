@@ -5,8 +5,8 @@ Use a dedicated Chromium test session. Label inspection is passive. Tab traversa
 ## Inspect one control
 
 ```sh
-eupal inspect demo '#email' labels
-eupal inspect demo '#account >>> input' labels:attention geometry
+diometra inspect demo '#email' labels
+diometra inspect demo '#account >>> input' labels:attention geometry
 ```
 
 For MCP use `inspect {"selector":"#account >>> input","fields":["labels"]}`. From a regular indexed screenshot use `locate` first, then `inspect` with `shotId`, `element` and the same fields. Inspection reads the live element. It rejects a detached reference. Use `read` on the inspection ID to replay the original answer and `diff` to compare two inspections. Both label fields require a single target.
@@ -28,8 +28,8 @@ For MCP use `inspect {"selector":"#account >>> input","fields":["labels"]}`. Fro
 ## Record a bounded path
 
 ```sh
-eupal tab-order demo 8 --annotate --attention > path.json
-eupal tab-order demo 4 --reverse > reverse.json
+diometra tab-order demo 8 --annotate --attention > path.json
+diometra tab-order demo 4 --reverse > reverse.json
 ```
 
 For MCP call `tab_order {"steps":8,"annotate":true,"attention":true}`. Pass `reverse:true` for Shift+Tab. Use `read` on `pathId` for the frozen path or on an individual `images[].shotId` for the numbered PNG. Release each ID independently. The CLI embeds the optional PNGs as `pngBase64` in the JSON file.
@@ -50,7 +50,7 @@ python3 -B tools/check_labels.py
 python3 -B tools/check_tab_order.py
 ```
 
-The optional [html+ test](../tools/check_htmlplus.py) uses a separate source checkout with installed dependencies and generated element modules. It bundles three entries in memory with that project's esbuild. No html+ source ships with Eupal.
+The optional [html+ test](../tools/check_htmlplus.py) uses a separate source checkout with installed dependencies and generated element modules. It bundles three entries in memory with that project's esbuild. No html+ source ships with Diometra.
 
 ```sh
 python3 -B tools/check_htmlplus.py ../htmlplus --output target/htmlplus

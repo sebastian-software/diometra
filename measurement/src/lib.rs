@@ -2,7 +2,7 @@ mod hierarchy;
 mod overlays;
 pub mod reading;
 mod targets;
-use eupal_core::{
+use diometra_core::{
     Rect,
     instruments::{self, Input, Line, Report},
     shadow,
@@ -81,11 +81,11 @@ struct Snapshot {
 }
 
 pub struct Measurement {
-    targets: Option<eupal_core::targets::Targets>,
-    hierarchy: Option<eupal_core::hierarchy::Hierarchy>,
+    targets: Option<diometra_core::targets::Targets>,
+    hierarchy: Option<diometra_core::hierarchy::Hierarchy>,
     snapshot: Snapshot,
     report: Report,
-    reading: eupal_core::reading::Reading,
+    reading: diometra_core::reading::Reading,
 }
 
 #[derive(Deserialize, Default)]
@@ -100,7 +100,7 @@ pub struct Query {
 impl Measurement {
     pub fn decode(v: Value) -> Result<Self, String> {
         let snapshot: Snapshot = serde_json::from_value(v).map_err(|e| e.to_string())?;
-        if snapshot.schema != "eupal.measurement/1" {
+        if snapshot.schema != "diometra.measurement/1" {
             return Err("unknown measurement schema".into());
         }
         let report = instruments::measure(
@@ -125,7 +125,7 @@ impl Measurement {
         let (s, b, e, z) = (&r.surfaces, &r.borders, &r.elevation, &r.stacking);
         let occurrences =
             |index: &instruments::Index, k: &str| index.0.get(k).map_or(0, |g| g.occurrences);
-        let mut summary = json!({"schema":"eupal.report/1","scope":self.snapshot.scope,"viewport":self.snapshot.viewport,
+        let mut summary = json!({"schema":"diometra.report/1","scope":self.snapshot.scope,"viewport":self.snapshot.viewport,
           "scroll":self.snapshot.scroll,"rows":r.facts.len(),"boxes":r.boxes,
           "surfaces":{"elements":s.count("all"),"controls":s.count("control"),"nested":s.count("nested"),
             "nestedFrames":s.count("nestedFrame"),"directNestedFrames":s.count("directNestedFrame"),"nestedFrameControls":s.count("nestedFrameControl"),
@@ -245,7 +245,7 @@ impl Measurement {
             return Err("limit must be 1..100".into());
         }
         let mut v =
-            json!({"schema":"eupal.report/1","instrument":name,"offset":offset,"limit":limit});
+            json!({"schema":"diometra.report/1","instrument":name,"offset":offset,"limit":limit});
         if name == "targets" {
             v["coverage"] = json!(self.target_summary());
         }
@@ -294,7 +294,7 @@ mod tests {
         v["rows"][0]["parent"] = json!(0);
         assert!(Measurement::decode(v).is_err());
         let mut v = fixture();
-        v["schema"] = json!("eupal.measurement/2");
+        v["schema"] = json!("diometra.measurement/2");
         assert!(Measurement::decode(v).is_err());
     }
     #[test]

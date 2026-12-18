@@ -1,10 +1,11 @@
-use eupal_core::{Rect, relate};
+use diometra_core::{Rect, relate};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
 #[derive(Serialize, Deserialize)]
 pub struct Snapshot {
+    #[serde(deserialize_with = "crate::legacy::schema")]
     schema: String,
     source: String,
     scope: String,
@@ -71,7 +72,7 @@ impl Bounds {
 
 pub fn decode(bytes: &[u8]) -> Result<Snapshot, String> {
     let snap: Snapshot = serde_json::from_slice(bytes).map_err(|e| format!("snapshot: {e}"))?;
-    if snap.schema != "eupal.snapshot/1"
+    if snap.schema != "diometra.snapshot/1"
         || snap.space != "viewport-css-px"
         || !matches!(
             snap.scope.as_str(),
@@ -132,7 +133,7 @@ impl Snapshot {
     pub fn report(&self, a: &str, b: &str) -> Result<Value, String> {
         let left = self.node(a)?.bounds();
         let right = self.node(b)?.bounds();
-        let mut result = json!({"schema":"eupal.relation/1","method":"bounding-client-rect/1",
+        let mut result = json!({"schema":"diometra.relation/1","method":"bounding-client-rect/1",
             "space":self.space,"a":a,"b":b});
         if let (Ok(first), Ok(second)) = (left, right) {
             let r = relate(first, second).ok_or("unrepresentable geometry")?;
@@ -154,7 +155,7 @@ mod tests {
     fn reject_bad_version_dimensions_and_keys() {
         let s: Value = serde_json::from_str(include_str!("../../examples/desktop.json")).unwrap();
         for (path, bad) in [
-            ("/schema", json!("eupal.snapshot/2")),
+            ("/schema", json!("diometra.snapshot/2")),
             ("/space", json!("device-px")),
             ("/nodes/0/rect/height", json!(-1)),
             ("/nodes/1/key", json!("title")),

@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use std::process::{Command, Output};
 
 fn invoke(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_eupal"))
+    Command::new(env!("CARGO_BIN_EXE_diometra"))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args(args)
         .output()
@@ -26,7 +26,7 @@ fn same_request_on_two_real_snapshots() {
             report["values"],
             json!({"gapYPx":12.0,"intersectionAreaPx2":0.0,"leftDeltaPx":delta,"topDeltaPx":44.0})
         );
-        assert_eq!(report["schema"], "eupal.relation/1");
+        assert_eq!(report["schema"], "diometra.relation/1");
         assert_eq!(invoke(&args).stdout, invoke(&args).stdout);
     }
 }
@@ -51,7 +51,7 @@ fn unknown_key_is_a_request_error() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
     let e: Value = serde_json::from_slice(&output.stderr).unwrap();
-    assert_eq!(e["schema"], "eupal.error/1");
+    assert_eq!(e["schema"], "diometra.error/1");
 }
 
 #[test]
@@ -87,9 +87,9 @@ fn declaration_graph_survives_offline_replay() {
 #[test]
 fn stdio_server_handles_multiple_requests_without_starting_a_browser() {
     use std::{io::Write, process::Stdio};
-    let mut child = Command::new(env!("CARGO_BIN_EXE_eupal"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_diometra"))
         .arg("mcp")
-        .env_remove("EUPAL_CDP")
+        .env_remove("DIOMETRA_CDP")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -112,7 +112,7 @@ fn stdio_server_handles_multiple_requests_without_starting_a_browser() {
         .map(Result::unwrap)
         .collect();
     assert_eq!(replies.len(), 4);
-    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "eupal");
+    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "diometra");
     let tools = replies[1]["result"]["tools"].as_array().unwrap();
     for name in [
         "views",

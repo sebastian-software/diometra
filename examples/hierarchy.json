@@ -1194,7 +1194,7 @@
       "z": "auto"
     }
   ],
-  "schema": "eupal.measurement/1",
+  "schema": "diometra.measurement/1",
   "scope": "#settings",
   "scroll": [
     0,

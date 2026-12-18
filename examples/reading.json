@@ -1860,7 +1860,7 @@
       "z": "5"
     }
   ],
-  "schema": "eupal.measurement/1",
+  "schema": "diometra.measurement/1",
   "scope": ":root",
   "scroll": [
     0,

@@ -1,3 +1,7 @@
 [workspace]
 members = ["core", "measurement", "cli", "wasm"]
 resolver = "3"
+
+[workspace.package]
+homepage = "https://diometra.dev/"
+repository = "https://github.com/sebastian-software/diometra"

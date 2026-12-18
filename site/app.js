@@ -4,10 +4,10 @@ const fields = [...document.querySelectorAll('#path input')]
 const heading = /* HEADING */
 const setup = $('#commands').textContent.split('\n').slice(0, 4)
 const recipes = {
-  spacing: ['targets', 'eupal measure demo --targets > page.json', 'eupal report page.json targets intersection'],
-  rhythm: ['reading', 'eupal measure demo > page.json', 'eupal report page.json rhythm sectionHeading'],
-  wrap: ['reading', 'eupal measure demo > page.json', 'eupal report page.json wrapping multiline'],
-  order: ['keyboard', 'eupal tab-order demo 5 --attention > path.json']
+  spacing: ['targets', 'diometra measure demo --targets > page.json', 'diometra report page.json targets intersection'],
+  rhythm: ['reading', 'diometra measure demo > page.json', 'diometra report page.json rhythm sectionHeading'],
+  wrap: ['reading', 'diometra measure demo > page.json', 'diometra report page.json wrapping multiline'],
+  order: ['keyboard', 'diometra tab-order demo 5 --attention > path.json']
 }
 let active = 'spacing'
 let core
@@ -114,7 +114,7 @@ function select(tab) {
   trail = []
   const [guide,...commands] = recipes[active]
   $('#commands').textContent = setup.concat(commands).join('\n')
-  $('#guide').href = `https://github.com/sebastian-software/eupal/blob/main/docs/${guide}.md`
+  $('#guide').href = `https://github.com/sebastian-software/diometra/blob/main/docs/${guide}.md`
   $('#recipe').textContent = tab.textContent
   $('#copy').textContent = 'Copy commands'
   render()

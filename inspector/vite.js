@@ -1,10 +1,10 @@
 import {readFileSync} from 'node:fs'
 
-export function eupal(options={}) {
+export function diometra(options={}) {
   let base
-  const route='__eupal__/inspector.js'
+  const route='__diometra__/inspector.js'
   return {
-    name:'eupal:inspector',
+    name:'diometra:inspector',
     apply:'serve',
     configResolved(config) { base=config.base },
     configureServer(server) {
@@ -22,4 +22,4 @@ export function eupal(options={}) {
     }
   }
 }
-export default eupal
+export default diometra

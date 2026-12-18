@@ -95,7 +95,7 @@ impl State {
                 if bytes.len() > 48_000_000 {
                     return Err("shared file over 48 MB".into());
                 }
-                let measurement = crate::measurement::Measurement::decode(
+                let measurement = crate::legacy::read_measurement(
                     serde_json::from_slice(&bytes).map_err(|_| "invalid measurement JSON")?,
                 )
                 .map_err(|_| "invalid measurement")?;
@@ -146,7 +146,7 @@ impl State {
                     view["summary"] = summary;
                     views.push(view)
                 }
-                return Ok(json!({"schema":"eupal.views/1","views":views}));
+                return Ok(json!({"schema":"diometra.views/1","views":views}));
             }
             "crop" => {
                 let mut result = self.store.shot(&a["shotId"])?.crop(&a["region"])?;
@@ -426,7 +426,7 @@ impl State {
         let params = &m["params"];
         let result = match m["method"].as_str()? {
             "initialize" => {
-                json!({"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"eupal","version":env!("CARGO_PKG_VERSION")}})
+                json!({"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"diometra","version":env!("CARGO_PKG_VERSION")}})
             }
             "ping" => json!({}),
             "tools/list" => self.available(),
@@ -437,7 +437,7 @@ impl State {
                     .unwrap_or_else(|| json!({}));
                 match self.tool(params["name"].as_str().unwrap_or(""), &args) {
                     Ok(mut v) => {
-                        let crop = if v["schema"] == "eupal.crop/1" {
+                        let crop = if v["schema"] == "diometra.crop/1" {
                             v.as_object_mut().and_then(|o| o.remove("pngBase64"))
                         } else {
                             None
@@ -447,7 +447,7 @@ impl State {
                             content.push(json!({"type":"image","mimeType":"image/png","data":png}))
                         }
                         if let Some(id) = v.get("shotId")
-                            && v["schema"] == "eupal.screenshot/1"
+                            && v["schema"] == "diometra.screenshot/1"
                             && let Ok(s) = self.store.shot(id)
                         {
                             content
@@ -500,7 +500,7 @@ mod snapshot_tests {
     #[test]
     fn only_a_user_selected_file_can_produce_measurements() {
         let path =
-            std::env::temp_dir().join(format!("eupal-test-{}-shared.json", std::process::id()));
+            std::env::temp_dir().join(format!("diometra-test-{}-shared.json", std::process::id()));
         let mut state = State {
             shared_file: Some(path.clone()),
             ..State::default()

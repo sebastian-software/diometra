@@ -1,6 +1,6 @@
 # Inspect a heading from a screenshot
 
-Run one Eupal MCP process attached to a dedicated Chrome tab. The [bundled skill](../skills/eupal/SKILL.md) describes the available measurements. The agent chooses what to request. It can start with one CSS property, with a group of elements, with an image, or with a review pin.
+Run one Diometra MCP process attached to a dedicated Chrome tab. The [bundled skill](../skills/diometra/SKILL.md) describes the available measurements. The agent chooses what to request. It can start with one CSS property, with a group of elements, with an image, or with a review pin.
 
 ## Choose a starting point
 
@@ -39,11 +39,11 @@ Request 1–32 fields. Fragment rectangles can represent multiple inline runs on
 
 Screenshot returns JSON metadata plus an MCP image block. Default is the viewport. Choose one of fullPage, selector or region. Region uses viewport CSS pixels. For example, `{"region":{"x":40,"y":80,"width":400,"height":120}}`. Pass `{"index":false}` when only the image matters. The standalone CLI screenshot returns pngBase64 in JSON and omits the spatial index. Use MCP to keep references live.
 
-Locate reads frozen bounding boxes. Convert display coordinates to original PNG pixels by multiplying each axis by the ratio of original to displayed image size. Eupal maps those pixels through the clip rectangle into document CSS coordinates. It sorts candidates by DOM depth, including open shadow roots. Overlapping, transparent, clipped or transformed elements can produce ambiguous results. This is a geometric lookup, with no reconstruction of paint order. Select an element from the returned candidates. Always keep its shotId with it.
+Locate reads frozen bounding boxes. Convert display coordinates to original PNG pixels by multiplying each axis by the ratio of original to displayed image size. Diometra maps those pixels through the clip rectangle into document CSS coordinates. It sorts candidates by DOM depth, including open shadow roots. Overlapping, transparent, clipped or transformed elements can produce ambiguous results. This is a geometric lookup, with no reconstruction of paint order. Select an element from the returned candidates. Always keep its shotId with it.
 
 The index uses weak references. A new inspect call reads the original element at the time of the request. Movement is allowed. A replaced, unavailable or detached target fails even when a new element matches an earlier selector. A framework can repurpose the same DOM node. Check context before assuming it represents the same item. Taking a screenshot samples geometry on either side of the image and rejects observed changes. Sampling cannot guarantee an atomic rendering or detect paint-only changes.
 
-Visible crops are computed locally from a viewport PNG. Chrome's clip mode can reset another CDP client's device emulation. Eupal owns the device metrics during offscreen capture and restores the viewport afterward. Padded narrow rasters are cropped at the observed DPR. See [views and frozen crops](reading.md). Pinch zoom and negative document clip origins are unsupported. The requested raster is limited to 32 million estimated pixels. A full page can include fixed or sticky content whose location differs from the original viewport. No frame traversal or closed-root indexing.
+Visible crops are computed locally from a viewport PNG. Chrome's clip mode can reset another CDP client's device emulation. Diometra owns the device metrics during offscreen capture and restores the viewport afterward. Padded narrow rasters are cropped at the observed DPR. See [views and frozen crops](reading.md). Pinch zoom and negative document clip origins are unsupported. The requested raster is limited to 32 million estimated pixels. A full page can include fixed or sticky content whose location differs from the original viewport. No frame traversal or closed-root indexing.
 
 ## Revisit a measurement
 

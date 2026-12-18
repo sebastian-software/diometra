@@ -1,6 +1,6 @@
 //! The host fills a module-owned UTF-8 input buffer and copies the JSON reply
 //! before calling another export. Each panel owns a separate module instance.
-use eupal_measurement::Measurement;
+use diometra_measurement::Measurement;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 

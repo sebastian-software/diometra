@@ -1,4 +1,4 @@
-# How Eupal traces a CSS value
+# How Diometra traces a CSS value
 
 A developer needs three answers. Which declaration won? Where did its value come from? What did the browser actually resolve? These answers can be different. The fixture's height wins with `revert-layer`, takes its value from a rule in the theme layer, and becomes 96px.
 
@@ -6,7 +6,7 @@ A developer needs three answers. Which declaration won? Where did its value come
 
 [Chrome DevTools CSSMatchedStyles](https://github.com/ChromeDevTools/devtools-frontend/blob/main/front_end/core/sdk/CSSMatchedStyles.ts) builds per-node cascades over matches from Blink. NodeCascade uses the ordering of those matches and accounts for importance, layers, scope and inline styles. DOMInheritanceCascade walks ancestors, considers registrations and follows variables. Chrome uses cycle detection in its frontend. The [CSS protocol](https://chromedevtools.github.io/devtools-protocol/tot/CSS/) exposes matching rules, computed styles and other primitives. It does not expose a complete winning source chain. CSS.resolveValues can evaluate expressions, but its result alone cannot distinguish two declarations that produce the same number.
 
-Eupal independently implements a subset in Rust. It asks the live browser to supply facts that would otherwise require a second CSS engine. The [inherited property names](../cli/src/css/inherited.txt) derive from Chromium, with attribution in [the notices](../THIRD_PARTY_NOTICES.md). There is no dependency on the DevTools TypeScript frontend.
+Diometra independently implements a subset in Rust. It asks the live browser to supply facts that would otherwise require a second CSS engine. The [inherited property names](../cli/src/css/inherited.txt) derive from Chromium, with attribution in [the notices](../THIRD_PARTY_NOTICES.md). There is no dependency on the DevTools TypeScript frontend.
 
 ## Capture
 
@@ -38,10 +38,10 @@ Only compare declaration positions within the same snapshot. For the card, --bas
 
 - **declared** identifies a source in the represented cascade. **initial** and **registeredInitial** cover defaulting. **shorthand** directs callers to the individual longhands. A broad shorthand alone cannot describe later overrides.
 - **invalidAtComputedValue** retains the failed declaration. It does not revive an earlier declaration on the same element. For an ordinary property, defaulting gives the initial or inherited behavior and the immediate parent-cascade candidate if available. A variable unavailable at its use site selects a fallback when present. Cycles are reported from same-element dependency paths combined with observed absence.
-- **partial**, **ambiguous**, **animated** and **shadowScope** signal limits. Eupal does not arbitrate animated values, injected origins, all shadow encapsulation conflicts, arbitrary CSS functions or all typed registration validity cases. It supports common logical box mappings. It does not emulate all vendor aliases, nested anonymous layers, pseudo-elements, the full shorthand grammar, cross-frame inheritance or the rendering engine. CSS.supports does not prove validity in every computed-value context. Branch expansion is bounded to 64 levels and 1024 steps.
+- **partial**, **ambiguous**, **animated** and **shadowScope** signal limits. Diometra does not arbitrate animated values, injected origins, all shadow encapsulation conflicts, arbitrary CSS functions or all typed registration validity cases. It supports common logical box mappings. It does not emulate all vendor aliases, nested anonymous layers, pseudo-elements, the full shorthand grammar, cross-frame inheritance or the rendering engine. CSS.supports does not prove validity in every computed-value context. Branch expansion is bounded to 64 levels and 1024 steps.
 - **notCaptured** means there is no recorded declaration or target value for that query. **unavailable** with missingCascadeContext protects older recordings. A trace with no candidates does not prove absence in the source tree.
 
-Reference specifications cover [the cascade](https://www.w3.org/TR/css-cascade-5/) and [custom properties](https://www.w3.org/TR/css-variables-1/). The tests compare Eupal's sources with authored fixtures and Chrome's measured values. They do not compare every result to the visual DevTools panel.
+Reference specifications cover [the cascade](https://www.w3.org/TR/css-cascade-5/) and [custom properties](https://www.w3.org/TR/css-variables-1/). The tests compare Diometra's sources with authored fixtures and Chrome's measured values. They do not compare every result to the visual DevTools panel.
 
 ## Reproduce the browser checks
 
@@ -50,10 +50,10 @@ Run from the root with agent-browser installed and a local Chrome engine. The sn
 ```sh
 set -eu
 cargo build --locked
-session="eupal-cascade-$$"
+session="diometra-cascade-$$"
 agent-browser --session "$session" --engine chrome open about:blank
 trap 'agent-browser --session "$session" close' EXIT
 agent-browser --session "$session" eval --stdin < examples/cascade.js
-target/debug/eupal capture "$session" card=#example edge=#edge > target/cascade.json
-EUPAL_TEST_SNAPSHOT="$PWD/target/cascade.json" cargo test --locked --test cascade
+target/debug/diometra capture "$session" card=#example edge=#edge > target/cascade.json
+DIOMETRA_TEST_SNAPSHOT="$PWD/target/cascade.json" cargo test --locked --test cascade
 ```

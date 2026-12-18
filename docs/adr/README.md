@@ -1,6 +1,6 @@
 # Living architecture decisions
 
-Eupal helps a reviewer move from a visual question to reproducible evidence and back to the affected interface. The browser observes. Rust compares. The reviewer decides.
+Diometra helps a reviewer move from a visual question to reproducible evidence and back to the affected interface. The browser observes. Rust compares. The reviewer decides.
 
 Start with the [implementation plan](../plans/rendered-ui.md) for what to build next, the [architecture map](../architecture.md) for code ownership or the [usage guide](../../README.md) for current commands.
 

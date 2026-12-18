@@ -41,5 +41,5 @@ Copyright 2025 Paul Bakaus. Licensed under [Apache 2.0](LICENSES/impeccable.txt)
 The shadow parser in core/src/shadow.rs adapts split_shadow_layers,
 parse_shadow_layers and box_shadow_paints, including computed test examples, from
 [Impeccable engine-v0.1.54](https://github.com/pbakaus/impeccable/blob/08fbb290572705f31dd1f7f78eeeffedc21b619a/crates/foundation/src/css/measures.rs).
-Eupal uses a depth counter, reads computed px tokens, retains the original
+Diometra uses a depth counter, reads computed px tokens, retains the original
 color and reports skipped, transparent and zero-extent layers separately.

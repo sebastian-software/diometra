@@ -119,6 +119,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "diometra"
+version = "0.1.0"
+dependencies = [
+ "base64-simd",
+ "cssparser",
+ "data-url",
+ "diometra-core",
+ "diometra-measurement",
+ "oxc_sourcemap",
+ "png",
+ "serde",
+ "serde_json",
+ "tungstenite",
+ "url",
+]
+
+[[package]]
+name = "diometra-core"
+version = "0.1.0"
+
+[[package]]
+name = "diometra-measurement"
+version = "0.1.0"
+dependencies = [
+ "diometra-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "diometra-wasm"
+version = "0.1.0"
+dependencies = [
+ "diometra-measurement",
+ "serde_json",
+]
+
+[[package]]
 name = "displaydoc"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -149,44 +187,6 @@ name = "escape-simd"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0440157235aa4badd45ea073af8de2ba44ffead74bf8a7833b215533c36f08e"
-
-[[package]]
-name = "eupal"
-version = "0.1.0"
-dependencies = [
- "base64-simd",
- "cssparser",
- "data-url",
- "eupal-core",
- "eupal-measurement",
- "oxc_sourcemap",
- "png",
- "serde",
- "serde_json",
- "tungstenite",
- "url",
-]
-
-[[package]]
-name = "eupal-core"
-version = "0.1.0"
-
-[[package]]
-name = "eupal-measurement"
-version = "0.1.0"
-dependencies = [
- "eupal-core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "eupal-wasm"
-version = "0.1.0"
-dependencies = [
- "eupal-measurement",
- "serde_json",
-]
 
 [[package]]
 name = "fastrand"

@@ -1,6 +1,6 @@
 # Compare the headings people see with the roles Chrome exposes
 
-Open [the settings example](../examples/hierarchy.html) locally and switch between Original HTML and Revised HTML. The example changes real tags and shows them underneath the cards. It runs without a browser extension, a network connection or Eupal. The measurements below come from a separate run against Chrome.
+Open [the settings example](../examples/hierarchy.html) locally and switch between Original HTML and Revised HTML. The example changes real tags and shows them underneath the cards. It runs without a browser extension, a network connection or Diometra. The measurements below come from a separate run against Chrome.
 
 ![Profile, Billing and Security are styled alike in three settings cards.](hierarchy.png)
 
@@ -10,9 +10,9 @@ From a checkout with stable Rust, run the following. After the build, replay nee
 
 ```sh
 cargo build --release --locked
-target/release/eupal report examples/hierarchy.json hierarchy outline
-target/release/eupal report examples/hierarchy.json hierarchy pairs
-target/release/eupal attention examples/hierarchy.json hierarchy
+target/release/diometra report examples/hierarchy.json hierarchy outline
+target/release/diometra report examples/hierarchy.json hierarchy pairs
+target/release/diometra attention examples/hierarchy.json hierarchy
 ```
 
 | Selector | Browser role | Level | What the reviewer learns |
@@ -28,10 +28,10 @@ In this example the three settings have equal standing. When the test changes th
 Use a dedicated agent-browser session named demo. Choose a single common container that includes the sibling articles. A scope containing just one article cannot show the pair.
 
 ```sh
-eupal measure demo '#settings' --hierarchy > settings.json
-eupal report settings.json hierarchy outline 0 25
-eupal views demo 1024x920 390x844 --full-page --scope=#settings --hierarchy > widths.json
-eupal attention widths.json hierarchy
+diometra measure demo '#settings' --hierarchy > settings.json
+diometra report settings.json hierarchy outline 0 25
+diometra views demo 1024x920 390x844 --full-page --scope=#settings --hierarchy > widths.json
+diometra attention widths.json hierarchy
 ```
 
 With MCP, request `measure {"scope":"#settings","hierarchy":true}` or use the following sequence for images. Substitute the IDs returned for the same view.

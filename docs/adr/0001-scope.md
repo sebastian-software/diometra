@@ -8,7 +8,7 @@ An agent can ask Chrome for a computed font size. The harder question is whether
 
 ## Decision
 
-Eupal is a local Rust tool for examining rendered interfaces. A person, an agent or another program chooses a question. The browser adapter collects the relevant facts. [eupal-core](../../core/src/lib.rs) computes geometry and relationships from supplied inputs. The [CLI](../../cli/src/main.rs) owns browser access, file formats and MCP. The optional [skill](../../skills/eupal/SKILL.md) teaches economical queries and how to inspect a finding. The caller owns design intent, severity and changes.
+Diometra is a local Rust tool for examining rendered interfaces. A person, an agent or another program chooses a question. The browser adapter collects the relevant facts. [diometra-core](../../core/src/lib.rs) computes geometry and relationships from supplied inputs. The [CLI](../../cli/src/main.rs) owns browser access, file formats and MCP. The optional [skill](../../skills/diometra/SKILL.md) teaches economical queries and how to inspect a finding. The caller owns design intent, severity and changes.
 
 For a new instrument, start with a question, a useful comparison and a counterexample. Return the inputs and method behind an observation. Keep [review hints](0005-attention.md) optional. A deliberate four-line headline and an accidental wrap may have identical measurements.
 

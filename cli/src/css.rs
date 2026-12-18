@@ -253,7 +253,7 @@ impl Evidence {
         } else {
             self.resolve(property)
         };
-        json!({"resolution":resolution,"schema":"eupal.trace/1","query":property,"reverse":reverse,
+        json!({"resolution":resolution,"schema":"diometra.trace/1","query":property,"reverse":reverse,
             "basis":"matched-candidates","resolvedOnTarget":resolved,"declarations":declarations})
     }
 }

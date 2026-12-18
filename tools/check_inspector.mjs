@@ -8,17 +8,19 @@ import {setTimeout as wait} from 'node:timers/promises'
 export async function inspect({attach,call,until,events,url}) {
   const page=await attach((await call('Target.createTarget',{url})).targetId)
   await until(()=>page('document.readyState==="complete" && !!document.querySelector("#inspect-page")'),'site')
-  const host='document.querySelector("eupal-inspector")'
+  const host='document.querySelector("diometra-inspector")'
   const root=host+'.shadowRoot'
   const click=id=>page(`${root}.getElementById("${id}").click()`)
   const ready=()=>until(()=>page(`!!${host} && !${root}.getElementById("save").disabled`),'inspector')
+  assert.equal(await page('document.querySelector("link[rel=canonical]").href'),'https://diometra.dev/')
+  assert.equal(await page('document.querySelector(".brand").textContent.trim()'),'Diometra')
   const width=await page('innerWidth')
   const supported=await page('!!document.modelContext?.registerTool')
   if (supported) await page.c('WebMCP.enable')
   await page('document.querySelector("#inspect-page").click()')
   await ready()
   assert.equal(await page('innerWidth'),width)
-  assert.equal(await page('document.querySelectorAll("eupal-inspector").length'),1)
+  assert.equal(await page('document.querySelectorAll("diometra-inspector").length'),1)
   await wait(350)
   await page.shot('floating')
   const stats=()=>page(`[...${root}.querySelectorAll("#facts b")].map(b=>Number(b.innerText))`)
@@ -26,7 +28,7 @@ export async function inspect({attach,call,until,events,url}) {
   await page('document.querySelector("#gap").value=8;document.querySelector("#gap").dispatchEvent(new Event("input"))')
   await until(async()=> (await stats())[2]===0,'new gap')
   if (supported) {
-    const tool=await until(()=>events.find(e=>e.method==='WebMCP.toolsAdded')?.params.tools.find(t=>t.name==='eupal_summary'),'registration')
+    const tool=await until(()=>events.find(e=>e.method==='WebMCP.toolsAdded')?.params.tools.find(t=>t.name==='diometra_summary'),'registration')
     const {invocationId}=await page.c('WebMCP.invokeTool',{frameId:tool.frameId,toolName:tool.name,input:{}})
     const response=await until(()=>events.find(e=>e.method==='WebMCP.toolResponded'&&e.params.invocationId===invocationId)?.params,'tool result')
     const data=typeof response.output==='string'?JSON.parse(response.output):response.output
@@ -49,22 +51,22 @@ export async function inspect({attach,call,until,events,url}) {
     ${root}.getElementById("meta").textContent.includes("390 × 844")`),'mobile panel and measurement')
   await page.shot('floating-mobile')
   await click('close')
-  assert.equal(await page('document.querySelectorAll("eupal-inspector,[data-eupal-overlay]").length'),0)
+  assert.equal(await page('document.querySelectorAll("diometra-inspector,[data-diometra-overlay]").length'),0)
   if (supported) await until(()=>events.some(e=>e.method==='WebMCP.toolsRemoved'),'unregistration')
   console.log('Verified unchanged viewport, live spacing, drag, collapse, resize, cleanup')
 
   const app=resolve('target/vite-test')
   mkdirSync(app,{recursive:true})
   const {version}=JSON.parse(readFileSync('inspector/package.json'))
-  const pkg=resolve(`target/eupal-inspector-${version}.tgz`)
+  const pkg=resolve(`target/diometra-inspector-${version}.tgz`)
   writeFileSync(app+'/package.json','{"private":true,"type":"module"}')
   execFileSync('npm',['install','--no-fund','--no-audit','--ignore-scripts',pkg,'vite@8.4.4'],{cwd:app,stdio:'inherit'})
   const mod=path=>import(pathToFileURL(app+'/node_modules/'+path))
   const {createServer,build}=await mod('vite/dist/node/index.js')
-  const {eupal}=await mod('@eupal/inspector/vite.js')
-  await mod('@eupal/inspector/dist/index.js') // SSR-safe import
+  const {diometra}=await mod('@diometra/inspector/vite.js')
+  await mod('@diometra/inspector/dist/index.js') // SSR-safe import
   writeFileSync(app+'/index.html','<!doctype html><meta charset="utf-8"><h1>Vite heading</h1><p>First line</p>')
-  const config={root:app,configFile:false,base:'/demo/',plugins:[eupal({instrument:'wrapping'})],server:{host:'127.0.0.1',port:0}}
+  const config={root:app,configFile:false,base:'/demo/',plugins:[diometra({instrument:'wrapping'})],server:{host:'127.0.0.1',port:0}}
   const server=await createServer(config)
   try {
     await server.listen()
@@ -76,7 +78,7 @@ export async function inspect({attach,call,until,events,url}) {
   } finally {await server.close()}
   await build(config)
   const html=readFileSync(app+'/dist/index.html','utf8')
-  assert.doesNotMatch(html,/eupal/i)
+  assert.doesNotMatch(html,/diometra/i)
   assert.deepEqual(readdirSync(app+'/dist'),['index.html'])
   console.log('Packed ESM, Vite dev with base path and clean production build verified')
 }

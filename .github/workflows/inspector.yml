@@ -35,6 +35,9 @@ jobs:
           rustup target add wasm32-unknown-unknown
           cargo test --workspace --locked
           cargo build --release --locked
+          target/release/diometra skill | cmp - skills/diometra/SKILL.md
+          mkdir -p target/skills/diometra
+          cp skills/diometra/SKILL.md target/skills/diometra/
           python3 -B tools/build_extension.py
           python3 -B tools/build_site.py
           (cd inspector && npm pack --pack-destination ../target)
@@ -56,10 +59,32 @@ jobs:
           name: inspector
           if-no-files-found: error
           path: |
-            target/eupal-extension.zip
-            target/eupal-inspector-*.tgz
-            target/eupal-inspector.js
+            target/diometra-extension.zip
+            target/diometra-inspector-*.tgz
+            target/diometra-inspector.js
             target/site/index.html
+            target/skills/diometra/SKILL.md
+      - name: Package the tested site for GitHub Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: target/site
+
+  pages:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency: github-pages
+    steps:
+      - name: Deploy diometra.dev
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   npm:
     needs: build
@@ -76,7 +101,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: inspector
-      - run: npm publish ./eupal-inspector-*.tgz --ignore-scripts --access public --provenance
+      - run: npm publish ./diometra-inspector-*.tgz --ignore-scripts --access public --provenance
 
   chrome:
     needs: build

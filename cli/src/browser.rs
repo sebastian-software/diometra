@@ -36,9 +36,9 @@ impl Browser {
         Self::open(url, Some(target))
     }
     pub fn attach() -> Result<Self, String> {
-        let url =
-            env::var("EUPAL_CDP").map_err(|_| "set EUPAL_CDP to a loopback WebSocket endpoint")?;
-        Self::open(url, env::var("EUPAL_TARGET").ok())
+        let url = env::var("DIOMETRA_CDP")
+            .map_err(|_| "set DIOMETRA_CDP to a loopback WebSocket endpoint")?;
+        Self::open(url, env::var("DIOMETRA_TARGET").ok())
     }
     fn open(url: String, wanted: Option<String>) -> Result<Self, String> {
         let uri: Uri = url.parse().map_err(|_| "invalid CDP URI")?;
@@ -80,7 +80,7 @@ impl Browser {
                 .filter(|id| wanted.as_deref().is_none_or(|v| v == *id))
                 .collect();
             let [id] = ids.as_slice() else {
-                return Err("select exactly one page with EUPAL_TARGET".into());
+                return Err("select exactly one page with DIOMETRA_TARGET".into());
             };
             let session = b.call(
                 "Target.attachToTarget",
@@ -169,10 +169,12 @@ impl Browser {
     pub fn inspector(&mut self, close: bool) -> Answer {
         let bundle = include_str!(concat!(env!("OUT_DIR"), "/inspector.js"));
         if bundle.is_empty() {
-            return Err("build with tools/build_inspector.py and EUPAL_EMBED_INSPECTOR=1".into());
+            return Err(
+                "build with tools/build_inspector.py and DIOMETRA_EMBED_INSPECTOR=1".into(),
+            );
         }
         if close {
-            return self.eval(r#"(()=>{document.querySelector("eupal-inspector[data-eupal-cli]")?.remove();return {open:false}})()"#);
+            return self.eval(r#"(()=>{document.querySelector("diometra-inspector[data-diometra-cli]")?.remove();return {open:false}})()"#);
         }
         self.eval(bundle)
     }

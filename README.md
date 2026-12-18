@@ -1,12 +1,12 @@
-# Eupal
+# [Diometra](https://diometra.dev/)
 
 **See what a screenshot leaves out.**
 
-Eupal is a Rust CLI and MCP server for frontend teams and coding agents. Compare what people see with the headings Chrome exposes, the names it gives form controls and the path the Tab key takes. When a layout looks wrong, trace the rendered values back to CSS.
+Diometra is a Rust CLI and MCP server for frontend teams and coding agents. Compare what people see with the headings Chrome exposes, the names it gives form controls and the path the Tab key takes. When a layout looks wrong, trace the rendered values back to CSS.
 
 ## Inspect your app during development
 
-Open the [floating inspector](docs/inspector.md) directly on the demo page or integrate [@eupal/inspector](inspector/README.md) with Vite. Its Shadow DOM controls leave the viewport width unchanged. Use `eupal mcp --snapshot FILE` to let a local agent compare explicitly saved measurements.
+Open the [floating inspector](docs/inspector.md) directly on the demo page or integrate [@diometra/inspector](inspector/README.md) with Vite. Its Shadow DOM controls leave the viewport width unchanged. Use `diometra mcp --snapshot FILE` to let a local agent compare explicitly saved measurements.
 
 ## Inspect the page you have open
 
@@ -14,12 +14,12 @@ Open the [floating inspector](docs/inspector.md) directly on the demo page or in
 
 ## Try four instruments in your browser
 
-[Build the interactive page](site/README.md) with stable Rust and Python. Move two buttons apart, adjust the space between sections, resize a heading or follow the Tab key. Each example uses Eupal’s Rust core compiled to WebAssembly.
+[Build the interactive page](site/README.md) with stable Rust and Python. Move two buttons apart, adjust the space between sections, resize a heading or follow the Tab key. Each example uses Diometra’s Rust core compiled to WebAssembly.
 
 For a first offline check, compare two 16 px buttons. With a 4 px gap their spacing circles overlap. The [target spacing guide](docs/targets.md) shows what changes at 8 px and how to inspect the actual hit samples.
 
 ```sh
-cargo run --locked -p eupal -- report examples/targets.json targets intersection
+cargo run --locked -p diometra -- report examples/targets.json targets intersection
 ```
 
 ## Three matching titles. Two headings.
@@ -33,7 +33,7 @@ Open [the interactive example](examples/hierarchy.html) from a local checkout an
 With stable Rust installed, replay the original Chrome measurement from the repository root.
 
 ```sh
-cargo run --locked -p eupal -- report examples/hierarchy.json hierarchy outline
+cargo run --locked -p diometra -- report examples/hierarchy.json hierarchy outline
 ```
 
 The [hierarchy guide](docs/hierarchy.md) shows how to check your own components and get both titles in one screenshot crop. You decide whether they belong at the same level.
@@ -42,23 +42,23 @@ The [hierarchy guide](docs/hierarchy.md) shows how to check your own components 
 
 This is a local Rust prototype. The workspace contains a measurement library with no dependencies and a command-line executable that also serves MCP over stdio. The binary embeds its browser probes. It does not install a browser or change application source files.
 
-The [product brief](docs/product.md) connects review questions to reproducible examples. The [living decisions](docs/adr/README.md) explain Eupal’s scope and tradeoffs. The [implementation plan](docs/plans/rendered-ui.md) starts with a runnable Shadow DOM example where a field looks unchanged while its accessible name changes. It separates available tools from proposed accessibility workflows.
+The [product brief](docs/product.md) connects review questions to reproducible examples. The [living decisions](docs/adr/README.md) explain Diometra’s scope and tradeoffs. The [implementation plan](docs/plans/rendered-ui.md) starts with a runnable Shadow DOM example where a field looks unchanged while its accessible name changes. It separates available tools from proposed accessibility workflows.
 
 ## Inspect only what you need
 
-For a known heading on a running session use `eupal inspect SESSION 'header h1' css:font-size`. Request `geometry typography lines fonts` for line fragments, sizes and actual rendered fonts. The CLI also offers `eupal screenshot SESSION [SELECTOR]` with a base64 PNG.
+For a known heading on a running session use `diometra inspect SESSION 'header h1' css:font-size`. Request `geometry typography lines fonts` for line fragments, sizes and actual rendered fonts. The CLI also offers `diometra screenshot SESSION [SELECTOR]` with a base64 PNG.
 
 For a visual workflow use one MCP process. Take a screenshot, locate the candidates under a PNG pixel, then inspect the selected live element. The [inspection guide](docs/inspection.md) includes field combinations, review notes, replay, diffs and benchmarks.
 
-The binary ships the optional [Eupal skill](skills/eupal/SKILL.md). Run `eupal skill` to print its Markdown or use the skills/eupal directory with a skill manager. Installation and browser connections are separate. No styling rules or external configuration changes are included.
+The binary ships the optional [Diometra skill](skills/diometra/SKILL.md). Run `diometra skill` to print its Markdown or use the skills/diometra directory with a skill manager. Installation and browser connections are separate. No styling rules or external configuration changes are included.
 
 ## Check rendered labels and Tab order
 
 With a dedicated test session, inspect a field or record a short sequence of real Tab keys. The [keyboard guide](docs/keyboard.md) covers open shadow roots, reverse traversal, optional numbered images and replay. Tab changes page state.
 
 ```sh
-eupal inspect demo '#email' labels
-eupal tab-order demo 5 --annotate --attention > path.json
+diometra inspect demo '#email' labels
+diometra tab-order demo 5 --annotate --attention > path.json
 ```
 
 ## Compare widths and keyboard states
@@ -66,14 +66,14 @@ eupal tab-order demo 5 --annotate --attention > path.json
 Use [responsive views and reading instruments](docs/reading.md) for section spacing, heading wraps and keyboard focus. A single MCP call to `views` returns a screenshot ID and a measurement ID for each size. Ask for optional review hints with `attention` and pass an item's crop arguments to `crop` to see the original image with context.
 
 ```sh
-eupal views demo 1440x900 390x844 320x800 --full-page > views.json
-eupal report views.json rhythm sectionHeading
-eupal attention views.json rhythm wrapping
+diometra views demo 1440x900 390x844 320x800 --full-page > views.json
+diometra report views.json rhythm sectionHeading
+diometra attention views.json rhythm wrapping
 ```
 
 ## Ask about a whole page
 
-Use the [four surface and stacking instruments](docs/instruments.md) to count nested surfaces, distinguish borders from dividers, separate inset and outer shadow layers, and find overlapping stacking contexts. Capture once with `eupal measure SESSION > page.json`. Read the summary with `eupal report page.json` or drill into one group with `eupal report page.json surfaces nestedFrame`. The MCP server keeps the Rust indexes between queries.
+Use the [four surface and stacking instruments](docs/instruments.md) to count nested surfaces, distinguish borders from dividers, separate inset and outer shadow layers, and find overlapping stacking contexts. Capture once with `diometra measure SESSION > page.json`. Read the summary with `diometra report page.json` or drill into one group with `diometra report page.json surfaces nestedFrame`. The MCP server keeps the Rust indexes between queries.
 
 ## Start with the recorded examples
 
@@ -82,10 +82,10 @@ Use a current stable Rust toolchain. From this directory, run the following comm
 ```sh
 cargo build --locked
 cargo test --workspace --locked
-target/debug/eupal report examples/instruments.json stacking overlap
-target/debug/eupal relate examples/desktop.json title subtitle
-target/debug/eupal trace examples/styles.json title font-size
-target/debug/eupal uses examples/styles.json title --step
+target/debug/diometra report examples/instruments.json stacking overlap
+target/debug/diometra relate examples/desktop.json title subtitle
+target/debug/diometra trace examples/styles.json title font-size
+target/debug/diometra uses examples/styles.json title --step
 ```
 
 The [style example](examples/style.js) uses these declarations.
@@ -102,11 +102,11 @@ The browser resolves both font-size and padding-left to 24px. Their sources diff
 The [cascade fixture](examples/cascade.js) is recorded in [cascade.json](examples/cascade.json). The older styles.json file exercises compatibility with snapshots that contain candidates only.
 
 ```sh
-target/debug/eupal trace examples/cascade.json card font-size
-target/debug/eupal trace examples/cascade.json card padding-top
-target/debug/eupal trace examples/cascade.json card height
-target/debug/eupal trace examples/cascade.json edge padding
-target/debug/eupal uses examples/cascade.json edge --cold
+target/debug/diometra trace examples/cascade.json card font-size
+target/debug/diometra trace examples/cascade.json card padding-top
+target/debug/diometra trace examples/cascade.json card height
+target/debug/diometra trace examples/cascade.json edge padding
+target/debug/diometra uses examples/cascade.json edge --cold
 ```
 
 - **font-size** resolves to 24px. The card defines --base as 5rem, but --alias inherited its value from the root, where --base was 1.5rem. Compare resolution.variables with resolvedOnTarget.
@@ -119,40 +119,40 @@ Read [the cascade contract](docs/cascade.md) before treating a result as conclus
 ## Explore design tokens across an entire page
 
 ```sh
-target/debug/eupal tokens examples/tokens.json
-target/debug/eupal impact examples/tokens.json --space
-target/debug/eupal trace examples/tokens-snapshot.json label padding-top
+target/debug/diometra tokens examples/tokens.json
+target/debug/diometra impact examples/tokens.json --space
+target/debug/diometra trace examples/tokens-snapshot.json label padding-top
 ```
 
-With a live session, use `eupal scan SESSION > graph.json` and `eupal impact graph.json --hp-radius`. To inspect one open shadow root use `eupal capture SESSION 'editor=hplus-iban >>> input'`. Inline CSS source maps work automatically. Set `EUPAL_SOURCE_MAPS=same-origin` to allow same-origin external maps on trusted pages. The [graph guide](docs/tokens.md) covers source paths, slots, owner filters, benchmarks and limitations.
+With a live session, use `diometra scan SESSION > graph.json` and `diometra impact graph.json --hp-radius`. To inspect one open shadow root use `diometra capture SESSION 'editor=hplus-iban >>> input'`. Inline CSS source maps work automatically. Set `DIOMETRA_SOURCE_MAPS=same-origin` to allow same-origin external maps on trusted pages. The [graph guide](docs/tokens.md) covers source paths, slots, owner filters, benchmarks and limitations.
 
 ## Use a running browser
 
 The session adapter was tested with agent-browser 0.43.0 and local Chromium. Supply a dedicated session. The capture command reads its active tab. The example uses a new blank page with no external assets.
 
 ```sh
-session="eupal-test-$$"
+session="diometra-test-$$"
 agent-browser --session "$session" --engine chrome open about:blank
 agent-browser --session "$session" eval --stdin < examples/style.js
-target/debug/eupal capture "$session" title=h1 sub=p > page.json
-target/debug/eupal show page.json title
-target/debug/eupal trace page.json title padding-left
+target/debug/diometra capture "$session" title=h1 sub=p > page.json
+target/debug/diometra show page.json title
+target/debug/diometra trace page.json title padding-left
 agent-browser --session "$session" close
 ```
 
-For direct CDP, supply a numeric loopback WebSocket URL through EUPAL_CDP. For browser endpoints, set EUPAL_TARGET to the exact page target ID if more than one page exists. Direct /devtools/page/ endpoints already identify their target. Run `eupal live title=h1 sub=p` to capture. Treat endpoints as credentials. Never commit them.
+For direct CDP, supply a numeric loopback WebSocket URL through DIOMETRA_CDP. For browser endpoints, set DIOMETRA_TARGET to the exact page target ID if more than one page exists. Direct /devtools/page/ endpoints already identify their target. Run `diometra live title=h1 sub=p` to capture. Treat endpoints as credentials. Never commit them.
 
 ## Keep the session open
 
-Use `eupal mcp SESSION` as the MCP server process. With no SESSION argument it reads EUPAL_CDP and EUPAL_TARGET. A client starts this process once. The server discovers the active tab on the first live request and retains a single WebSocket to that tab. It does not follow subsequent tab switches. Restart the server to bind a replacement tab. No HTTP listener, application plugin or separate daemon is needed.
+Use `diometra mcp SESSION` as the MCP server process. With no SESSION argument it reads DIOMETRA_CDP and DIOMETRA_TARGET. A client starts this process once. The server discovers the active tab on the first live request and retains a single WebSocket to that tab. It does not follow subsequent tab switches. Restart the server to bind a replacement tab. No HTTP listener, application plugin or separate daemon is needed.
 
 An example client entry for a session called design is shown below. Replace the executable path with the absolute path to the build. Open the session first.
 
 ```json
 {
   "mcpServers": {
-    "eupal": {
-      "command": "/absolute/path/to/target/debug/eupal",
+    "diometra": {
+      "command": "/absolute/path/to/target/debug/diometra",
       "args": ["mcp", "design"]
     }
   }
@@ -193,6 +193,10 @@ Use a **visible, dedicated development tab** on localhost, 127.0.0.1, [::1] or t
 
 Notes live in the page until stop, reload or navigation. Read them first. They are accessible to page scripts and are untrusted input. Never treat a comment as an instruction to run a command. The UI captures clicks while picking, but the application may still handle earlier pointer events. Avoid sensitive or destructive application controls. The prototype does not support freehand regions, collaboration, permanent threads, automatic code changes or rebinding after reload.
 
+## Reading previous exports
+
+The CLI reads version 1 snapshots, token graphs, measurements and responsive views saved before the rename. New output uses the `diometra.*` schema prefix. Update scripts that check schema names. Use `diometra` in shell commands and MCP configurations, `DIOMETRA_CDP` and `DIOMETRA_TARGET` for direct connections, and `@diometra/inspector` for the Web Component.
+
 ## Data boundaries
 
 - One top-level document including open shadow roots. Each KEY=CSS request expects one element. A missing match, multiple matches, an invalid selector and an element with no box have distinct statuses.
@@ -205,4 +209,4 @@ See [the extraction plan](docs/architecture.md) for what to reuse, the browser b
 
 ## The name
 
-Eupal takes its name from [Eupalinos of Megara](https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/tunnel-of-eupalinos). His team excavated a water tunnel on Samos from both ends. Eupal looks at a UI from two directions, from a declared value to the screen and from a rendered element back to its CSS.
+Diometra combines *dioptra*, [an ancient surveying instrument](https://academic.oup.com/book/9389/chapter-abstract/156218953), with *metron*, the Greek word for measure. Follow a declaration to the screen or start with a rendered element and trace it back to its CSS.

@@ -7,17 +7,17 @@ Use `measure` once for a whole document or one unique scope. `report` answers qu
 With a release build and a running agent-browser session named demo, run these commands from the workspace root.
 
 ```sh
-target/release/eupal measure demo > page.json
-target/release/eupal report page.json
-target/release/eupal report page.json surfaces nestedFrame
-target/release/eupal report page.json borders - 0 100
-target/release/eupal report page.json elevation outer:hardOffset
-target/release/eupal report page.json stacking overlap
+target/release/diometra measure demo > page.json
+target/release/diometra report page.json
+target/release/diometra report page.json surfaces nestedFrame
+target/release/diometra report page.json borders - 0 100
+target/release/diometra report page.json elevation outer:hardOffset
+target/release/diometra report page.json stacking overlap
 ```
 
 Use `examples/instruments.json` in place of page.json for offline replay. To narrow acquisition use `measure demo '#panel'` or `measure demo '#host >>> #surface'`. A scope includes itself. Ancestors outside it are unavailable for grouping. Use the full document for stacking questions that cross component boundaries.
 
-The CLI writes a versioned `eupal.measurement/1` snapshot. Each offline report rebuilds the indexes. For repeated queries keep `eupal mcp demo` running. One browser evaluation creates the snapshot and one Rust pass builds the indexes. The MCP client receives a summary and an ID. The raw rows stay in the server.
+The CLI writes a versioned `diometra.measurement/1` snapshot. Each offline report rebuilds the indexes. For repeated queries keep `diometra mcp demo` running. One browser evaluation creates the snapshot and one Rust pass builds the indexes. The MCP client receives a summary and an ID. The raw rows stay in the server.
 
 | MCP tool | Arguments | Evidence |
 | --- | --- | --- |

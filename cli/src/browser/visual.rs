@@ -46,7 +46,7 @@ impl Shot {
             return Err("crop outside original image pixels".into());
         }
         let png = super::visual_crop::crop(&self.png, view, &mut area, 1.)?;
-        Ok(json!({"schema":"eupal.crop/1","sourcePixels":area,"pngBase64":png}))
+        Ok(json!({"schema":"diometra.crop/1","sourcePixels":area,"pngBase64":png}))
     }
     pub fn export(self) -> Value {
         let mut v = self.meta;
@@ -111,7 +111,7 @@ impl Browser {
         {
             return Err("choose viewport, fullPage, region or one selector".into());
         }
-        let group = format!("eupal-shot-{}", self.id);
+        let group = format!("diometra-shot-{}", self.id);
         let result = self.take_shot(options, o.index.unwrap_or(true), &group);
         if result.is_err() {
             let _ = self.call("Runtime.releaseObjectGroup", json!({"objectGroup":group}));
@@ -199,7 +199,7 @@ impl Browser {
         let Value::Array(boxes) = data["boxes"].take() else {
             return Err("invalid spatial index".into());
         };
-        let meta = json!({"schema":"eupal.screenshot/1","width":width,"height":height,"clip":clip,
+        let meta = json!({"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
             "viewport":data["viewport"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
         Ok(Shot {
             meta,
@@ -232,7 +232,7 @@ impl Browser {
                     .map_err(|_| "shot document no longer available")?
             }
             Target::Note(id) => {
-                let js = format!("window[Symbol.for('eupal.review.1')]?.element({id})");
+                let js = format!("window[Symbol.for('diometra.review.1')]?.element({id})");
                 self.call("Runtime.evaluate", json!({"expression":js}))?
             }
         };
@@ -258,7 +258,7 @@ impl Browser {
         }) {
             return Err("use a single target for provenance, labels or accessibility".into());
         }
-        let group = format!("eupal-list-{}", self.id);
+        let group = format!("diometra-list-{}", self.id);
         let expression = format!(
             "(list=>Object.assign(list.slice(0,{limit}),{{matched:list.length}}))({}({}))",
             include_str!("../../../probes/select.js").trim(),

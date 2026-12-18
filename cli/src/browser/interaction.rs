@@ -13,7 +13,8 @@ impl Browser {
             include_str!("../../../probes/select.js").trim(),
             include_str!("../../../probes/heading.js").trim()
         ))?;
-        let mut result = json!({"schema":"eupal.wrap-trial/1","selector":selector,"variants":{}});
+        let mut result =
+            json!({"schema":"diometra.wrap-trial/1","selector":selector,"variants":{}});
         let mut counts = [None; 4];
         for (i, key) in ["original", "smaller", "wider", "both"].iter().enumerate() {
             let h: Heading = serde_json::from_value(v[key].take())
@@ -22,7 +23,7 @@ impl Browser {
             result["variants"][key] = h.report();
         }
         if hints {
-            result["attention"] = json!(eupal_core::attention::trial(counts))
+            result["attention"] = json!(diometra_core::attention::trial(counts))
         }
         Ok(result)
     }
@@ -82,7 +83,7 @@ impl Browser {
         hints: bool,
     ) -> Result<(Vec<Shot>, Value), String> {
         let mut shots = vec![self.focus_sample(hints)?];
-        let mut meta = json!({"schema":"eupal.focus/1","key":key});
+        let mut meta = json!({"schema":"diometra.focus/1","key":key});
         if let Some(key) = key {
             let comparison = (|| -> Answer {
                 self.send_key(key)?;

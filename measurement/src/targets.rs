@@ -1,5 +1,5 @@
 use super::*;
-use eupal_core::targets::{self, Candidate, Targets};
+use diometra_core::targets::{self, Candidate, Targets};
 
 #[derive(Deserialize, serde::Serialize)]
 pub(super) struct Target {

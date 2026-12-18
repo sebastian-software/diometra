@@ -1,9 +1,9 @@
 // Installed on demand in the isolated world of the top frame.
-if (globalThis.eupalInstalled) return
-globalThis.eupalInstalled = true
+if (globalThis.diometraInstalled) return
+globalThis.diometraInstalled = true
 let closePrevious
 chrome.runtime.onConnect.addListener(port => {
-  if (port.name !== 'eupal' || port.sender.id !== chrome.runtime.id) return
+  if (port.name !== 'diometra' || port.sender.id !== chrome.runtime.id) return
   closePrevious?.()
   const session=createCapture(message=>port.postMessage(message))
   const dispose=()=>{

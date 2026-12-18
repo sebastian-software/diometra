@@ -3,20 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Eupal — See what a screenshot leaves out</title>
-  <meta name="description" content="Try four live UI measurements. Use Eupal’s Rust CLI or MCP server to inspect rendered components in Chrome and replay the evidence locally.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2313382e' d='M1 1h30v30H1z'/%3E%3Cpath stroke='%23fff' stroke-width='4' d='M6 8h20M6 16h13M6 24h20'/%3E%3C/svg%3E">
+  <title>Diometra — See what a screenshot leaves out</title>
+  <meta name="description" content="Try four live UI measurements. Use Diometra’s Rust CLI or MCP server to inspect rendered components in Chrome and replay the evidence locally.">
+  <link rel="canonical" href="https://diometra.dev/">
+  <meta property="og:url" content="https://diometra.dev/">
+  <meta property="og:title" content="Diometra — See what a screenshot leaves out">
+  <meta property="og:description" content="Measure spacing, heading wraps and Tab order on a rendered page. Try the instruments in your browser.">
+  <meta name="theme-color" content="#12392f">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22-4%20-4%2044%2044%22%3E%3Crect%20x%3D%22-4%22%20y%3D%22-4%22%20width%3D%2244%22%20height%3D%2244%22%20rx%3D%228%22%20fill%3D%22%2312392f%22%2F%3E%3Cpath%20fill%3D%22%23fffef9%22%20fill-rule%3D%22evenodd%22%20d%3D%22M3%202h13a16%2016%200%200%201%200%2032H3Zm6%206v20h7a10%2010%200%200%200%200-20Z%22%2F%3E%3Cpath%20stroke%3D%22%23ff8d51%22%20stroke-width%3D%222.5%22%20d%3D%22M17%2012v12m-6-6h12%22%2F%3E%3C%2Fsvg%3E">
   <style>/* STYLE */</style>
 </head>
 <body id="top">
   <header class="frame">
-    <a class="brand" href="#top" aria-label="Eupal home">
-      <svg viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" d="M1 2h34v6H1zm0 13h22v6H1zm0 13h34v6H1z"/><path stroke="var(--accent)" stroke-width="2" d="M30 13v10m-5-5h10"/></svg>Eupal
+    <a class="brand" href="#top" aria-label="Diometra home">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M3 2h13a16 16 0 0 1 0 32H3Zm6 6v20h7a10 10 0 0 0 0-20Z"/><path stroke="var(--accent)" stroke-width="2.5" d="M17 12v12m-6-6h12"/></svg>Diometra
     </a>
     <nav aria-label="Main">
       <button id="inspect-page" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m1-11 11 4-5 2-2 5Z" fill="none" stroke="currentColor" stroke-width="2"/></svg>Inspect this page</button>
-      <a href="https://github.com/sebastian-software/eupal#readme">Docs ↗</a>
-      <a href="https://github.com/sebastian-software/eupal" class="github"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.2 9.1 7.6 10.6.6.1.8-.2.8-.5v-2.1c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.5 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.5.1-3 0 0 .9-.3 3.1 1.2a10.7 10.7 0 0 1 5.5 0c2.1-1.5 3-1.2 3-1.2.6 1.5.2 2.7.1 3 .7.8 1.2 1.8 1.2 3 0 4.3-2.7 5.2-5.1 5.5.4.4.7 1.1.7 2.1v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 1Z"/></svg>GitHub</a>
+      <a href="https://github.com/sebastian-software/diometra#readme">Docs ↗</a>
+      <a href="https://github.com/sebastian-software/diometra" class="github"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.2 9.1 7.6 10.6.6.1.8-.2.8-.5v-2.1c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.5 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.5.1-3 0 0 .9-.3 3.1 1.2a10.7 10.7 0 0 1 5.5 0c2.1-1.5 3-1.2 3-1.2.6 1.5.2 2.7.1 3 .7.8 1.2 1.8 1.2 3 0 4.3-2.7 5.2-5.1 5.5.4.4.7 1.1.7 2.1v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 1Z"/></svg>GitHub</a>
     </nav>
   </header>
   <main id="content">
@@ -24,7 +29,7 @@
       <div class="intro">
         <p class="eyebrow"><span></span>Rendered UI instruments</p>
         <h1>See what a<br>screenshot<br><em>leaves out.</em></h1>
-        <p class="lead">Measure the space between buttons, follow the Tab key and trace styles back to CSS. Eupal gives you and your coding agent the same evidence from Chrome.</p>
+        <p class="lead">Measure the space between buttons, follow the Tab key and trace styles back to CSS. Diometra gives you and your coding agent the same evidence from Chrome.</p>
         <div class="actions"><a class="primary" href="#start">Get started <span>↓</span></a><a href="#instruments" id="try">Try the instruments <span>↗</span></a></div>
       </div>
       <section id="instruments" aria-label="Interactive instruments">
@@ -94,26 +99,26 @@
         <p class="eyebrow"><span></span>From demo to review</p>
         <h2>Try it on <em>your UI.</em></h2>
         <p>The examples above run Rust in your browser. The local CLI connects to Chrome, records your component and lets you revisit the same measurement after a change.</p>
-        <p>Working with an agent? Set <code>eupal mcp demo</code> as your agent’s stdio command to reuse the browser session.</p>
-        <a href="https://github.com/sebastian-software/eupal/blob/main/skills/eupal/SKILL.md">Read the agent skill ↗</a>
+        <p>Working with an agent? Set <code>diometra mcp demo</code> as your agent’s stdio command to reuse the browser session.</p>
+        <a href="https://github.com/sebastian-software/diometra/blob/main/skills/diometra/SKILL.md">Read the agent skill ↗</a>
       </div>
       <div class="setup">
         <h3>Run locally</h3>
         <p>Use stable Rust, Git, agent-browser and Chrome. Replace the local address with your app’s URL.</p>
         <div class="terminal">
           <div><span id="recipe">Target spacing</span><button id="copy">Copy commands</button></div>
-          <pre tabindex="0"><code id="commands">git clone https://github.com/sebastian-software/eupal
-cd eupal
+          <pre tabindex="0"><code id="commands">git clone https://github.com/sebastian-software/diometra
+cd diometra
 cargo install --locked --path cli
 agent-browser --session demo --engine chrome open http://localhost:3000
-eupal measure demo --targets &gt; page.json
-eupal report page.json targets intersection</code></pre>
+diometra measure demo --targets &gt; page.json
+diometra report page.json targets intersection</code></pre>
         </div>
-        <a id="guide" href="https://github.com/sebastian-software/eupal/blob/main/docs/targets.md">Read the instrument guide ↗</a>
+        <a id="guide" href="https://github.com/sebastian-software/diometra/blob/main/docs/targets.md">Read the instrument guide ↗</a>
       </div>
     </section>
   </main>
-  <footer class="frame"><span>Eupal · Sebastian Software</span><a href="https://github.com/sebastian-software/eupal/blob/main/docs/adr/README.md">Design decisions ↗</a></footer>
+  <footer class="frame"><span>Diometra · Sebastian Software</span><a href="https://github.com/sebastian-software/diometra/blob/main/docs/adr/README.md">Design decisions ↗</a></footer>
   <script>/* APPLICATION */</script>
   <script type="module">
     /* INSPECTOR */
@@ -122,7 +127,7 @@ eupal report page.json targets intersection</code></pre>
       if (launch.getAttribute('aria-expanded')==='true') return unmount()
       launch.setAttribute('aria-expanded','true')
       const host=mount({webmcp:true})
-      host.addEventListener('eupal-close',()=>{
+      host.addEventListener('diometra-close',()=>{
         launch.setAttribute('aria-expanded','false')
         launch.focus({preventScroll:true})
       },{once:true})

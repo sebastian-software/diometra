@@ -120,7 +120,7 @@
     for (let i=children.length-1;i>=0;i--)
       stack.push([children[i], next, c.display === 'contents' ? display : c.display])
   }
-  const data = {schema:'eupal.measurement/1',readingVersion:1,scope,viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],rows}
+  const data = {schema:'diometra.measurement/1',readingVersion:1,scope,viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],rows}
   if (targets) data.targetsVersion=1
   return hierarchy ? hierarchy(data, elements, path, composedParent) : data
 })

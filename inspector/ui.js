@@ -156,7 +156,7 @@ function createUI(root,engine,send,connected,reconnect) {
     const url=URL.createObjectURL(new Blob([state.json],{type:'application/json'}))
     const link=document.createElement('a')
     link.href=url
-    link.download=`eupal-${Date.now()}.json`
+    link.download=`diometra-${Date.now()}.json`
     link.click()
     setTimeout(()=>URL.revokeObjectURL(url),30000)
   }

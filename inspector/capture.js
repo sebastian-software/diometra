@@ -3,7 +3,7 @@ function createCapture(receive,inspector) {
   const listen = (target,type,fn) => target.addEventListener(type,fn,{capture:true,signal:controller.signal})
   const host = document.createElement('div')
   host.setAttribute('aria-hidden','true')
-  host.setAttribute('data-eupal-overlay','')
+  host.setAttribute('data-diometra-overlay','')
   host.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;contain:strict!important;z-index:2147483646!important;display:block!important'
   const canvas = document.createElement('canvas')
   canvas.style.cssText = 'display:block;width:100%;height:100%;pointer-events:none'

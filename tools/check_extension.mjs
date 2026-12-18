@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 const chrome=process.env.CHROME
 if (!chrome) throw Error('Set CHROME to Chrome for Testing.')
 const directory=resolve(process.argv[2] || 'target/site')
-const profile=mkdtempSync(join(tmpdir(),'eupal-chrome-'))
+const profile=mkdtempSync(join(tmpdir(),'diometra-chrome-'))
 const extension=resolve('target/extension')
 const fixture=`<!doctype html><meta charset="utf-8"><style>
   button {padding:0;width:16px;height:16px} #pair{display:flex;gap:4px}
@@ -112,12 +112,12 @@ try {
   await call('Extensions.triggerAction',{id,targetId:tab.targetId})
   const findPanel=async()=> (await targets()).find(t=>t.url===`chrome-extension://${id}/panel.html`)
   const panel=await attach((await until(findPanel,'panel')).targetId)
-  const ui="document.querySelector('eupal-inspector').shadowRoot"
-  const ready=async()=>until(()=>panel(`document.querySelector("eupal-inspector")?.shadowRoot?.getElementById("save")?.disabled===false`),'live measurement')
+  const ui="document.querySelector('diometra-inspector').shadowRoot"
+  const ready=async()=>until(()=>panel(`document.querySelector("diometra-inspector")?.shadowRoot?.getElementById("save")?.disabled===false`),'live measurement')
   const click=async selector=>panel(`${ui}.querySelector(${JSON.stringify(selector)}).click()`)
   const facts=()=>panel(`Array.from(${ui}.querySelectorAll("#facts b"),b=>Number(b.innerText))`)
   const scoped=()=>panel(`${ui}.querySelector("#scope").innerText`)
-  const count=()=>page('document.querySelectorAll("[data-eupal-overlay]").length')
+  const count=()=>page('document.querySelectorAll("[data-diometra-overlay]").length')
   const capture=async (tool,name=tool)=>{
     await click(`[data-tool="${tool}"]`)
     await wait(300)
@@ -140,15 +140,15 @@ try {
   assert.ok(wrapFacts[0] && targetFacts[0])
   await call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:profile})
   await click('#save')
-  const saved=await until(()=>readdirSync(profile).find(n=>/^eupal-\d+\.json$/.test(n)),'measurement export')
+  const saved=await until(()=>readdirSync(profile).find(n=>/^diometra-\d+\.json$/.test(n)),'measurement export')
   const file=join(profile,saved)
   const raw=readFileSync(file,'utf8')
   const snapshot=JSON.parse(raw)
-  assert.ok(!raw.includes('data-eupal-overlay') && !snapshot.names)
-  const cli=(...extra)=>JSON.parse(execFileSync('target/release/eupal',['report',file,...extra]))
+  assert.ok(!raw.includes('data-diometra-overlay') && !snapshot.names)
+  const cli=(...extra)=>JSON.parse(execFileSync('target/release/diometra',['report',file,...extra]))
   const summary=cli()
   const request=(id,name,args={})=>JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})
-  const replies=execFileSync('target/release/eupal',['mcp','--snapshot',file],{
+  const replies=execFileSync('target/release/diometra',['mcp','--snapshot',file],{
     input:[request(1,'snapshot'),request(2,'report',{measurementId:1}),request(3,'inspect')].join('\n')+'\n',
     encoding:'utf8'
   }).trim().split('\n').map(line=>JSON.parse(line).result)

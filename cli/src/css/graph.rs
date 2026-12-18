@@ -39,6 +39,7 @@ struct Edge {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Graph {
+    #[serde(deserialize_with = "crate::legacy::schema")]
     schema: String,
     elements: Vec<Element>,
     tokens: BTreeMap<String, TokenUses>,
@@ -48,7 +49,7 @@ pub struct Graph {
 impl Graph {
     pub fn new(elements: Vec<Element>) -> Self {
         Self {
-            schema: "eupal.graph/1".into(),
+            schema: "diometra.graph/1".into(),
             elements,
             tokens: BTreeMap::new(),
             unresolved: vec![],
@@ -176,8 +177,8 @@ impl Graph {
     }
 
     pub fn catalog(&self, prefix: &str, offset: usize, limit: usize) -> Result<Value, String> {
-        if self.schema != "eupal.graph/1" {
-            return Err("expected eupal.graph/1".into());
+        if self.schema != "diometra.graph/1" {
+            return Err("expected diometra.graph/1".into());
         }
         let mut tokens = vec![];
         let mut total = 0;
@@ -189,7 +190,7 @@ impl Graph {
             total += 1;
         }
         Ok(
-            json!({"schema":"eupal.tokens/1","summary":self.summary(),"tokens":tokens,"offset":offset,"total":total}),
+            json!({"schema":"diometra.tokens/1","summary":self.summary(),"tokens":tokens,"offset":offset,"total":total}),
         )
     }
 
@@ -200,8 +201,8 @@ impl Graph {
         offset: usize,
         limit: usize,
     ) -> Result<Value, String> {
-        if self.schema != "eupal.graph/1" || !name.starts_with("--") {
-            return Err("expected eupal.graph/1 and --token".into());
+        if self.schema != "diometra.graph/1" || !name.starts_with("--") {
+            return Err("expected diometra.graph/1 and --token".into());
         }
         let empty = TokenUses::default();
         let token = self.tokens.get(name).unwrap_or(&empty);
@@ -244,7 +245,7 @@ impl Graph {
             .map(|(k, v)| (k, json!({"selector":self.selector(*k),"declaration":v})))
             .collect();
         Ok(
-            json!({"schema":"eupal.impact/1","token":name,"owner":owner,"definitions":definitions,"totalDefinitions":token.definitions.len(),
+            json!({"schema":"diometra.impact/1","token":name,"owner":owner,"definitions":definitions,"totalDefinitions":token.definitions.len(),
         "activeElements":active.len(),"fallbackElements":fallback.len(),"totalEdges":count,"offset":offset,"edges":rows,
         "unresolvedProperties":self.unresolved.len()}),
         )

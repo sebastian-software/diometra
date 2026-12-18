@@ -25,14 +25,14 @@ impl Browser {
     pub fn scan(&mut self) -> Result<Graph, String> {
         self.reset_maps();
         self.call("DOM.getDocument", json!({"depth":0}))?;
-        let arr=self.call("Runtime.evaluate",json!({"expression":format!("{}()",include_str!("page.js").trim()),"objectGroup":"eupal-page","timeout":5000}))?;
+        let arr=self.call("Runtime.evaluate",json!({"expression":format!("{}()",include_str!("page.js").trim()),"objectGroup":"diometra-page","timeout":5000}))?;
         let result = arr["result"]["objectId"]
             .as_str()
             .ok_or("could not enumerate document".to_string())
             .and_then(|id| self.index(id));
         let released = self.call(
             "Runtime.releaseObjectGroup",
-            json!({"objectGroup":"eupal-page"}),
+            json!({"objectGroup":"diometra-page"}),
         );
         released?;
         result

@@ -8,9 +8,9 @@
 
 ## Proposal
 
-Keep source linting in the project. Test a caller-supplied axe result against a small fixture before deciding whether Eupal needs an optional in-browser adapter. Record tool version, enabled rules, scope, state and outcomes including incomplete checks. Keep unattributed imports separate when the originating state cannot be verified. No implicit downloads or injected scripts during normal measurement.
+Keep source linting in the project. Test a caller-supplied axe result against a small fixture before deciding whether Diometra needs an optional in-browser adapter. Record tool version, enabled rules, scope, state and outcomes including incomplete checks. Keep unattributed imports separate when the originating state cannot be verified. No implicit downloads or injected scripts during normal measurement.
 
-Group evidence only when element, state and specific issue match. Preserve the original rule IDs and uncertainty. Eupal should add the missing visual context, semantic relationship or interaction outcome. The [coverage map](../plans/rules.md) identifies candidate boundaries.
+Group evidence only when element, state and specific issue match. Preserve the original rule IDs and uncertainty. Diometra should add the missing visual context, semantic relationship or interaction outcome. The [coverage map](../plans/rules.md) identifies candidate boundaries.
 
 For Impeccable, continue the [selective port approach](../architecture.md). Compare numerical functions against pinned reference fixtures and retain attribution. Leave workflow, design judgments and upstream command dependencies outside the measurement library.
 

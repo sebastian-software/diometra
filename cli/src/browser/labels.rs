@@ -1,5 +1,5 @@
 use super::*;
-use eupal_core::labels::{Comparison, compare};
+use diometra_core::labels::{Comparison, compare};
 
 impl Browser {
     pub(super) fn label_evidence(&mut self, object: &str) -> Answer {

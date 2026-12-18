@@ -1,5 +1,5 @@
-//! Small WebAssembly bridge for the four local examples on eupal.dev.
-use eupal_core::{Rect, attention, reading, targets};
+//! Small WebAssembly bridge for the four local examples on diometra.dev.
+use diometra_core::{Rect, attention, reading, targets};
 use std::cell::RefCell;
 
 #[unsafe(no_mangle)]

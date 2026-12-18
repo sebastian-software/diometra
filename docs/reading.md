@@ -1,6 +1,6 @@
 # Responsive views, reading order and focus
 
-Run `eupal mcp SESSION` in a dedicated local test tab. Each view is a screenshot and a measurement of one layout. View changes can run resize handlers. Use stable test data. Test keyboard interactions in a disposable state. Avoid sensitive content in images, selectors and accessible names.
+Run `diometra mcp SESSION` in a dedicated local test tab. Each view is a screenshot and a measurement of one layout. View changes can run resize handlers. Use stable test data. Test keyboard interactions in a disposable state. Avoid sensitive content in images, selectors and accessible names.
 
 ## Start with an image, then ask for evidence
 
@@ -23,7 +23,7 @@ release     {"id":2}
 
 Views default to viewport images and DPR 1. Supply 1–6 pairs in CSS px, each axis 1–8192, integer dpr 1–3, and at most 32 million raster pixels per shot. The optional scope restricts the measurement only. Screenshots can include content outside that scope. Each view uses two of the session’s 64 records.
 
-The browser starts each requested size at the top of the document. Eupal waits for fonts and two animation frames, brackets each screenshot with two measurement reads, and discards changing pairs for up to three attempts. This samples stability. Paint-only changes, lazy content, animations and asynchronous application activity can still affect the image. Use a settled page. Eupal restores dimensions, device scale and window scroll on success and on capture errors. Resizes can cause persistent app state changes. The test emulates window dimensions, with no attempt to restore another client's full device profile, touch behavior, selection or internal scroll containers.
+The browser starts each requested size at the top of the document. Diometra waits for fonts and two animation frames, brackets each screenshot with two measurement reads, and discards changing pairs for up to three attempts. This samples stability. Paint-only changes, lazy content, animations and asynchronous application activity can still affect the image. Use a settled page. Diometra restores dimensions, device scale and window scroll on success and on capture errors. Resizes can cause persistent app state changes. The test emulates window dimensions, with no attempt to restore another client's full device profile, touch behavior, selection or internal scroll containers.
 
 ## Three additional instruments
 
@@ -67,14 +67,14 @@ These thresholds are provisional. A short last line, tight spacing or a covered 
 ## CLI and offline replay
 
 ```sh
-eupal views demo 1440x900 390x844 320x800 --full-page > views.json
-eupal report views.json rhythm sectionHeading
-eupal report views.json wrapping multiline
-eupal attention views.json rhythm wrapping
-eupal focus demo Tab --attention > focus.json
-eupal wrap-trial demo h1 --attention
-eupal report examples/reading.json rhythm sectionPair
-eupal attention examples/reading.json focus
+diometra views demo 1440x900 390x844 320x800 --full-page > views.json
+diometra report views.json rhythm sectionHeading
+diometra report views.json wrapping multiline
+diometra attention views.json rhythm wrapping
+diometra focus demo Tab --attention > focus.json
+diometra wrap-trial demo h1 --attention
+diometra report examples/reading.json rhythm sectionPair
+diometra attention examples/reading.json focus
 ```
 
 CLI views writes a JSON bundle with PNGs and raw measurements. Use `--dpr=2` for denser rasters. Both report and attention can read a bundle or a single measurement offline. CLI focus embeds its PNGs. Use MCP for incremental image retrieval and offline cropping. Run `cargo build --release --locked` and `python3 -B tools/check_reading.py` to test Chrome. Pass `--record` only when replacing the reading fixture.

@@ -5,7 +5,7 @@ import statistics
 import subprocess
 import time
 
-session = f"eupal-bench-{os.getpid()}"
+session = f"diometra-bench-{os.getpid()}"
 
 
 def browser(*args):
@@ -46,7 +46,7 @@ fixture = """
 counter = 0
 browser("--engine", "chrome", "open", "about:blank")
 try:
-    with subprocess.Popen(["target/release/eupal", "mcp", session],
+    with subprocess.Popen(["target/release/diometra", "mcp", session],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
         request("scan")
         for size in [100, 1000, 5000]:

@@ -1,4 +1,4 @@
-"""Exercise the label example with the existing Eupal tools in a disposable tab."""
+"""Exercise the label example with the existing Diometra tools in a disposable tab."""
 import json
 from pathlib import Path
 import subprocess

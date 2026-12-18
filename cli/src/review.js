@@ -2,7 +2,7 @@
 (action => {
   if (location.href !== 'about:blank' && !['localhost','127.0.0.1','[::1]'].includes(location.hostname))
     return {status:'unavailable', reason:'localOnly'}
-  const key = Symbol.for('eupal.review.1')
+  const key = Symbol.for('diometra.review.1')
   const current = window[key]
   if (current) {
     const notes = current.list()

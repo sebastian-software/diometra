@@ -344,7 +344,7 @@
             }
         }
     ],
-    "schema": "eupal.snapshot/1",
+    "schema": "diometra.snapshot/1",
     "scope": "document-light-dom",
     "source": "cdp/1",
     "space": "viewport-css-px",

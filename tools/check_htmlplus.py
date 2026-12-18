@@ -28,7 +28,7 @@ def live(root, output):
         button {background:#123d9a;color:white;border:0;border-radius:8px;
                 padding:12px 24px;font:600 16px system-ui}
         </style>
-        <form><small>HTML+ &nbsp; / &nbsp; EUPAL</small><h1>Payment details</h1>
+        <form><small>HTML+ &nbsp; / &nbsp; DIOMETRA</small><h1>Payment details</h1>
         <label for="email">Email</label><hplus-field><input type="email" id="email"></hplus-field>
         <label for="account">IBAN</label><hplus-iban id="account"></hplus-iban>
         <div><hplus-switch id="updates"></hplus-switch><label for="updates">Product updates</label></div>

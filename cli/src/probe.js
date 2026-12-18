@@ -18,7 +18,7 @@
     const {x,y,width,height} = el.getBoundingClientRect()
     return {key, status: 'measured', style, rect: {x,y,width,height}}
   })
-  return {schema: 'eupal.snapshot/1', source: 'agent-browser.eval/1',
+  return {schema: 'diometra.snapshot/1', source: 'agent-browser.eval/1',
     scope: requests.some(([,s]) => /\s+>>>\s+/.test(s)) ? 'document-open-shadow' : 'document-light-dom', space: 'viewport-css-px',
     viewport: {width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
       scrollX, scrollY}, nodes}

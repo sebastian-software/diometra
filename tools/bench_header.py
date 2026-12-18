@@ -7,8 +7,8 @@ import statistics
 import subprocess
 import time
 
-session = f"eupal-type-{os.getpid()}"
-exe = "target/release/eupal"
+session = f"diometra-type-{os.getpid()}"
+exe = "target/release/diometra"
 counter = 0
 fields = ["geometry", "typography", "lines", "fonts"]
 
@@ -32,7 +32,7 @@ def call(name, expect_error=False, **args):
         return None
     content = result["content"]
     value = json.loads(content[0]["text"])
-    if value.get("schema") in ("eupal.screenshot/1","eupal.crop/1"):
+    if value.get("schema") in ("diometra.screenshot/1","diometra.crop/1"):
         assert content[1]["mimeType"] == "image/png"
         value["png"] = base64.b64decode(content[1]["data"], validate=True)
         assert value["png"].startswith(b"\x89PNG")

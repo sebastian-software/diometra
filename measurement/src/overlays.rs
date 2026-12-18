@@ -20,7 +20,7 @@ impl Measurement {
             .map(|id| {
                 let r = self.snapshot.rows[id].input()?.rect;
                 let peers = targets.conflicts.get(&id);
-                Ok(json!({"id":id, "small":eupal_core::targets::small(r),
+                Ok(json!({"id":id, "small":diometra_core::targets::small(r),
                 "intersections":peers.map_or(0, |p|p.count),
                 "peer":peers.and_then(|p|p.examples.first()).map(|p|p.0)}))
             })

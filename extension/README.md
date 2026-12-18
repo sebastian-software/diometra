@@ -1,4 +1,4 @@
-# Eupal for Chrome
+# Diometra for Chrome
 
 Open the side panel on a page you control. Choose a measurement, pick a component or inspect the whole page. Export the current measurement to share a reproducible question with someone using the CLI.
 
@@ -12,8 +12,8 @@ python3 -B tools/build_extension.py
 ```
 
 1. Open `chrome://extensions` in a test profile and enable Developer mode.
-2. Choose **Load unpacked** and select `target/extension`. This directory contains the compiled Wasm, probes and icons. For another machine, extract `target/eupal-extension.zip` first. See [Chrome’s loading guide](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked).
-3. Open an ordinary web page and click Eupal in the extensions menu or toolbar. Click it again to reconnect after changing tabs or navigating. The panel shows the current viewport dimensions after it opens. Docking a side panel can change the layout.
+2. Choose **Load unpacked** and select `target/extension`. This directory contains the compiled Wasm, probes and icons. For another machine, extract `target/diometra-extension.zip` first. See [Chrome’s loading guide](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked).
+3. Open an ordinary web page and click Diometra in the extensions menu or toolbar. Click it again to reconnect after changing tabs or navigating. The panel shows the current viewport dimensions after it opens. Docking a side panel can change the layout.
 
 ## Try a review
 
@@ -31,15 +31,15 @@ Changes to DOM content, scroll position, viewport, font loading and selected lay
 
 **Save for agent** opens a local file picker where supported. **Update file** replaces that file on request. The [snapshot MCP workflow](../docs/inspector.md) gives the agent access to the chosen measurement. The extension runs no local server.
 
-**Export JSON** saves the current `eupal.measurement/1` snapshot. The file includes all three instruments at that instant. Rename the download to `page.json` to follow the example.
+**Export JSON** saves the current `diometra.measurement/1` snapshot. The file includes all three instruments at that instant. Rename the download to `page.json` to follow the example.
 
 ```sh
 cargo build --release --locked
-target/release/eupal report page.json
-target/release/eupal report page.json targets intersection
-target/release/eupal report page.json rhythm sectionHeading
-target/release/eupal report page.json wrapping multiline
-target/release/eupal attention page.json targets rhythm wrapping
+target/release/diometra report page.json
+target/release/diometra report page.json targets intersection
+target/release/diometra report page.json rhythm sectionHeading
+target/release/diometra report page.json wrapping multiline
+target/release/diometra attention page.json targets rhythm wrapping
 ```
 
 Treat files as potentially sensitive. They include CSS selectors, geometry, style facts and hit selectors. Short text labels used to navigate the panel stay separate from the file. The extension sends no data to an inspection service and stores no history. It requires neither an agent-browser session nor a local server.

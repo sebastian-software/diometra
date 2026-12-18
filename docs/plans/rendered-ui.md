@@ -10,9 +10,9 @@ Use stable Rust from the repository root. The first three commands after the bui
 
 ```sh
 cargo build --release --locked
-target/release/eupal report examples/reading.json rhythm sectionPair
-target/release/eupal attention examples/reading.json rhythm wrapping
-target/release/eupal impact examples/tokens.json --space 0
+target/release/diometra report examples/reading.json rhythm sectionPair
+target/release/diometra attention examples/reading.json rhythm wrapping
+target/release/diometra impact examples/tokens.json --space 0
 ```
 
 Expect section relationships, optional reading hints and the consumers of one token definition. For live checks use Python 3, agent-browser and Chrome. The example creates and closes its own blank test session.

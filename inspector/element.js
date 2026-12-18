@@ -1,8 +1,8 @@
 // The extension supplies an external page connection. The embedded version
 // uses a local capture and mounts the same UI inside a floating shadow tree.
 function defineInspector(start) {
-  if (customElements.get('eupal-inspector')) return
-  customElements.define('eupal-inspector', class EupalInspector extends HTMLElement {
+  if (customElements.get('diometra-inspector')) return
+  customElements.define('diometra-inspector', class DiometraInspector extends HTMLElement {
     constructor() {
       super()
       const root = this.attachShadow({mode:'open'})
@@ -20,7 +20,7 @@ function defineInspector(start) {
       const fold = root.getElementById('fold')
       const place = (left,top) => {
         // CSS keeps the panel in view even before the next resize event.
-        sheet.style.left = 'clamp(0px,'+left+'px,100vw - var(--eupal-width))'
+        sheet.style.left = 'clamp(0px,'+left+'px,100vw - var(--diometra-width))'
         sheet.style.top = Math.max(0,Math.min(innerHeight-sheet.offsetHeight,top))+'px'
       }
       const fit = () => place(sheet.offsetLeft,sheet.offsetTop)
@@ -58,7 +58,7 @@ function defineInspector(start) {
     disconnectedCallback() {
       this.controller?.abort()
       this.controller = undefined
-      this.dispatchEvent(new Event('eupal-close'))
+      this.dispatchEvent(new Event('diometra-close'))
     }
   })
 }

@@ -5,8 +5,8 @@ Two 16 × 16 CSS pixel buttons sit 4 px apart. Their centers are 20 px apart. A 
 Try the [interactive page](../site/README.md) or replay the [Chrome fixture](../examples/targets.json) locally.
 
 ```sh
-cargo run --locked -p eupal -- report examples/targets.json targets intersection
-cargo run --locked -p eupal -- attention examples/targets.json targets
+cargo run --locked -p diometra -- report examples/targets.json targets intersection
+cargo run --locked -p diometra -- attention examples/targets.json targets
 ```
 
 The fixture has seven candidates, six small boxes, two intersecting targets in one pair, one covered button and one offscreen candidate. The padded button counts at its outer size. The [live test](../tools/check_targets.py) changes the gap and reads the old capture again.
@@ -16,13 +16,13 @@ The fixture has seven candidates, six small boxes, two intersecting targets in o
 Use a dedicated agent-browser session. Choose a scope large enough to include neighboring controls. A target outside that scope can intercept a sampled point but will be missing from the spacing comparisons.
 
 ```sh
-eupal measure demo --targets > page.json
-eupal report page.json targets
-eupal report page.json targets intersection 0 5
-eupal report page.json targets hitMismatch
-eupal attention page.json targets
-eupal views demo 1440x900 390x844 --targets --full-page > views.json
-eupal report views.json targets small
+diometra measure demo --targets > page.json
+diometra report page.json targets
+diometra report page.json targets intersection 0 5
+diometra report page.json targets hitMismatch
+diometra attention page.json targets
+diometra views demo 1440x900 390x844 --targets --full-page > views.json
+diometra report views.json targets small
 ```
 
 For MCP, call `measure` with `{"targets":true}` or `views` with `{"sizes":[[390,844]],"targets":true}`. Use the resulting IDs in these example calls.

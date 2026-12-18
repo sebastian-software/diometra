@@ -18,7 +18,7 @@ impl Browser {
                     Ok(url) if !matches!(url.scheme(), "http" | "https") => {
                         Err("unsupportedScheme")
                     }
-                    Ok(_) if env::var("EUPAL_SOURCE_MAPS").as_deref() != Ok("same-origin") => {
+                    Ok(_) if env::var("DIOMETRA_SOURCE_MAPS").as_deref() != Ok("same-origin") => {
                         Err("externalDisabled")
                     }
                     Ok(url) => {

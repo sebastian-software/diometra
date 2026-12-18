@@ -4,7 +4,7 @@ impl Browser {
     // Keep references only across this batch. Verify both identity and the measured
     // presentation again before joining browser semantics onto the frozen rows.
     pub(super) fn with_hierarchy(&mut self, probe: &str) -> Answer {
-        let group = format!("eupal-hierarchy-{}", self.id);
+        let group = format!("diometra-hierarchy-{}", self.id);
         let expression = format!(
             "(()=>{{const run=()=>{probe}; const refs=run(); refs.run=run;return refs}})()"
         );

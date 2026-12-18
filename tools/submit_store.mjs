@@ -26,6 +26,6 @@ export async function submit({publisher,item,token,zip}, request=fetch, pause=wa
 
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const {CWS_ITEM:item,CWS_PUBLISHER:publisher,CWS_TOKEN:token}=process.env
-  await submit({item,publisher,token,zip:readFileSync('target/eupal-extension.zip')})
+  await submit({item,publisher,token,zip:readFileSync('target/diometra-extension.zip')})
   console.log('Submitted to Chrome Web Store for review.')
 }

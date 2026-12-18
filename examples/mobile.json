@@ -64,7 +64,7 @@
             "status": "ambiguous"
         }
     ],
-    "schema": "eupal.snapshot/1",
+    "schema": "diometra.snapshot/1",
     "scope": "document-light-dom",
     "source": "agent-browser.eval/1",
     "space": "viewport-css-px",

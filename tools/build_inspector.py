@@ -7,8 +7,8 @@ import subprocess
 
 def wasm_bytes():
     triple = "wasm32-unknown-unknown"
-    subprocess.run(["cargo", "build", "--locked", "--release", "--target", triple, "-p", "eupal-wasm"], check=True)
-    return Path("target", triple, "release", "eupal_wasm.wasm").read_bytes()
+    subprocess.run(["cargo", "build", "--locked", "--release", "--target", triple, "-p", "diometra-wasm"], check=True)
+    return Path("target", triple, "release", "diometra_wasm.wasm").read_bytes()
 
 
 def source(name):
@@ -38,8 +38,8 @@ if __name__ == "__main__":
     (out / "index.js").write_text(code + "\nexport { define, mount, unmount }\n")
     (out / "NOTICE.txt").write_bytes(Path("LICENSES/impeccable.txt").read_bytes())
     # Same portable code for deliberate injection into a caller-owned CDP tab.
-    launch = """if (document.querySelector('eupal-inspector')) return {open:true,existing:true}
+    launch = """if (document.querySelector('diometra-inspector')) return {open:true,existing:true}
 const host=mount()
-host.setAttribute('data-eupal-cli','')
+host.setAttribute('data-diometra-cli','')
 return {open:true,existing:false}"""
-    Path("target/eupal-inspector.js").write_text("(()=>{\n"+code+"\n"+launch+"\n})()")
+    Path("target/diometra-inspector.js").write_text("(()=>{\n"+code+"\n"+launch+"\n})()")

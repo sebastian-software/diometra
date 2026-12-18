@@ -10,11 +10,11 @@ build.mkdir(exist_ok=True, parents=True)
 output = Path("target/site")
 output.mkdir(exist_ok=True)
 flags = ["--edition=2024", "--target", triple, "-Copt-level=z", "-Cpanic=abort", "-Cstrip=symbols"]
-lib = build / "libeupal_core.rlib"
-wasm = build / "eupal.wasm"
-subprocess.run(["rustc", *flags, "--crate-name=eupal_core", "--crate-type=rlib",
+lib = build / "libdiometra_core.rlib"
+wasm = build / "diometra.wasm"
+subprocess.run(["rustc", *flags, "--crate-name=diometra_core", "--crate-type=rlib",
                 "core/src/lib.rs", "-o", lib], check=True)
-subprocess.run(["rustc", *flags, "--crate-type=cdylib", "-Clto", "--extern", f"eupal_core={lib}",
+subprocess.run(["rustc", *flags, "--crate-type=cdylib", "-Clto", "--extern", f"diometra_core={lib}",
                 "tools/playground.rs", "-o", wasm], check=True)
 page = Path("site/index.html").read_text()
 for token, value in {

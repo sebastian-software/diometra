@@ -1,4 +1,4 @@
-const root = document.querySelector('eupal-inspector').shadowRoot
+const root = document.querySelector('diometra-inspector').shadowRoot
 const $ = id => root.getElementById(id)
 const {id:windowId} = await chrome.windows.getCurrent()
 let port,tabId,epoch=0,engine,ui
@@ -7,7 +7,7 @@ let port,tabId,epoch=0,engine,ui
 let destination
 const share = document.createElement('button')
 share.textContent='Save for agent'
-share.title='Choose a local JSON file for eupal mcp --snapshot. Each click writes one snapshot.'
+share.title='Choose a local JSON file for diometra mcp --snapshot. Each click writes one snapshot.'
 if (window.showSaveFilePicker) root.querySelector('footer div').append(share)
 share.onclick = async () => {
   const snapshot = ui?.exportJSON()
@@ -16,8 +16,8 @@ share.onclick = async () => {
   share.disabled=true
   try {
     const handle=destination || await window.showSaveFilePicker({
-      suggestedName:'eupal-review.json',
-      types:[{description:'Eupal measurement',accept:{'application/json':['.json']}}]
+      suggestedName:'diometra-review.json',
+      types:[{description:'Diometra measurement',accept:{'application/json':['.json']}}]
     })
     if (current!==epoch) return
     const writer=await handle.createWritable()
@@ -49,7 +49,7 @@ function detach(message) {
   ui?.reset(message)
 }
 
-const prompt='Click Eupal in the toolbar to inspect this tab.'
+const prompt='Click Diometra in the toolbar to inspect this tab.'
 async function connect(requested) {
   if (!engine) return
   detach('Measuring…')
@@ -60,7 +60,7 @@ async function connect(requested) {
     tabId=tab.id
     const [frame]=await chrome.scripting.executeScript({target:{tabId},files:['content.js']})
     if (epoch!==current) return
-    port=chrome.tabs.connect(tabId,{name:'eupal',documentId:frame.documentId})
+    port=chrome.tabs.connect(tabId,{name:'diometra',documentId:frame.documentId})
     port.onMessage.addListener(msg => { if (epoch===current) ui.receive(msg) })
     port.onDisconnect.addListener(() => {
       if (epoch===current) detach(prompt)
@@ -82,7 +82,7 @@ chrome.runtime.onMessage.addListener(message=>{
 })
 window.addEventListener('pagehide',()=>detach(prompt))
 try {
-  const result=await WebAssembly.instantiateStreaming(fetch('eupal.wasm'))
+  const result=await WebAssembly.instantiateStreaming(fetch('diometra.wasm'))
   engine=result.instance.exports
   ui=createUI(root,engine,msg=>port?.postMessage(msg),()=>Boolean(port),connect)
   await connect()
