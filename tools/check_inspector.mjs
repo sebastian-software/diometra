@@ -16,7 +16,7 @@ export async function inspect({attach,call,until,events,url}) {
   assert.equal(await page('document.querySelector(".brand").textContent.trim()'),'Diometra')
   assert.ok(await page('document.querySelector(".brand img").naturalWidth > 0 && document.querySelector(".opening img").naturalWidth > 0'))
   await until(()=>page('document.querySelector("#finding").textContent.includes("4 px of overlap")'),'first measurement')
-  assert.ok(await page('document.querySelector("#thread path").hasAttribute("d")'))
+  assert.equal(await page('document.querySelectorAll(".step .station").length'), 3)
   await page('document.querySelector("#compare").click()')
   assert.equal(await page('document.querySelector("#gap").value'), '8')
   assert.match(await page('document.querySelector("#slip-result").textContent'),/just touch/)

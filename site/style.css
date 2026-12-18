@@ -16,7 +16,7 @@ button:hover {color:var(--kr-surface-accent-hover)}
 .skip:focus {top:1rem}
 header details {margin-inline-start:auto}
 header.collapsed .brand img {content:url("asset:brand/mark-small-on-dark.svg")}
-main {max-width:var(--kr-layout-page);margin-inline:auto;position:relative;container-type:inline-size}
+main {max-width:var(--kr-layout-page);margin-inline:auto;container-type:inline-size}
 .opening,.step {
   margin-inline:var(--kr-layout-inset);
   display:grid;
@@ -56,13 +56,9 @@ h1 em {color:var(--accent);font-style:normal}
 .slip .eyebrow,.slip-detail,.setup .eyebrow {justify-content:space-between;gap:.5rem}
 .slip .eyebrow span,.setup .eyebrow span {color:var(--muted)}
 .sentence {font:italic 400 var(--kr-step-3)/1.28 var(--voice);margin-top:.34rem}
-.slip svg {display:block;width:95%;height:.65rem}
-.slip path,#thread path {stroke:var(--kr-surface-line);fill:none;stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.slip-detail {margin-top:.35rem;color:var(--muted);font-size:var(--kr-step--1)}
+.slip-detail {margin-top:.5rem;border-top:1px solid var(--line);padding-top:.45rem;color:var(--muted);font-size:var(--kr-step--1)}
 .slip-detail button {flex:none;min-height:2rem;color:var(--kr-color-clay-deep);font-weight:550}
-#thread {position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-#thread path {stroke-width:1.8}
-.step {--dock:-2.8rem;margin-block:12rem;scroll-margin-top:1.2rem}
+.step {--dock:-2.8rem;margin-block:clamp(8rem,11cqi,10rem);scroll-margin-top:1.2rem}
 .story {padding-left:2.8rem}
 .story h2 {font:400 var(--kr-step-3)/1.2 var(--voice);letter-spacing:-.01em;text-wrap:balance;margin:0 0 1.05rem}
 .story p:not(.station) {margin-bottom:1.05rem;text-wrap:pretty}
@@ -145,7 +141,6 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere}
   [role=tab] {font-size:13px}
 }
 @media (max-width:59.9375em) {
-  #thread {display:none}
   .opening,.step {display:flex;flex-direction:column;gap:2.2rem;margin-inline:auto;max-width:38rem;padding-inline:var(--kr-layout-edge)}
   .opening {padding-top:calc(var(--kr-layout-island-room-bold) + 1.65rem)}
   .opening>* , .step>* {width:100%;min-width:0}

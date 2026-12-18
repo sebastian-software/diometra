@@ -30,6 +30,11 @@ python3 -B tools/check_site.py
 The [test](../tools/check_site.py) loads the built page offline, saves five viewport screenshots under `target/`, compares the examples against the native server and traverses the form using real Tab keys. To test the CLI on the demo itself, open the built file with agent-browser and use `diometra measure demo '#pair' --targets` while Target spacing is selected.
 
 
+## Visual identity
+
+Diometra uses the plumb bob as its measuring instrument. Keep the numbered
+sections independent. The connecting thread belongs to Palamedes.
+
 ## Refresh the Kerameikos components
 
 The static copy in `site/family` comes from `kerameikos/ui`. The source commit

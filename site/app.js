@@ -22,32 +22,6 @@ document.addEventListener('keydown', event => {
   }
 })
 
-// Follow the live reading from the paper slip to each numbered station.
-// Route each bend through the space between sections so it never crosses the examples.
-function connectStations() {
-  const thread = $('#thread')
-  if (!thread.clientWidth) return
-  const origin = thread.getBoundingClientRect()
-  const at = (box, fraction = 0.5) => ({
-    x:box.left - origin.left + box.width / 2,
-    y:box.top - origin.top + box.height * fraction
-  })
-  let last = at($('.slip').getBoundingClientRect(), .88)
-  let d = `M${last.x} ${last.y}`
-  let previous = $('.opening')
-  for (const step of document.querySelectorAll('.step')) {
-    const next = at(step.querySelector('.station [aria-hidden]').getBoundingClientRect())
-    const bottom = previous.getBoundingClientRect().bottom - origin.top
-    const bend = (Math.max(bottom, last.y) + step.getBoundingClientRect().top - origin.top) / 2
-    d += ` V${bend-65} C${last.x} ${bend+25} ${next.x} ${bend-25} ${next.x} ${bend+65} V${next.y}`
-    previous = step
-    last = next
-  }
-  thread.querySelector('path').setAttribute('d', d)
-}
-const layout = new ResizeObserver(connectStations)
-for (const el of document.querySelectorAll('.opening,.slip,.step')) layout.observe(el)
-
 const tabs = [...document.querySelectorAll('[role=tab]')]
 const fields = [...document.querySelectorAll('#path input')]
 const heading = /* HEADING */
@@ -231,7 +205,7 @@ $('#copy').onclick = async () => {
   copied = setTimeout(() => { $('#copy').textContent = 'Copy commands' }, 2500)
 }
 window.addEventListener('resize', render)
-document.fonts.ready.then(() => { render(); connectStations() })
+document.fonts.ready.then(render)
 async function start() {
   const bytes = Uint8Array.from(atob('WASM_BASE64'), c => c.charCodeAt(0))
   const {instance} = await WebAssembly.instantiate(bytes)
