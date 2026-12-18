@@ -28,8 +28,13 @@ fn tools() -> Value {
     let coord = json!({"type":"number","minimum":0});
     let rect = json!({"type":"object","properties":{"x":coord,"y":coord,"width":{"type":"number","minimum":1},"height":{"type":"number","minimum":1}},"required":["x","y","width","height"],"additionalProperties":false});
     json!({"tools":[
-        tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Returns a measurementId and four summaries.",json!({"scope":string}),json!([])),
-        tool("report","Read frozen summaries, list instrument groups, or page through a group's evidence. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking"]},"group":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
+        tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. Read images separately. Restores dimensions and scroll.",json!({"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"scope":string}),json!(["sizes"])),
+        tool("crop","Crop a frozen shot in original image pixels. Add sourcePixels offset for locate. No live access.",json!({"shotId":rev,"region":rect}),json!(["shotId","region"])),
+        tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
+        tool("wrap_trial","Experiment on one heading in a disposable tab. Temporarily varies font size and max-width and restores inline style. Can trigger app observers.",json!({"selector":string,"attention":{"type":"boolean"}}),json!(["selector"])),
+        tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
+        tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Returns a measurementId and seven summaries.",json!({"scope":string}),json!([])),
+        tool("report","Read frozen summaries, list instrument groups, or page through a group's evidence. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking","rhythm","wrapping","focus"]},"group":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
         tool("inspect","Measure live by selector, shotId + element, or active review noteId. Selector plus limit returns a list in document order (up to 50, no trace or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. trace:property adds CSS provenance.",json!({"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
@@ -66,6 +71,96 @@ impl State {
             self.store.room()?
         }
         match name {
+            "views" => {
+                let opts: crate::browser::views::Views =
+                    serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
+                opts.validate()?;
+                self.store.reserve(2 * opts.sizes.len())?;
+                let mut views = vec![];
+                let mut pairs = self.connect()?.views(&opts)?;
+                let decoded = pairs
+                    .iter_mut()
+                    .map(|(_, v)| crate::measurement::Measurement::decode(v.take()))
+                    .collect::<Result<Vec<_>, _>>();
+                let measurements = match decoded {
+                    Ok(m) => m,
+                    Err(e) => {
+                        for (shot, _) in pairs {
+                            shot.release(self.connect()?)
+                        }
+                        return Err(e);
+                    }
+                };
+                for ((mut shot, _), m) in pairs.into_iter().zip(measurements) {
+                    let summary = m.summary();
+                    shot.meta["measurementId"] =
+                        json!(self.store.insert(Record::Measurement(Box::new(m)))?);
+                    let mut view = shot.meta.clone();
+                    view["shotId"] = json!(self.store.insert(Record::Screenshot(shot))?);
+                    view["summary"] = summary;
+                    views.push(view)
+                }
+                return Ok(json!({"schema":"eupal.views/1","views":views}));
+            }
+            "crop" => {
+                let mut result = self.store.shot(&a["shotId"])?.crop(&a["region"])?;
+                result["shotId"] = a["shotId"].clone();
+                return Ok(result);
+            }
+            "attention" => {
+                let Record::Measurement(m) = self.store.get(&a["measurementId"])? else {
+                    return Err("expected measurementId".into());
+                };
+                let topics: Vec<String> =
+                    serde_json::from_value(a.get("topics").cloned().unwrap_or(json!([])))
+                        .map_err(|_| "invalid topics")?;
+                let limit: usize =
+                    serde_json::from_value(a.get("limit").cloned().unwrap_or(json!(25)))
+                        .map_err(|_| "invalid limit")?;
+                let mut v = m.attention(&topics, limit)?;
+                if let Some(id) = a.get("shotId") {
+                    let shot = self.store.shot(id)?;
+                    if shot.meta["measurementId"] != a["measurementId"] {
+                        return Err("shotId and measurementId must come from the same view".into());
+                    }
+                    for item in v["items"].as_array_mut().ok_or("missing attention items")? {
+                        let row = item["evidence"]["id"]
+                            .as_u64()
+                            .ok_or("missing measurement row")?
+                            as usize;
+                        item["crop"] = m
+                            .context_pixels(row, &shot.meta)
+                            .map_or(Value::Null, |region| json!({"shotId":id,"region":region}));
+                    }
+                }
+                v["measurementId"] = a["measurementId"].clone();
+                return Ok(v);
+            }
+            "focus" | "wrap_trial" => {
+                let hints = if a.get("attention").is_some() {
+                    a["attention"].as_bool().ok_or("invalid attention flag")?
+                } else {
+                    false
+                };
+                if name == "wrap_trial" {
+                    return self.connect()?.wrap_trial(arg("selector")?, hints);
+                }
+                let key = if a.get("key").is_some() {
+                    Some(arg("key")?)
+                } else {
+                    None
+                };
+                self.store.reserve(1 + usize::from(key.is_some()))?;
+                let (shots, mut meta) = self.connect()?.focus_step(key, hints)?;
+                let mut records = vec![];
+                for shot in shots {
+                    let mut data = shot.meta.clone();
+                    data["shotId"] = json!(self.store.insert(Record::Screenshot(shot))?);
+                    records.push(data);
+                }
+                meta["shots"] = Value::Array(records);
+                return Ok(meta);
+            }
             "measure" => {
                 let scope = if a.get("scope").is_some() {
                     arg("scope")?
@@ -260,8 +355,16 @@ impl State {
                     .cloned()
                     .unwrap_or_else(|| json!({}));
                 match self.tool(params["name"].as_str().unwrap_or(""), &args) {
-                    Ok(v) => {
+                    Ok(mut v) => {
+                        let crop = if v["schema"] == "eupal.crop/1" {
+                            v.as_object_mut().and_then(|o| o.remove("pngBase64"))
+                        } else {
+                            None
+                        };
                         let mut content = vec![json!({"type":"text","text":v.to_string()})];
+                        if let Some(png) = crop {
+                            content.push(json!({"type":"image","mimeType":"image/png","data":png}))
+                        }
                         if let Some(id) = v.get("shotId")
                             && v["schema"] == "eupal.screenshot/1"
                             && let Ok(s) = self.store.shot(id)

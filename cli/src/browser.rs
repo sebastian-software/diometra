@@ -1,6 +1,8 @@
 //! A single attached tab. No navigation or process management.
+mod interaction;
 mod page;
 mod sources;
+pub mod views;
 pub mod visual;
 mod visual_crop;
 use crate::{
@@ -16,6 +18,7 @@ use std::{
 use tungstenite::{Message, WebSocket, client, http::Uri};
 
 pub struct Browser {
+    in_views: bool,
     socket: WebSocket<TcpStream>,
     id: u64,
     pending: std::collections::BTreeMap<u64, Value>,
@@ -56,6 +59,7 @@ impl Browser {
         let (socket, _) = client(url.as_str(), stream).map_err(|_| "CDP handshake failed")?;
         let mut b = Self {
             socket,
+            in_views: false,
             id: 0,
             pending: Default::default(),
             session: None,
@@ -161,10 +165,11 @@ impl Browser {
     }
     pub fn measure_scope(&mut self, scope: &str) -> Answer {
         let v = self.eval(&format!(
-            "{}({},{})",
+            "{}({},{},{})",
             include_str!("browser/measure.js").trim(),
             json!(scope),
-            include_str!("browser/select.js").trim()
+            include_str!("browser/select.js").trim(),
+            include_str!("browser/heading.js").trim()
         ))?;
         if let Some(matches) = v.get("matches") {
             return Err(format!("expected one scope, matched {matches}"));

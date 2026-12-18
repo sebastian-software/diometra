@@ -17,8 +17,11 @@ pub struct Store {
 }
 impl Store {
     pub fn room(&self) -> Result<(), String> {
-        if self.entries.len() >= 64 {
-            Err("session holds 64 records, release unused IDs first".into())
+        self.reserve(1)
+    }
+    pub fn reserve(&self, count: usize) -> Result<(), String> {
+        if self.entries.len() + count > 64 {
+            Err("session limit is 64 records, release unused IDs first".into())
         } else {
             Ok(())
         }

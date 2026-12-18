@@ -115,6 +115,11 @@ fn stdio_server_handles_multiple_requests_without_starting_a_browser() {
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "eupal");
     let tools = replies[1]["result"]["tools"].as_array().unwrap();
     for name in [
+        "views",
+        "crop",
+        "wrap_trial",
+        "focus",
+        "attention",
         "measure",
         "report",
         "screenshot",
@@ -212,4 +217,52 @@ fn reject_invalid_reports() {
     ] {
         assert_eq!(invoke(&args).status.code(), Some(2));
     }
+}
+
+const READING: &str = "../examples/reading.json";
+
+#[test]
+fn section_labels_and_columns_constrain_gaps() {
+    let sections = run(&["report", READING, "rhythm", "sectionPair"]);
+    assert_eq!(sections["total"], 3);
+    let groups = &sections["items"];
+    assert_eq!(groups[0]["facts"]["boxGap"], 0.);
+    assert_eq!(groups[0]["facts"]["beforeGroup"], 8.);
+    assert_eq!(groups[1]["facts"]["separatorSignal"], true);
+    assert!(groups[2]["facts"]["beforeGroup"].is_null());
+    let headings = run(&["report", READING, "rhythm", "labelledBy"]);
+    let h = &headings["items"][0];
+    assert_eq!(h["facts"]["section"]["selector"], "#two");
+    assert_eq!(h["facts"]["previous"]["selector"], "#one");
+    assert_eq!(h["facts"]["headingToBody"], 18.);
+    assert!(h.get("attention").is_none());
+    let hints = run(&["attention", READING, "rhythm"]);
+    assert_eq!(hints["total"], 1);
+    assert_eq!(hints["items"][0]["reason"], "group-gap-inversion");
+}
+#[test]
+fn explicit_breaks_are_recorded_and_attention_is_opt_in() {
+    let headings = run(&["report", READING, "wrapping", "lines:4"]);
+    assert_eq!(headings["total"], 2);
+    assert_eq!(headings["items"][0]["facts"]["fragments"], 5);
+    assert_eq!(headings["items"][1]["facts"]["hardBreak"], true);
+    let hints = run(&["attention", READING, "wrapping"]);
+    assert_eq!(hints["total"], 1);
+    assert_eq!(hints["items"][0]["evidence"]["selector"], "#title");
+    assert_eq!(invoke(&["attention", UI]).status.code(), Some(2));
+    assert_eq!(invoke(&["report", UI, "focus"]).status.code(), Some(2));
+    assert_eq!(
+        invoke(&["attention", READING, "typo"]).status.code(),
+        Some(2)
+    );
+}
+#[test]
+fn focus_evidence_survives_without_chrome() {
+    let focus = run(&["report", READING, "focus", "active"]);
+    assert_eq!(focus["items"][0]["facts"]["inViewportSamples"], 5);
+    assert_eq!(focus["items"][0]["facts"]["selfHits"], 0);
+    assert_eq!(
+        run(&["attention", READING, "focus"])["items"][0]["reason"],
+        "focus-hit-mismatch"
+    );
 }

@@ -1,0 +1,144 @@
+use super::{visual::Shot, *};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Views {
+    pub sizes: Vec<[u32; 2]>,
+    #[serde(default)]
+    pub full_page: bool,
+    pub dpr: Option<u32>,
+    pub scope: Option<String>,
+}
+
+impl Views {
+    pub fn validate(&self) -> Result<(), String> {
+        let scale = self.dpr.unwrap_or(1);
+        if !(1..=6).contains(&self.sizes.len())
+            || !(1..=3).contains(&scale)
+            || self.sizes.iter().any(|&[w, h]| {
+                !(1..=8192).contains(&w)
+                    || !(1..=8192).contains(&h)
+                    || w * h * scale * scale > 32_000_000
+            })
+        {
+            return Err(
+                "use 1..6 [width,height] pairs (1..8192), DPR 1..3 and at most 32 MP per view"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+}
+
+impl Browser {
+    fn dimensions(&mut self) -> Answer {
+        self.eval("[innerWidth,innerHeight,devicePixelRatio,scrollX,scrollY,visualViewport.scale]")
+    }
+
+    pub(super) fn settle(&mut self) -> Result<(), String> {
+        if self.eval("Promise.race([document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))),new Promise(r=>setTimeout(()=>r(false),3000))])")?!=true {
+            return Err("viewport did not settle, check fonts and tab visibility".into())
+        }
+        Ok(())
+    }
+
+    pub(super) fn resize(&mut self, w: u32, h: u32, scale: f64) -> Result<(), String> {
+        self.call(
+            "Emulation.setDeviceMetricsOverride",
+            json!({"width":w,"height":h,"deviceScaleFactor":scale,"mobile":false}),
+        )?;
+        self.settle()?;
+        let size = self.dimensions()?;
+        if size[0] != w || size[1] != h || size[2].as_f64() != Some(scale) {
+            return Err("viewport emulation did not take effect".into());
+        }
+        Ok(())
+    }
+
+    fn restore(&mut self, s: &Value) -> Result<(), String> {
+        self.call("Emulation.clearDeviceMetricsOverride", json!({}))?;
+        let actual = self.dimensions()?;
+        if actual[0] != s[0] || actual[1] != s[1] || actual[2] != s[2] {
+            self.resize(
+                s[0].as_u64().ok_or("missing width")? as u32,
+                s[1].as_u64().ok_or("missing height")? as u32,
+                s[2].as_f64().ok_or("missing DPR")?,
+            )?;
+        }
+        self.eval(&format!(
+            "scrollTo({{left:{},top:{},behavior:'instant'}});true",
+            s[3], s[4]
+        ))?;
+        self.settle()?;
+        if self.dimensions()? != *s {
+            return Err("page changed while restoring viewport or scroll".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn with_viewports<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let original = self.dimensions()?;
+        if original[5] != 1 {
+            return Err("pinch zoom unsupported".into());
+        }
+        self.in_views = true;
+        let result = f(self);
+        self.in_views = false;
+        self.restore(&original)
+            .map_err(|e| format!("could not restore original viewport: {e}"))?;
+        result
+    }
+
+    pub fn views(&mut self, options: &Views) -> Result<Vec<(Shot, Value)>, String> {
+        options.validate()?;
+        let mut results = vec![];
+        let run = self.with_viewports(|b| {
+            for &[w, h] in &options.sizes {
+                b.resize(w, h, options.dpr.unwrap_or(1) as f64)?;
+                b.eval("scrollTo({left:0,top:0,behavior:'instant'});true")?;
+                let scope = options.scope.as_deref().unwrap_or(":root");
+                // Discard the whole pair if a font, lazy asset or responsive transition
+                // moves boxes during acquisition. Never combine evidence across retries.
+                let mut attempts = 0;
+                loop {
+                    attempts += 1;
+                    b.settle()?;
+                    let facts = b.measure_scope(scope)?;
+                    let mut shot = match b.screenshot(&json!({"fullPage":options.full_page})) {
+                        Err(e) if attempts < 3 && e.starts_with("geometry changed") => continue,
+                        other => other?,
+                    };
+                    let check = b.measure_scope(scope);
+                    let ok = shot.meta["viewport"]["width"] == w
+                        && shot.meta["viewport"]["height"] == h
+                        && facts["viewport"] == json!([w, h])
+                        && facts["scroll"]
+                            == json!([shot.meta["viewport"]["x"], shot.meta["viewport"]["y"]])
+                        && check.as_ref() == Ok(&facts);
+                    if ok {
+                        shot.meta["attempts"] = json!(attempts);
+                        results.push((shot, facts));
+                        break;
+                    }
+                    shot.release(b);
+                    check?;
+                    if attempts == 3 {
+                        return Err(format!("unstable {w}x{h} view after three attempts"));
+                    }
+                }
+            }
+            Ok(())
+        });
+        if let Err(e) = run {
+            for (shot, _) in results {
+                shot.release(self)
+            }
+            return Err(e);
+        }
+        Ok(results)
+    }
+}

@@ -1,0 +1,230 @@
+//! Structural relationships and rendered geometry. Row IDs are local to one capture.
+use crate::{Rect, instruments::Index};
+
+pub struct Node {
+    pub parent: Option<usize>,
+    pub rect: Rect,
+    pub flow: bool,
+    pub section: Option<[f64; 2]>,
+    pub heading: bool,
+    pub labels_section: bool,
+    pub lines: Option<Vec<f64>>,
+    pub focused: bool,
+}
+
+#[derive(Default)]
+pub struct Rhythm {
+    pub section: Option<usize>,
+    pub previous: Option<usize>,
+    pub following: Option<usize>,
+    pub relation: &'static str,
+    pub outer: Option<f64>,
+    pub inner: Option<f64>,
+    pub box_gap: Option<f64>,
+}
+
+#[derive(Default)]
+pub struct Reading {
+    pub rhythm: Index,
+    pub wrapping: Index,
+    pub focus: Index,
+    pub links: Vec<Rhythm>,
+}
+
+// Range often yields several adjacent fragments for one line of styled text.
+// Keep the union width, not the sum of widths across overlapping fragments.
+pub fn line_widths(fragments: &[[f64; 4]]) -> Option<Vec<f64>> {
+    let mut bands: Vec<[f64; 4]> = Vec::new();
+    for &[x, y, w, h] in fragments {
+        if w <= 0. || h <= 0. || !(x + w).is_finite() || !(y + h).is_finite() {
+            return None;
+        }
+        let mid = y + h / 2.;
+        if let Some([l, r, center, height]) = bands.last_mut() {
+            if (mid - *center).abs() <= 0.35 * h.min(*height) {
+                *l = l.min(x);
+                *r = r.max(x + w);
+                continue;
+            }
+            if mid < *center || x >= *r || x + w <= *l {
+                return None;
+            }
+        }
+        bands.push([x, x + w, mid, h])
+    }
+    (!bands.is_empty()).then(|| bands.iter().map(|b| b[1] - b[0]).collect())
+}
+
+fn same_column(a: Rect, b: Rect) -> bool {
+    a.x < b.x + b.width && b.x < a.x + a.width
+}
+
+fn boundary(nodes: &[Node], id: usize, prev: usize) -> Rhythm {
+    let a = &nodes[prev];
+    let b = &nodes[id];
+    let siblings = a.section.is_some();
+    let mut r = Rhythm {
+        section: Some(id),
+        previous: Some(prev),
+        relation: if siblings {
+            "section-siblings"
+        } else {
+            "block-before-section"
+        },
+        ..Default::default()
+    };
+    if same_column(a.rect, b.rect) {
+        let gap = b.rect.y - a.rect.y - a.rect.height;
+        r.box_gap = Some(gap);
+        r.outer = Some(gap + a.section.map_or(0., |s| s[1]) + b.section.map_or(0., |s| s[0]));
+    }
+    r
+}
+
+pub fn analyze(nodes: &[Node]) -> Reading {
+    let mut result = Reading::default();
+    let mut prev = vec![None; nodes.len()];
+    let mut next = prev.clone();
+    let mut owner = prev.clone();
+    let mut first = prev.clone();
+    let mut child = prev.clone();
+    let mut tail = vec![None; nodes.len() + 1];
+    // Parent order has already been validated by instruments::measure.
+    for (i, n) in nodes.iter().enumerate() {
+        owner[i] = n.parent.and_then(|p| {
+            if nodes[p].section.is_some() {
+                Some(p)
+            } else {
+                owner[p]
+            }
+        });
+        if !n.flow {
+            continue;
+        }
+        if n.heading
+            && let Some(s) = owner[i]
+        {
+            if n.labels_section {
+                first[s] = Some(i)
+            } else {
+                first[s].get_or_insert(i);
+            }
+        }
+        if let Some(p) = n.parent {
+            child[p].get_or_insert(i);
+        }
+        let parent = n.parent.unwrap_or(nodes.len());
+        prev[i] = tail[parent];
+        if let Some(a) = prev[i] {
+            next[a] = Some(i)
+        }
+        tail[parent] = Some(i);
+    }
+    for (i, n) in nodes.iter().enumerate() {
+        let mut r = Rhythm::default();
+        if n.focused {
+            result.focus.add("active", i)
+        }
+        if n.section.is_some()
+            && n.flow
+            && let Some(p) = prev[i]
+            && nodes[p].section.is_some()
+        {
+            r = boundary(nodes, i, p);
+            if first[i].is_none()
+                && let Some(a) = child[i]
+                && let Some(b) = next[a]
+                && nodes[a].section.is_none()
+                && nodes[b].section.is_none()
+                && same_column(nodes[a].rect, nodes[b].rect)
+            {
+                r.inner = Some(nodes[b].rect.y - nodes[a].rect.y - nodes[a].rect.height);
+                r.following = Some(b);
+                r.relation = "section-children";
+            }
+            result.rhythm.add("sectionPair", i);
+            result.rhythm.add("all", i);
+        }
+        if n.heading {
+            result.wrapping.add("all", i);
+            if let Some(widths) = &n.lines {
+                result.wrapping.add(format!("lines:{}", widths.len()), i);
+                if widths.len() > 1 {
+                    result.wrapping.add("multiline", i)
+                }
+            } else {
+                result.wrapping.add("unknown", i)
+            }
+            if n.flow {
+                let section = owner[i];
+                let lead = section.filter(|&s| first[s] == Some(i));
+                let neighbor = |links: &[Option<usize>]| {
+                    let mut at = i;
+                    while Some(at) != section {
+                        if let Some(p) = links[at] {
+                            return Some(p);
+                        }
+                        at = nodes[at].parent?;
+                    }
+                    None
+                };
+                if let Some(s) = lead {
+                    r = prev[s].map_or_else(
+                        || Rhythm {
+                            section: Some(s),
+                            relation: "first-section",
+                            ..Default::default()
+                        },
+                        |p| boundary(nodes, s, p),
+                    );
+                } else {
+                    r.section = section;
+                    r.relation = "flow-neighbors";
+                    r.previous = neighbor(&prev);
+                    r.outer = r.previous.and_then(|p| {
+                        let a = nodes[p].rect;
+                        same_column(a, n.rect).then_some(n.rect.y - a.y - a.height)
+                    });
+                }
+                r.following =
+                    neighbor(&next).filter(|&p| !nodes[p].heading && nodes[p].section.is_none());
+                r.inner = r.following.and_then(|p| {
+                    let b = nodes[p].rect;
+                    same_column(n.rect, b).then_some(b.y - n.rect.y - n.rect.height)
+                });
+                result.rhythm.add("all", i);
+                result.rhythm.add("heading", i);
+                if lead.is_some() {
+                    result.rhythm.add("sectionHeading", i)
+                }
+                if n.labels_section {
+                    result.rhythm.add("labelledBy", i)
+                }
+                result.rhythm.add(
+                    if r.outer.is_some() && r.inner.is_some() {
+                        "paired"
+                    } else {
+                        "incomplete"
+                    },
+                    i,
+                );
+            }
+        }
+        result.links.push(r);
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fragments_are_not_lines() {
+        assert_eq!(
+            line_widths(&[[1., 0., 20., 20.], [21., 2., 30., 18.], [1., 19., 25., 20.]]),
+            Some(vec![50., 25.])
+        );
+        assert!(line_widths(&[[1., 30., 20., 20.], [52., 0., 20., 20.]]).is_none());
+        assert_eq!(line_widths(&[]), None);
+    }
+}

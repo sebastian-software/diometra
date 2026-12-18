@@ -1,6 +1,8 @@
 //! Geometry and UI measurements over viewport-relative bounding rectangles, in CSS pixels.
-//! No browser, serialization, configuration or policy dependencies.
+//! Optional review heuristics are isolated in attention. No browser or serialization dependencies.
+pub mod attention;
 pub mod instruments;
+pub mod reading;
 pub mod shadow;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {

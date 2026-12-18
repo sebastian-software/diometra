@@ -1,6 +1,6 @@
 ---
 name: eupal
-description: Use Eupal to measure rendered browser UI, inspect screenshot coordinates or review notes, inventory surfaces, borders, shadows and stacking contexts, compare typography and layout, or trace CSS and design token sources. Use when a live Eupal session or a recorded Eupal artifact is available.
+description: Use Eupal to measure rendered browser UI, inspect screenshot coordinates or review notes, inventory surfaces, borders, shadows and stacking contexts, compare responsive widths, section spacing, wrapping and keyboard focus, or trace CSS and design token sources. Use when a live Eupal session or a recorded Eupal artifact is available.
 ---
 
 # Measure with Eupal
@@ -27,6 +27,15 @@ Call measure once with {} or a unique scope such as `{"scope":"main"}`. Keep the
 - For overlays use stacking with overlap, inactiveZ or underOverflow. Read parentContext and overlapScanTruncated. Verify clipping and actual visibility in the browser.
 
 Report replays frozen evidence. Use the returned selector for live inspect with fields like `["trace:box-shadow"]` only if the page state still matches. Row numbers are local to the measurement. Measure again after changing state and release unused records.
+
+## Compare widths and states
+
+Use a dedicated test tab. Call views with `{"sizes":[[1440,900],[390,844],[320,800]],"fullPage":true}`. Each size returns a shotId and measurementId. Use read for one image. The browser returns to the original dimensions. Inspect is live, so never attribute a new live value to a stored width without checking the state.
+
+- For section proximity call report with instrument rhythm and group sectionHeading or sectionPair. Compare beforeGroup, insideGroup and separatorSignal. Treat missing gaps as unknown. Check the actual meaning of each group.
+- For wrapping use group multiline or lines:4. In a disposable tab, wrap_trial with `{"selector":"h1","attention":true}` temporarily changes font size and max-width, then restores inline style. It can trigger observers.
+- For optional review hints call attention with the paired measurementId and shotId, topics such as ["rhythm","wrapping"] and limit 5. Pass each non-null crop object directly to crop for a frozen detail. Add sourcePixels offsets before locate. Treat every hint as a question.
+- For keyboard evidence call focus with {}. Only when the interaction is intended, supply one key such as Tab, Shift+Tab or ArrowRight. Compare the returned shots, focus target, accessibility and pixel delta. A hit-test mismatch alone does not establish a visibility defect. Release unused IDs.
 
 ## Start from a visual observation
 

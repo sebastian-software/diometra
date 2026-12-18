@@ -10,23 +10,74 @@ use serde_json::{Value, json};
 use snapshot::Snapshot;
 use std::{env, fs, process::ExitCode};
 
-const HELP: &str = "eupal skill\neupal measure SESSION [SCOPE]\neupal report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\neupal inspect SESSION SELECTOR FIELD [FIELD ...]\neupal screenshot SESSION [SELECTOR]\neupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
+const HELP: &str = "eupal skill\neupal views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N]\neupal attention FILE [rhythm|wrapping|focus ...]\neupal focus SESSION [KEY] [--attention]\neupal wrap-trial SESSION SELECTOR [--attention]\neupal measure SESSION [SCOPE]\neupal report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\neupal inspect SESSION SELECTOR FIELD [FIELD ...]\neupal screenshot SESSION [SELECTOR]\neupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
 type Error = (u8, String);
 
 fn execute(args: &[String]) -> Result<Value, Error> {
     let bad = |msg: String| (2, msg);
     match args {
+        [cmd, session, args @ ..] if cmd == "views" => {
+            let mut opts = browser::views::Views {
+                sizes: vec![],
+                scope: None,
+                dpr: None,
+                full_page: false,
+            };
+            for a in args {
+                if a == "--full-page" {
+                    opts.full_page = true
+                } else if let Some(d) = a.strip_prefix("--dpr=") {
+                    opts.dpr = Some(d.parse().map_err(|_| bad("invalid DPR".into()))?)
+                } else {
+                    let (w, h) = a
+                        .split_once('x')
+                        .ok_or_else(|| bad("expected WIDTHxHEIGHT".into()))?;
+                    opts.sizes.push([
+                        w.parse().map_err(|_| bad("invalid width".into()))?,
+                        h.parse().map_err(|_| bad("invalid height".into()))?,
+                    ]);
+                }
+            }
+            opts.validate().map_err(bad)?;
+            let pairs = browser::Browser::for_session(session)
+                .and_then(|mut b| b.views(&opts))
+                .map_err(|e| (1, e))?;
+            let views = pairs
+                .into_iter()
+                .map(|(shot, measurement)| json!({"shot":shot.export(),"measurement":measurement}))
+                .collect::<Vec<_>>();
+            Ok(json!({"schema":"eupal.views/1","views":views}))
+        }
+        [cmd, session, rest @ ..] if cmd == "focus" || cmd == "wrap-trial" => {
+            let hints = rest.last().is_some_and(|s| s == "--attention");
+            let args = &rest[..rest.len() - usize::from(hints)];
+            if args.len() > 1 || (cmd == "wrap-trial" && args.is_empty()) {
+                return Err(bad(HELP.into()));
+            }
+            let mut browser = browser::Browser::for_session(session).map_err(|e| (1, e))?;
+            if cmd == "wrap-trial" {
+                return browser.wrap_trial(&args[0], hints).map_err(|e| (1, e));
+            }
+            let (shots, mut meta) = browser
+                .focus_step(args.first().map(String::as_str), hints)
+                .map_err(|e| (1, e))?;
+            meta["shots"] = Value::Array(
+                shots
+                    .into_iter()
+                    .map(browser::visual::Shot::export)
+                    .collect(),
+            );
+            Ok(meta)
+        }
+        [cmd, path, topics @ ..] if cmd == "attention" => {
+            replay_measurements(path, |m| m.attention(topics, 25))
+        }
         [cmd, session, rest @ ..] if cmd == "measure" && rest.len() <= 1 => {
             browser::Browser::for_session(session)
                 .and_then(|mut b| b.measure_scope(rest.first().map_or(":root", String::as_str)))
                 .map_err(|e| (1, e))
         }
         [cmd, path, rest @ ..] if cmd == "report" && rest.len() <= 4 => {
-            let raw = fs::read(path).map_err(|e| (1, e.to_string()))?;
-            let measurement = measurement::Measurement::decode(
-                serde_json::from_slice(&raw).map_err(|e| bad(e.to_string()))?,
-            )
-            .map_err(bad)?;
             let number = |i: usize| {
                 rest.get(i)
                     .map(|v| {
@@ -35,14 +86,16 @@ fn execute(args: &[String]) -> Result<Value, Error> {
                     })
                     .transpose()
             };
-            measurement
-                .query(measurement::Query {
+            let offset = number(2)?;
+            let limit = number(3)?;
+            replay_measurements(path, |m| {
+                m.query(measurement::Query {
                     instrument: rest.first().cloned(),
                     group: rest.get(1).filter(|s| *s != "-").cloned(),
-                    offset: number(2)?,
-                    limit: number(3)?,
+                    offset,
+                    limit,
                 })
-                .map_err(bad)
+            })
         }
         [cmd, session, selector, fields @ ..] if cmd == "inspect" && !fields.is_empty() => {
             browser::visual::validate_fields(fields).map_err(bad)?;
@@ -60,9 +113,7 @@ fn execute(args: &[String]) -> Result<Value, Error> {
             let shot = browser::Browser::for_session(session)
                 .and_then(|mut b| b.screenshot(&opts))
                 .map_err(|e| (1, e))?;
-            let mut output = shot.meta;
-            output["pngBase64"] = Value::String(shot.png);
-            Ok(output)
+            Ok(shot.export())
         }
         [cmd, session] if cmd == "scan" => {
             let graph = browser::Browser::for_session(session)
@@ -111,6 +162,33 @@ fn execute(args: &[String]) -> Result<Value, Error> {
         }
         _ => Err(bad(HELP.to_string())),
     }
+}
+
+fn replay_measurements(
+    path: &str,
+    query: impl Fn(&measurement::Measurement) -> Result<Value, String>,
+) -> Result<Value, Error> {
+    let data = fs::read(path).map_err(|e| (1, e.to_string()))?;
+    let mut v: Value = serde_json::from_slice(&data).map_err(|e| (2, e.to_string()))?;
+    let run = |value| {
+        measurement::Measurement::decode(value)
+            .and_then(|m| query(&m))
+            .map_err(|e| (2, e))
+    };
+    if v["schema"] == "eupal.views/1" {
+        let mut results = vec![];
+        for pair in v["views"]
+            .as_array_mut()
+            .filter(|v| !v.is_empty())
+            .ok_or((2, "missing views".into()))?
+        {
+            let measurement = pair["measurement"].take();
+            let viewport = measurement["viewport"].clone();
+            results.push(json!({"viewport":viewport,"result":run(measurement)?}))
+        }
+        return Ok(json!({"views":results}));
+    }
+    run(v)
 }
 
 fn load_graph(path: &str) -> Result<css::graph::Graph, Error> {

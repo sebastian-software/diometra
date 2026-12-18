@@ -1,3 +1,4 @@
+pub mod reading;
 use eupal_core::{
     Rect,
     instruments::{self, Input, Line, Report},
@@ -10,6 +11,9 @@ use serde_json::{Value, json};
 #[serde(rename_all = "camelCase")]
 struct Row {
     parent: Option<usize>,
+    heading: Option<reading::Heading>,
+    section: Option<[f64; 2]>,
+    focus: Option<reading::Active>,
     selector: String,
     tag: String,
     role: Option<String>,
@@ -58,6 +62,8 @@ impl Row {
 
 #[derive(Deserialize)]
 struct Snapshot {
+    #[serde(rename = "readingVersion")]
+    reading_version: Option<u32>,
     schema: String,
     scope: String,
     viewport: [f64; 2],
@@ -68,6 +74,7 @@ struct Snapshot {
 pub struct Measurement {
     snapshot: Snapshot,
     report: Report,
+    reading: eupal_core::reading::Reading,
 }
 
 #[derive(Deserialize, Default)]
@@ -92,7 +99,12 @@ impl Measurement {
                 .map(Row::input)
                 .collect::<Result<Vec<_>, _>>()?,
         )?;
-        Ok(Self { snapshot, report })
+        let reading = reading::analyze(&snapshot.rows)?;
+        Ok(Self {
+            snapshot,
+            report,
+            reading,
+        })
     }
 
     pub fn summary(&self) -> Value {
@@ -100,7 +112,7 @@ impl Measurement {
         let (s, b, e, z) = (&r.surfaces, &r.borders, &r.elevation, &r.stacking);
         let occurrences =
             |index: &instruments::Index, k: &str| index.0.get(k).map_or(0, |g| g.occurrences);
-        json!({"schema":"eupal.report/1","scope":self.snapshot.scope,"viewport":self.snapshot.viewport,
+        let mut summary = json!({"schema":"eupal.report/1","scope":self.snapshot.scope,"viewport":self.snapshot.viewport,
           "scroll":self.snapshot.scroll,"rows":r.facts.len(),"boxes":r.boxes,
           "surfaces":{"elements":s.count("all"),"controls":s.count("control"),"nested":s.count("nested"),
             "nestedFrames":s.count("nestedFrame"),"directNestedFrames":s.count("directNestedFrame"),"nestedFrameControls":s.count("nestedFrameControl"),
@@ -114,7 +126,14 @@ impl Measurement {
             "outerHardOffsetElements":e.count("outer:hardOffset"),"insetHardOffsetElements":e.count("inset:hardOffset"),"multiLayerElements":e.count("multiple")},
           "stacking":{"contexts":z.count("contexts"),"numeric":z.count("numeric"),"values":z.distinct("z:"),
             "inactiveZ":z.count("inactiveZ"),"topLayer":z.count("topLayer"),"underOverflow":z.count("underOverflow"),
-            "peerPairsChecked":r.pairs_checked,"overlappingPairs":r.overlaps,"truncated":r.truncated}})
+            "peerPairsChecked":r.pairs_checked,"overlappingPairs":r.overlaps,"truncated":r.truncated}});
+        if self.snapshot.reading_version == Some(1) {
+            let t = &self.reading;
+            summary["rhythm"] = json!({"headings":t.rhythm.count("heading"),"paired":t.rhythm.count("paired"),"sectionPairs":t.rhythm.count("sectionPair")});
+            summary["wrapping"] = json!({"headings":t.wrapping.count("all"),"multiline":t.wrapping.count("multiline"),"unknown":t.wrapping.count("unknown")});
+            summary["focus"] = json!({"active":t.focus.count("active")});
+        }
+        summary
     }
 
     fn reference(&self, id: usize) -> Value {
@@ -130,6 +149,7 @@ impl Measurement {
         v["role"] = json!(a.role);
         v["control"] = json!(a.control);
         v["facts"] = match instrument {
+            "rhythm" | "wrapping" | "focus" => self.reading_evidence(instrument, id),
             "surfaces" => {
                 json!({"depth":f.depth,"fill":a.fill,"image":a.image,"radii":a.radii,"edges":a.edges,
                 "shadow":a.shadow,"insets":f.insets,"enclosingFrame":f.enclosing_frame.map(|p|self.reference(p)),"enclosing":f.enclosing.map(|p|{
@@ -170,11 +190,17 @@ impl Measurement {
             return Ok(self.summary());
         };
         let index = match name.as_str() {
+            "rhythm" | "wrapping" | "focus" if self.snapshot.reading_version != Some(1) => {
+                return Err("reading data unavailable, measure again".into());
+            }
+            "rhythm" => &self.reading.rhythm,
+            "wrapping" => &self.reading.wrapping,
+            "focus" => &self.reading.focus,
             "surfaces" => &self.report.surfaces,
             "borders" => &self.report.borders,
             "elevation" => &self.report.elevation,
             "stacking" => &self.report.stacking,
-            _ => return Err("choose surfaces, borders, elevation or stacking".into()),
+            _ => return Err("unknown instrument".into()),
         };
         let offset = q.offset.unwrap_or(0);
         let limit = q.limit.unwrap_or(if q.group.is_some() { 5 } else { 25 });

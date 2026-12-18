@@ -1,0 +1,1873 @@
+{
+  "readingVersion": 1,
+  "rows": [
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": null,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        0,
+        390,
+        1600
+      ],
+      "role": null,
+      "selector": "html:nth-child(1)",
+      "shadow": "none",
+      "tag": "html",
+      "top": [],
+      "triggers": [
+        "root"
+      ],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        0,
+        390,
+        1600
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2)",
+      "shadow": "none",
+      "tag": "body",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(255, 0, 0)",
+      "focus": {
+        "chain": [
+          "#edge"
+        ],
+        "focusVisible": true,
+        "outlineOffset": "2px",
+        "samples": [
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > div:nth-child(4)",
+            "inside": false,
+            "x": 364,
+            "y": 30
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > div:nth-child(4)",
+            "inside": false,
+            "x": 348,
+            "y": 14
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > div:nth-child(4)",
+            "inside": false,
+            "x": 380,
+            "y": 14
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > div:nth-child(4)",
+            "inside": false,
+            "x": 348,
+            "y": 46
+          },
+          {
+            "hit": "html:nth-child(1) > body:nth-child(2) > div:nth-child(4)",
+            "inside": false,
+            "x": 380,
+            "y": 46
+          }
+        ]
+      },
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "solid",
+        "rgb(0, 0, 255)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 1,
+      "position": "absolute",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        344,
+        10,
+        40,
+        40
+      ],
+      "role": null,
+      "selector": "#edge",
+      "shadow": "none",
+      "tag": "button",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 1,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        0,
+        390,
+        463.90625
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(3)",
+      "shadow": "none",
+      "tag": "main",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 3,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        0,
+        390,
+        28
+      ],
+      "role": null,
+      "section": [
+        4,
+        4
+      ],
+      "selector": "#one",
+      "shadow": "none",
+      "tag": "section",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 4,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        10,
+        4,
+        370,
+        20
+      ],
+      "role": null,
+      "selector": "#one > p:nth-child(1)",
+      "shadow": "none",
+      "tag": "p",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 3,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        28,
+        390,
+        170
+      ],
+      "role": null,
+      "section": [
+        4,
+        4
+      ],
+      "selector": "#two",
+      "shadow": "none",
+      "tag": "section",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 6,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        10,
+        32,
+        370,
+        162
+      ],
+      "role": null,
+      "selector": "#two > header:nth-child(1)",
+      "shadow": "none",
+      "tag": "header",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 7,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        10,
+        33,
+        64.921875,
+        18
+      ],
+      "role": null,
+      "selector": "#two > header:nth-child(1) > span:nth-child(1)",
+      "shadow": "none",
+      "tag": "span",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "heading": {
+        "fontSize": 24,
+        "fragments": [
+          [
+            10,
+            51,
+            137.4375,
+            28
+          ],
+          [
+            10,
+            77,
+            88.0625,
+            28
+          ],
+          [
+            98.0625,
+            77,
+            62.71875,
+            28
+          ],
+          [
+            10,
+            103,
+            106.71875,
+            28
+          ],
+          [
+            10,
+            129,
+            158.734375,
+            28
+          ]
+        ],
+        "hardBreak": false,
+        "labelsSection": true,
+        "lineHeight": "26px",
+        "maxWidth": "173.52px",
+        "truncated": false,
+        "width": 173.515625,
+        "wrap": "balance",
+        "writingMode": "horizontal-tb"
+      },
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 7,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        10,
+        52,
+        173.515625,
+        104
+      ],
+      "role": null,
+      "selector": "#title",
+      "shadow": "none",
+      "tag": "h2",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 9,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        10,
+        77,
+        88.0625,
+        28
+      ],
+      "role": null,
+      "selector": "#title > em:nth-child(1)",
+      "shadow": "none",
+      "tag": "em",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 7,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        10,
+        174,
+        370,
+        20
+      ],
+      "role": null,
+      "selector": "#two > header:nth-child(1) > p:nth-child(3)",
+      "shadow": "none",
+      "tag": "p",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          1,
+          "solid",
+          "rgb(255, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 3,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        198,
+        390,
+        73
+      ],
+      "role": null,
+      "section": [
+        5,
+        4
+      ],
+      "selector": "#three",
+      "shadow": "none",
+      "tag": "section",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "heading": {
+        "fontSize": 24,
+        "fragments": [
+          [
+            10,
+            202,
+            110.765625,
+            28
+          ]
+        ],
+        "hardBreak": false,
+        "labelsSection": false,
+        "lineHeight": "26px",
+        "maxWidth": "none",
+        "truncated": false,
+        "width": 370,
+        "wrap": "wrap",
+        "writingMode": "horizontal-tb"
+      },
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 12,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        10,
+        203,
+        370,
+        26
+      ],
+      "role": null,
+      "selector": "#divided",
+      "shadow": "none",
+      "tag": "h2",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 12,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        10,
+        247,
+        370,
+        20
+      ],
+      "role": null,
+      "selector": "#three > p:nth-child(2)",
+      "shadow": "none",
+      "tag": "p",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 3,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        271,
+        390,
+        72
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(3) > div:nth-child(4)",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": true,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 15,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        271,
+        195,
+        72
+      ],
+      "role": null,
+      "section": [
+        4,
+        4
+      ],
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(3) > div:nth-child(4) > section:nth-child(1)",
+      "shadow": "none",
+      "tag": "section",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 16,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        10,
+        275,
+        175,
+        20
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(3) > div:nth-child(4) > section:nth-child(1) > p:nth-child(1)",
+      "shadow": "none",
+      "tag": "p",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": true,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 15,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        195,
+        271,
+        195,
+        72
+      ],
+      "role": null,
+      "section": [
+        4,
+        4
+      ],
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(3) > div:nth-child(4) > section:nth-child(2)",
+      "shadow": "none",
+      "tag": "section",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "heading": {
+        "fontSize": 24,
+        "fragments": [
+          [
+            205,
+            274,
+            16.015625,
+            28
+          ]
+        ],
+        "hardBreak": false,
+        "labelsSection": false,
+        "lineHeight": "26px",
+        "maxWidth": "none",
+        "truncated": false,
+        "width": 175,
+        "wrap": "wrap",
+        "writingMode": "horizontal-tb"
+      },
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 18,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        205,
+        275,
+        175,
+        26
+      ],
+      "role": null,
+      "selector": "#beside",
+      "shadow": "none",
+      "tag": "h2",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 18,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        205,
+        319,
+        175,
+        20
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > main:nth-child(3) > div:nth-child(4) > section:nth-child(2) > p:nth-child(2)",
+      "shadow": "none",
+      "tag": "p",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 3,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        344,
+        390,
+        119.90625
+      ],
+      "role": null,
+      "selector": "#panel",
+      "shadow": "none",
+      "tag": "x-panel",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          2,
+          "outset",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(239, 239, 239)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 21,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        343,
+        48.609375,
+        21
+      ],
+      "role": null,
+      "selector": "#panel >>> #inside",
+      "shadow": "none",
+      "tag": "button",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "heading": {
+        "fontSize": 24,
+        "fragments": [
+          [
+            0,
+            379.90625,
+            46.6875,
+            28
+          ],
+          [
+            0,
+            399.90625,
+            46.21875,
+            28
+          ],
+          [
+            0,
+            419.90625,
+            65.359375,
+            28
+          ],
+          [
+            0,
+            439.90625,
+            53.328125,
+            28
+          ]
+        ],
+        "hardBreak": true,
+        "lineHeight": "20px",
+        "maxWidth": "none",
+        "truncated": false,
+        "width": 390,
+        "wrap": "wrap",
+        "writingMode": "horizontal-tb"
+      },
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 21,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        383.90625,
+        390,
+        80
+      ],
+      "role": null,
+      "selector": "#panel >>> #hard",
+      "shadow": "none",
+      "tag": "h2",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": false,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 23,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        46.6875,
+        379.90625,
+        0,
+        28
+      ],
+      "role": null,
+      "selector": "#panel >>> #hard > br:nth-child(1)",
+      "shadow": "none",
+      "tag": "br",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": false,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 23,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        46.21875,
+        399.90625,
+        0,
+        28
+      ],
+      "role": null,
+      "selector": "#panel >>> #hard > br:nth-child(2)",
+      "shadow": "none",
+      "tag": "br",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": false,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 23,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        65.359375,
+        419.90625,
+        0,
+        28
+      ],
+      "role": null,
+      "selector": "#panel >>> #hard > br:nth-child(3)",
+      "shadow": "none",
+      "tag": "br",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(255, 255, 255)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 1,
+      "position": "fixed",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        0,
+        0,
+        390,
+        844
+      ],
+      "role": null,
+      "selector": "html:nth-child(1) > body:nth-child(2) > div:nth-child(4)",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "5"
+    }
+  ],
+  "schema": "eupal.measurement/1",
+  "scope": ":root",
+  "scroll": [
+    0,
+    0
+  ],
+  "viewport": [
+    390,
+    844
+  ]
+}

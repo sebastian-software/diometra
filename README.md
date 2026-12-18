@@ -14,9 +14,19 @@ For a visual workflow use one MCP process. Take a screenshot, locate the candida
 
 The binary ships the optional [Eupal skill](skills/eupal/SKILL.md). Run `eupal skill` to print its Markdown or use the skills/eupal directory with a skill manager. Installation and browser connections are separate. No styling rules or external configuration changes are included.
 
+## Compare widths and keyboard states
+
+Use [responsive views and reading instruments](docs/reading.md) for section spacing, heading wraps and keyboard focus. A single MCP call to `views` returns a screenshot ID and a measurement ID for each size. Ask for optional review hints with `attention` and pass an item's crop arguments to `crop` to see the original image with context.
+
+```sh
+eupal views demo 1440x900 390x844 320x800 --full-page > views.json
+eupal report views.json rhythm sectionHeading
+eupal attention views.json rhythm wrapping
+```
+
 ## Ask about a whole page
 
-Use the [four instruments](docs/instruments.md) to count nested surfaces, distinguish borders from dividers, separate inset and outer shadow layers, and find overlapping stacking contexts. Capture once with `eupal measure SESSION > page.json`. Read the summary with `eupal report page.json` or drill into one group with `eupal report page.json surfaces nestedFrame`. The MCP server keeps the Rust indexes between queries.
+Use the [four surface and stacking instruments](docs/instruments.md) to count nested surfaces, distinguish borders from dividers, separate inset and outer shadow layers, and find overlapping stacking contexts. Capture once with `eupal measure SESSION > page.json`. Read the summary with `eupal report page.json` or drill into one group with `eupal report page.json surfaces nestedFrame`. The MCP server keeps the Rust indexes between queries.
 
 ## Start with the recorded examples
 
@@ -106,7 +116,12 @@ The implementation is a small, sequential [stdio MCP](https://modelcontextprotoc
 
 | Tool | Example arguments | Result |
 | --- | --- | --- |
-| measure | {"scope":"main"} | Freeze the scope and return measurementId and four summaries. Omit scope for the document. |
+| views | {"sizes":[[1440,900],[390,844]],"fullPage":true} | Paired images and measurements by ID. |
+| crop | {"shotId":2,"region":{"x":0,"y":0,"width":200,"height":120}} | A frozen image region in PNG pixels. |
+| attention | {"measurementId":1,"shotId":2,"topics":["rhythm"]} | Optional review prompts and crop arguments. |
+| wrap_trial | {"selector":"h1","attention":true} | Temporarily vary the live heading’s font size and max-width. |
+| focus | {"key":"Tab"} | A live keyboard step with before and after screenshot IDs and pixel differences. Omit key to sample only. |
+| measure | {"scope":"main"} | Freeze the scope and return measurementId and seven summaries. Omit scope for the document. |
 | report | {"measurementId":1,"instrument":"elevation","group":"outer:ring"} | Page through frozen evidence. Omit group to list groups. |
 | screenshot | {} | PNG and frozen element bounds. Returns shotId. |
 | locate | {"shotId":1,"x":70,"y":110} | Candidates in original PNG pixels. |

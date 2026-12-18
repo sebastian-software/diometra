@@ -43,7 +43,7 @@ Locate reads frozen bounding boxes. Convert display coordinates to original PNG 
 
 The index uses weak references. A new inspect call reads the original element at the time of the request. Movement is allowed. A replaced, unavailable or detached target fails even when a new element matches an earlier selector. A framework can repurpose the same DOM node. Check context before assuming it represents the same item. Taking a screenshot samples geometry on either side of the image and rejects observed changes. Sampling cannot guarantee an atomic rendering or detect paint-only changes.
 
-Visible crops are computed locally from a viewport PNG. Chrome's clip mode can reset another CDP client's device emulation. Capture extending outside the viewport is restricted to DPR 1. Pinch zoom and negative document clip origins are unsupported. The requested raster is limited to 32 million estimated pixels. A full page can include fixed or sticky content whose location differs from the original viewport. No frame traversal or closed-root indexing.
+Visible crops are computed locally from a viewport PNG. Chrome's clip mode can reset another CDP client's device emulation. Eupal owns the device metrics during offscreen capture and restores the viewport afterward. Padded narrow rasters are cropped at the observed DPR. See [views and frozen crops](reading.md). Pinch zoom and negative document clip origins are unsupported. The requested raster is limited to 32 million estimated pixels. A full page can include fixed or sticky content whose location differs from the original viewport. No frame traversal or closed-root indexing.
 
 ## Revisit a measurement
 

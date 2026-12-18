@@ -1,6 +1,6 @@
 # Four questions about a rendered page
 
-Use `measure` once for a whole document or one unique scope. `report` answers questions about that moment. The Rust reducer builds four indexes over the same rows. The caller chooses what deserves attention.
+Use `measure` once for a whole document or one unique scope. `report` answers questions about that moment. These four indexes share rows with the [rhythm, wrapping and focus instruments](reading.md). The caller chooses what deserves attention.
 
 ## Reproduce the workflow
 
@@ -21,7 +21,7 @@ The CLI writes a versioned `eupal.measurement/1` snapshot. Each offline report r
 
 | MCP tool | Arguments | Evidence |
 | --- | --- | --- |
-| measure | `{}` | Summary across all four instruments and a measurementId |
+| measure | `{}` | Summary across all captured instruments and a measurementId |
 | report | `{"measurementId":1,"instrument":"borders"}` | Available groups with distinct element and occurrence counts |
 | report | `{"measurementId":1,"instrument":"borders","group":"frame","limit":3}` | Selectors and all four edges for the first three frames |
 | report | `{"measurementId":1,"instrument":"elevation","group":"inset:hardOffset"}` | Ordered shadow layers and their placement |

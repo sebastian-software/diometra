@@ -5,6 +5,9 @@
 | Component | Owns | Excludes |
 | --- | --- | --- |
 | core/src/lib.rs | Pure geometry, subpixel coordinates, finite inputs | Browser I/O, config, judgments |
+| core/src/reading.rs | Semantic groups, signed gaps and line widths | Browser access and stylistic decisions |
+| core/src/attention.rs | Optional, versioned prompts for review | User intent and conformance verdicts |
+| cli/src/browser/views.rs and interaction.rs | [Viewport changes, keyboard steps and explicit wrap trials](reading.md) | Autonomous navigation |
 | core/src/instruments.rs and shadow.rs | [Four measurement indexes](instruments.md), containment, shadow parsing and peer overlap | DOM, I/O, design policy |
 | cli/src/browser/measure.js and cli/src/measurement.rs | Composed traversal, versioned rows and paged evidence | Source resolution or browser access during replay |
 | cli/src/probe.js | Batched DOM geometry and selected resolved styles | Browser startup, screenshots, interactions |

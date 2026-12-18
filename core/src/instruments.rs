@@ -33,7 +33,7 @@ pub struct Group {
 pub struct Index(pub BTreeMap<String, Group>);
 
 impl Index {
-    fn add(&mut self, key: impl Into<String>, id: usize) {
+    pub(crate) fn add(&mut self, key: impl Into<String>, id: usize) {
         let group = self.0.entry(key.into()).or_default();
         group.occurrences += 1;
         if group.elements.last() != Some(&id) {

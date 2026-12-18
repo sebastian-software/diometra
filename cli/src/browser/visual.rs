@@ -27,6 +27,32 @@ pub struct Shot {
 }
 
 impl Shot {
+    pub fn crop(&self, region: &Value) -> Answer {
+        let mut area: Rect =
+            serde_json::from_value(region.clone()).map_err(|_| "invalid pixel region")?;
+        let view = Rect {
+            x: 0.,
+            y: 0.,
+            width: self.meta["width"].as_f64().unwrap(),
+            height: self.meta["height"].as_f64().unwrap(),
+        };
+        if area.x < 0.
+            || area.y < 0.
+            || area.width < 1.
+            || area.height < 1.
+            || area.x + area.width > view.width
+            || area.y + area.height > view.height
+        {
+            return Err("crop outside original image pixels".into());
+        }
+        let png = super::visual_crop::crop(&self.png, view, &mut area, 1.)?;
+        Ok(json!({"schema":"eupal.crop/1","sourcePixels":area,"pngBase64":png}))
+    }
+    pub fn export(self) -> Value {
+        let mut v = self.meta;
+        v["pngBase64"] = Value::String(self.png);
+        v
+    }
     pub fn locate(&self, x: f64, y: f64) -> Answer {
         if self.meta["indexed"] != true {
             return Err("screenshot has no spatial index".into());
@@ -67,6 +93,7 @@ impl Shot {
 }
 
 pub enum Target {
+    Active,
     Selector(String),
     Shot(String, usize),
     Note(u64),
@@ -124,32 +151,51 @@ impl Browser {
             && clip.y >= viewport.y
             && clip.x + clip.width <= viewport.x + viewport.width
             && clip.y + clip.height <= viewport.y + viewport.height;
-        let mut params = json!({"format":"png","fromSurface":true});
-        if !within {
-            if dpr != 1.0 {
-                return Err("offscreen capture at non-unit DPR may reset browser emulation, use a visible crop".into());
+        let capture = |b: &mut Browser| {
+            let mut params = json!({"format":"png","fromSurface":true});
+            if !within {
+                params["clip"] = json!(clip);
+                params["clip"]["scale"] = json!(1);
+                params["captureBeyondViewport"] = json!(true);
             }
-            params["clip"] = json!(clip);
-            params["clip"]["scale"] = json!(1);
-            params["captureBeyondViewport"] = json!(true)
-        }
-        let mut image = self.call("Page.captureScreenshot", params)?;
+            b.call("Page.captureScreenshot", params)
+        };
+        // A clip beyond the viewport can otherwise reset another CDP session's emulation.
+        let mut image = if within || self.in_views {
+            capture(self)?
+        } else {
+            self.with_viewports(|b| {
+                b.resize(viewport.width as u32, viewport.height as u32, dpr)?;
+                capture(b)
+            })?
+        };
         if self.on_array(&object, "function(){return this.check()}", Value::Null)? != true {
             return Err("geometry changed during screenshot, retry when stable".into());
         }
         let Value::String(png) = image["data"].take() else {
             return Err("missing PNG".into());
         };
-        let png = if within && clip != viewport {
-            super::visual_crop::crop(&png, viewport, &mut clip)?
+        let (w, h) = super::visual_crop::dimensions(&png)?;
+        let expected = (
+            (viewport.width * dpr).round() as u32,
+            (viewport.height * dpr).round() as u32,
+        );
+        let png = if within && (clip != viewport || (w, h) != expected) {
+            // Chrome can pad a narrow view to the native window's minimum width.
+            // Only trim a horizontal surplus when the other axis confirms the scale.
+            if h != expected.1 || w < expected.0 {
+                return Err("unexpected viewport raster, use views".into());
+            }
+            super::visual_crop::crop(&png, viewport, &mut clip, dpr)?
         } else {
             png
         };
-        let header = base64_simd::STANDARD
-            .decode_to_vec(png.get(..32).ok_or("short PNG")?)
-            .map_err(|_| "invalid PNG header")?;
-        let width = u32::from_be_bytes(header[16..20].try_into().unwrap());
-        let height = u32::from_be_bytes(header[20..24].try_into().unwrap());
+        let (width, height) = super::visual_crop::dimensions(&png)?;
+        if width.abs_diff((clip.width * dpr).round() as u32) > 1
+            || height.abs_diff((clip.height * dpr).round() as u32) > 1
+        {
+            return Err("raster dimensions disagree with clip and device scale".into());
+        }
         let Value::Array(boxes) = data["boxes"].take() else {
             return Err("invalid spatial index".into());
         };
@@ -165,7 +211,9 @@ impl Browser {
     }
     pub fn inspect(&mut self, target: Target, fields: &[String]) -> Answer {
         validate_fields(fields)?;
+        let active = matches!(target, Target::Active);
         let reply = match target {
+            Target::Active=>self.call("Runtime.evaluate",json!({"expression":"(()=>{let a=document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return a?.matches(':focus')?a:null})()"}))?,
             Target::Selector(sel) => {
                 let js = format!(
                     "(list=>list.length===1 ? list[0]:null)({}({}))",
@@ -188,6 +236,9 @@ impl Browser {
                 self.call("Runtime.evaluate", json!({"expression":js}))?
             }
         };
+        if active && reply["result"]["subtype"] == "null" {
+            return Ok(Value::Null);
+        }
         let object = reply["result"]["objectId"]
             .as_str()
             .filter(|_| reply["result"]["subtype"] == "node")

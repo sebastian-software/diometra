@@ -1,4 +1,4 @@
-((scope, select) => {
+((scope, select, readHeading) => {
   const roots = select(scope)
   if (roots.length !== 1) return {matches: roots.length}
   const rows = [], paths = new WeakMap(), ordinals = new WeakMap()
@@ -25,6 +25,34 @@
   }
   const composedParent = el => el.assignedSlot || el.parentElement || el.getRootNode().host
   const root = roots[0]
+  const section = 'section,article,fieldset,[role="region"],[role="group"]'
+  const heading = 'h1,h2,h3,h4,h5,h6,legend,[role="heading"]'
+  const chain = []
+  let active = document.activeElement
+  while (active) {
+    chain.push(path(active))
+    if (!active.shadowRoot?.activeElement) break
+    active = active.shadowRoot.activeElement
+  }
+  const focus = el => {
+    const r = el.getBoundingClientRect()
+    const samples = []
+    for (const [u,v] of [[.5,.5],[.1,.1],[.9,.1],[.1,.9],[.9,.9]]) {
+      const x=r.left+u*r.width, y=r.top+v*r.height
+      if (x<0 || y<0 || x>=innerWidth || y>=innerHeight) continue
+      let hit=document.elementFromPoint(x,y)
+      while (hit?.shadowRoot) {
+        const child=hit.shadowRoot.elementFromPoint(x,y)
+        if (!child || child===hit || child.getRootNode()!==hit.shadowRoot) break
+        hit=child
+      }
+      let inside=false
+      for (let node=hit;node;node=composedParent(node)) if (node===el) {inside=true;break}
+      samples.push({x,y,inside,hit:hit && path(hit)})
+    }
+    const c=getComputedStyle(el)
+    return {chain,focusVisible:el.matches(':focus-visible'),samples,outlineOffset:c.outlineOffset}
+  }
   let parentDisplay, blocked = false
   for (let a = root; composedParent(a); a = composedParent(a)) {
     const p = composedParent(a), s = getComputedStyle(p)
@@ -60,7 +88,23 @@
       const top = [':modal',':popover-open',':fullscreen'].filter(k => CSS.supports('selector('+k+')') && el.matches(k))
       const line = k => [parseFloat(c[k+'Width']), c[k+'Style'], c[k+'Color']]
       next = rows.length
+      const extra = {}
+      if (box && el.matches(section)) {
+        const trim = side => (parseFloat(c['padding'+side])||0)+(parseFloat(c['border'+side+'Width'])||0)
+        extra.section = [trim('Top'),trim('Bottom')]
+      }
+      if (box && el.matches(heading)) {
+        extra.heading = readHeading(el)
+        for(let owner=composedParent(el);owner;owner=composedParent(owner)) {
+          if (!owner.matches(section)) continue
+          extra.heading.labelsSection = !!el.id && owner.getRootNode()===el.getRootNode() &&
+            (owner.getAttribute('aria-labelledby')||'').split(/\s+/).includes(el.id)
+          break
+        }
+      }
+      if (el===active && el.matches(':focus')) extra.focus=focus(el)
       rows.push({
+        ...extra,
         parent, selector:path(el), tag:el.localName, role:el.getAttribute('role'),
         control:el.matches('button,input,textarea,select,summary,a[href],[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"]'),
         box, rect:[r.x,r.y,r.width,r.height], fill:c.backgroundColor, image:c.backgroundImage !== 'none',
@@ -77,5 +121,5 @@
     for (let i=children.length-1;i>=0;i--)
       stack.push([children[i], next, c.display === 'contents' ? display : c.display])
   }
-  return {schema:'eupal.measurement/1',scope,viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],rows}
+  return {schema:'eupal.measurement/1',readingVersion:1,scope,viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],rows}
 })
