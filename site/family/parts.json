@@ -7,8 +7,8 @@
     "guide": "<a id=\"guide\" href=\"https://github.com/sebastian-software/diometra/blob/main/docs/targets.md\" class=\"kr-9g0faf0 kr-out-9g0faf2\">Read the instrument guide</a>",
     "skill": "<a href=\"https://github.com/sebastian-software/diometra/blob/main/skills/diometra/SKILL.md\" class=\"kr-9g0faf0 kr-out-9g0faf2\">Read the agent skill</a>",
     "integration": "<a href=\"https://github.com/sebastian-software/diometra/blob/main/docs/inspector.md\" class=\"kr-9g0faf0 kr-out-9g0faf2\">Inspector setup and permissions</a>",
-    "stop1": "<p class=\"kr-h32hod2 station\" style=\"--kr-h32hod0:var(--dock)\"><span class=\"kr-h32hod3 kr-clay-h32hod7\"><span class=\"kr-h32hod5\" aria-hidden=\"true\">I</span><span class=\"kr-h32hod6\"><span class=\"kr-19wc5ep0\">Step 1, </span>Measure</span></span></p>",
-    "stop2": "<p class=\"kr-h32hod2 station\" style=\"--kr-h32hod0:var(--dock)\"><span class=\"kr-h32hod3 kr-clay-h32hod7\"><span class=\"kr-h32hod5\" aria-hidden=\"true\">II</span><span class=\"kr-h32hod6\"><span class=\"kr-19wc5ep0\">Step 2, </span>Inspect</span></span></p>",
-    "stop3": "<p class=\"kr-h32hod2 station\" style=\"--kr-h32hod0:var(--dock)\"><span class=\"kr-h32hod3 kr-clay-h32hod7\"><span class=\"kr-h32hod5\" aria-hidden=\"true\">III</span><span class=\"kr-h32hod6\"><span class=\"kr-19wc5ep0\">Step 3, </span>Repeat</span></span></p>"
+    "stop1": "<p class=\"kr-h32hod2 station\"><span class=\"kr-h32hod3 kr-clay-h32hod7\"><span class=\"kr-h32hod5\" aria-hidden=\"true\">I</span><span class=\"kr-h32hod6\"><span class=\"kr-19wc5ep0\">Step 1, </span>Measure</span></span></p>",
+    "stop2": "<p class=\"kr-h32hod2 station\"><span class=\"kr-h32hod3 kr-clay-h32hod7\"><span class=\"kr-h32hod5\" aria-hidden=\"true\">II</span><span class=\"kr-h32hod6\"><span class=\"kr-19wc5ep0\">Step 2, </span>Inspect</span></span></p>",
+    "stop3": "<p class=\"kr-h32hod2 station\"><span class=\"kr-h32hod3 kr-clay-h32hod7\"><span class=\"kr-h32hod5\" aria-hidden=\"true\">III</span><span class=\"kr-h32hod6\"><span class=\"kr-19wc5ep0\">Step 3, </span>Repeat</span></span></p>"
   }
 }

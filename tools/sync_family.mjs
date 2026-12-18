@@ -65,7 +65,7 @@ const parts = {
   integration:h(Sign,{href:docs+'inspector.md',direction:'out'},'Inspector setup and permissions')
 }
 for(const [i,[numeral,name]] of [['I','Measure'],['II','Inspect'],['III','Repeat']].entries()) {
-  parts['stop'+(i+1)] = h(StationLabel,{numeral,name,spoken:'Step '+(i+1)+', ',dock:'var(--dock)',className:'station'})
+  parts['stop'+(i+1)] = h(StationLabel,{numeral,name,spoken:'Step '+(i+1)+', ',className:'station'})
 }
 const html = Object.fromEntries(Object.entries(parts).map(([key,node])=>[
   key,renderToStaticMarkup(node,{identifierPrefix:key}).replace(/<link rel="preload"[^>]+>/g,'')
