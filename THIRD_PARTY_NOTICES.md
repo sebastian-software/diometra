@@ -33,3 +33,13 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+# Impeccable
+
+Copyright 2025 Paul Bakaus. Licensed under [Apache 2.0](LICENSES/impeccable.txt).
+
+The shadow parser in core/src/shadow.rs adapts split_shadow_layers,
+parse_shadow_layers and box_shadow_paints, including computed test examples, from
+[Impeccable engine-v0.1.54](https://github.com/pbakaus/impeccable/blob/08fbb290572705f31dd1f7f78eeeffedc21b619a/crates/foundation/src/css/measures.rs).
+Eupal uses a depth counter, reads computed px tokens, retains the original
+color and reports skipped, transparent and zero-extent layers separately.

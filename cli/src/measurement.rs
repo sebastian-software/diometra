@@ -1,0 +1,240 @@
+use eupal_core::{
+    Rect,
+    instruments::{self, Input, Line, Report},
+    shadow,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Row {
+    parent: Option<usize>,
+    selector: String,
+    tag: String,
+    role: Option<String>,
+    control: bool,
+    #[serde(rename = "box")]
+    has_box: bool,
+    rect: [f64; 4],
+    fill: String,
+    image: bool,
+    radii: [String; 4],
+    edges: [Line; 4],
+    outline: Line,
+    border_image: bool,
+    shadow: String,
+    z: String,
+    position: String,
+    item: bool,
+    triggers: Vec<String>,
+    top: Vec<String>,
+    overflow: [String; 2],
+}
+
+impl Row {
+    fn input(&self) -> Result<Input<'_>, String> {
+        let [x, y, w, h] = self.rect;
+        Ok(Input {
+            parent: self.parent,
+            rect: Rect::new(x, y, w, h).ok_or("invalid measurement rectangle")?,
+            has_box: self.has_box,
+            control: self.control,
+            fill: &self.fill,
+            image: self.image,
+            edges: &self.edges,
+            outline: &self.outline,
+            border_image: self.border_image,
+            shadow: &self.shadow,
+            position: &self.position,
+            z: &self.z,
+            item: self.item,
+            triggers: &self.triggers,
+            top: &self.top,
+            overflow: &self.overflow,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct Snapshot {
+    schema: String,
+    scope: String,
+    viewport: [f64; 2],
+    scroll: [f64; 2],
+    rows: Vec<Row>,
+}
+
+pub struct Measurement {
+    snapshot: Snapshot,
+    report: Report,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Query {
+    pub instrument: Option<String>,
+    pub group: Option<String>,
+    pub offset: Option<usize>,
+    pub limit: Option<usize>,
+}
+
+impl Measurement {
+    pub fn decode(v: Value) -> Result<Self, String> {
+        let snapshot: Snapshot = serde_json::from_value(v).map_err(|e| e.to_string())?;
+        if snapshot.schema != "eupal.measurement/1" {
+            return Err("unknown measurement schema".into());
+        }
+        let report = instruments::measure(
+            &snapshot
+                .rows
+                .iter()
+                .map(Row::input)
+                .collect::<Result<Vec<_>, _>>()?,
+        )?;
+        Ok(Self { snapshot, report })
+    }
+
+    pub fn summary(&self) -> Value {
+        let r = &self.report;
+        let (s, b, e, z) = (&r.surfaces, &r.borders, &r.elevation, &r.stacking);
+        let occurrences =
+            |index: &instruments::Index, k: &str| index.0.get(k).map_or(0, |g| g.occurrences);
+        json!({"schema":"eupal.report/1","scope":self.snapshot.scope,"viewport":self.snapshot.viewport,
+          "scroll":self.snapshot.scroll,"rows":r.facts.len(),"boxes":r.boxes,
+          "surfaces":{"elements":s.count("all"),"controls":s.count("control"),"nested":s.count("nested"),
+            "nestedFrames":s.count("nestedFrame"),"directNestedFrames":s.count("directNestedFrame"),"nestedFrameControls":s.count("nestedFrameControl"),
+            "maxDepth":r.facts.iter().map(|f|f.depth).max().unwrap_or(0),"combinations":s.distinct("combination:")},
+          "borders":{"elements":b.count("edges"),"edges":occurrences(b,"edges"),"frames":b.count("frame"),
+            "mixedFrames":b.count("mixedFrame"),"single":b.count("single"),"partial":b.count("partial"),
+            "outlines":b.count("outline"),"borderImages":b.count("borderImage"),"lines":b.distinct("line:")},
+          "elevation":{"elements":e.count("declared"),"candidates":e.count("candidate"),"recipes":e.distinct("recipe:"),
+            "layers":occurrences(e,"layers"),"unparsedLayers":occurrences(e,"unparsed"),"ringElements":e.count("ring"),
+            "insetElements":e.count("inset"),"outerElements":e.count("outer"),
+            "outerHardOffsetElements":e.count("outer:hardOffset"),"insetHardOffsetElements":e.count("inset:hardOffset"),"multiLayerElements":e.count("multiple")},
+          "stacking":{"contexts":z.count("contexts"),"numeric":z.count("numeric"),"values":z.distinct("z:"),
+            "inactiveZ":z.count("inactiveZ"),"topLayer":z.count("topLayer"),"underOverflow":z.count("underOverflow"),
+            "peerPairsChecked":r.pairs_checked,"overlappingPairs":r.overlaps,"truncated":r.truncated}})
+    }
+
+    fn reference(&self, id: usize) -> Value {
+        let row = &self.snapshot.rows[id];
+        json!({"id":id,"selector":row.selector,"rect":row.rect})
+    }
+
+    fn evidence(&self, instrument: &str, id: usize) -> Value {
+        let a = &self.snapshot.rows[id];
+        let f = &self.report.facts[id];
+        let mut v = self.reference(id);
+        v["tag"] = json!(a.tag);
+        v["role"] = json!(a.role);
+        v["control"] = json!(a.control);
+        v["facts"] = match instrument {
+            "surfaces" => {
+                json!({"depth":f.depth,"fill":a.fill,"image":a.image,"radii":a.radii,"edges":a.edges,
+                "shadow":a.shadow,"insets":f.insets,"enclosingFrame":f.enclosing_frame.map(|p|self.reference(p)),"enclosing":f.enclosing.map(|p|{
+                    let mut parent=self.reference(p);
+                    parent["radii"]=json!(self.snapshot.rows[p].radii);
+                    parent["control"]=json!(self.snapshot.rows[p].control);
+                    parent
+                })})
+            }
+            "borders" => {
+                json!({"edges":a.edges,"outline":a.outline,"borderImage":a.border_image,"radii":a.radii})
+            }
+            "elevation" => {
+                json!({"recipe":a.shadow,"layers":shadow::layers(&a.shadow).map(|(raw,l)|match l {
+                Some(l)=>json!({"x":l.x,"y":l.y,"blur":l.blur,"spread":l.spread,"inset":l.inset,"color":l.color,"kind":l.kind()}),
+                None=>json!({"unparsed":raw})
+            }).collect::<Vec<_>>()})
+            }
+            _ => json!({"z":a.z,"position":a.position,"flexOrGridItem":a.item,"reasons":f.reasons,
+                "parentContext":f.parent_context.map(|p|{
+                    let mut parent=self.reference(p);
+                    parent["z"]=json!(self.snapshot.rows[p].z);
+                    parent["reasons"]=json!(self.report.facts[p].reasons);
+                    parent
+                }),
+                "overflowAncestor":f.overflow_ancestor.map(|p|json!({"element":self.reference(p),"overflow":self.snapshot.rows[p].overflow})),
+                "overlapCount":f.overlaps.len(),"overlapExamples":f.overlaps.iter().take(5).map(|&(p,area)|
+                    json!({"peer":self.reference(p),"area":area,"z":self.snapshot.rows[p].z})).collect::<Vec<_>>()}),
+        };
+        v
+    }
+
+    pub fn query(&self, q: Query) -> Result<Value, String> {
+        let Some(name) = q.instrument else {
+            if q.group.is_some() || q.limit.is_some() || q.offset.is_some() {
+                return Err("choose an instrument".into());
+            }
+            return Ok(self.summary());
+        };
+        let index = match name.as_str() {
+            "surfaces" => &self.report.surfaces,
+            "borders" => &self.report.borders,
+            "elevation" => &self.report.elevation,
+            "stacking" => &self.report.stacking,
+            _ => return Err("choose surfaces, borders, elevation or stacking".into()),
+        };
+        let offset = q.offset.unwrap_or(0);
+        let limit = q.limit.unwrap_or(if q.group.is_some() { 5 } else { 25 });
+        if !(1..=100).contains(&limit) {
+            return Err("limit must be 1..100".into());
+        }
+        let mut v =
+            json!({"schema":"eupal.report/1","instrument":name,"offset":offset,"limit":limit});
+        if name == "stacking" {
+            v["overlapScanTruncated"] = json!(self.report.truncated);
+        }
+        if let Some(key) = q.group {
+            // The same exact key can disappear between captures.
+            let empty = instruments::Group::default();
+            let g = index.0.get(&key).unwrap_or(&empty);
+            v["observed"] = json!(!g.elements.is_empty());
+            v["group"] = json!(key);
+            v["total"] = json!(g.elements.len());
+            v["items"] = json!(
+                g.elements
+                    .iter()
+                    .skip(offset)
+                    .take(limit)
+                    .map(|&id| self.evidence(&name, id))
+                    .collect::<Vec<_>>()
+            );
+        } else {
+            v["total"] = json!(index.0.len());
+            let groups = index.0.iter().skip(offset).take(limit).map(|(key,g)| {
+                json!({"group":key,"elements":g.elements.len(),"occurrences":g.occurrences,"example":g.elements[0]})
+            });
+            v["items"] = Value::Array(groups.collect());
+        }
+        Ok(v)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> Value {
+        serde_json::from_str(include_str!("../../examples/instruments.json")).unwrap()
+    }
+    #[test]
+    fn invalid_parents_and_versions_do_not_replay() {
+        let mut v = fixture();
+        v["rows"][0]["parent"] = json!(0);
+        assert!(Measurement::decode(v).is_err());
+        let mut v = fixture();
+        v["schema"] = json!("eupal.measurement/2");
+        assert!(Measurement::decode(v).is_err());
+    }
+    #[test]
+    fn quadratic_overlap_work_is_bounded_and_flagged() {
+        let mut v = fixture();
+        let mut peer = v["rows"][8].clone();
+        peer["parent"] = Value::Null;
+        v["rows"] = Value::Array(vec![peer; 318]);
+        let m = Measurement::decode(v).unwrap();
+        assert_eq!(m.summary()["stacking"]["peerPairsChecked"], 50000);
+        assert_eq!(m.summary()["stacking"]["truncated"], true);
+    }
+}

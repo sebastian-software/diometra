@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 pub enum Record {
     Capture(Snapshot),
     Graph(Graph),
+    Measurement(Box<crate::measurement::Measurement>),
     Screenshot(Shot),
     Inspection(Value),
 }

@@ -115,6 +115,8 @@ fn stdio_server_handles_multiple_requests_without_starting_a_browser() {
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "eupal");
     let tools = replies[1]["result"]["tools"].as_array().unwrap();
     for name in [
+        "measure",
+        "report",
         "screenshot",
         "locate",
         "inspect",
@@ -134,4 +136,80 @@ fn stdio_server_handles_multiple_requests_without_starting_a_browser() {
     }
     assert_eq!(replies[2]["result"]["isError"], true);
     assert_eq!(replies[3]["id"], 4);
+}
+
+const UI: &str = "../examples/instruments.json";
+
+#[test]
+fn instrument_replay_separates_boxes_edges_and_layers() {
+    let v = run(&["report", UI]);
+    assert_eq!(v["boxes"], 12);
+    assert_eq!(v["borders"]["frames"], 2);
+    assert_eq!(v["borders"]["single"], 1);
+    assert_eq!(v["borders"]["edges"], 9);
+    assert_eq!(v["borders"]["outlines"], 1);
+    assert_eq!(v["elevation"]["recipes"], 1);
+    assert_eq!(v["elevation"]["layers"], 2);
+    let groups = run(&["report", UI, "borders"]);
+    let line = groups["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["group"] == "line:2px solid rgb(255, 0, 0)")
+        .unwrap();
+    assert_eq!(line["elements"], 2);
+    assert_eq!(line["occurrences"], 5);
+    let shadow = run(&["report", UI, "elevation", "outer:ring"]);
+    let layers = &shadow["items"][0]["facts"]["layers"];
+    assert_eq!(layers[0]["spread"], 2.0);
+    assert_eq!(layers[1]["inset"], true);
+    assert_eq!(layers[1]["kind"], "hardOffset");
+}
+
+#[test]
+fn slotted_control_has_distinct_surface_and_frame_ancestors() {
+    let r = run(&["report", UI, "surfaces", "nestedFrameControl"]);
+    let item = &r["items"][0];
+    assert_eq!(item["selector"], "#action");
+    assert_eq!(item["facts"]["enclosing"]["selector"], "#host >>> #surface");
+    assert_eq!(item["facts"]["enclosingFrame"]["selector"], "#panel");
+    assert_eq!(
+        run(&["report", UI, "surfaces", "nestedFrameOther"])["observed"],
+        false
+    );
+}
+
+#[test]
+fn only_compare_context_peers() {
+    let r = run(&["report", UI, "stacking", "overlap", "1", "1"]);
+    assert_eq!(r["total"], 2);
+    assert_eq!(r["items"].as_array().unwrap().len(), 1);
+    assert_eq!(r["items"][0]["selector"], "#b");
+    assert_eq!(r["items"][0]["facts"]["overlapExamples"][0]["area"], 600.0);
+    let nested = run(&["report", UI, "stacking", "z:9999"]);
+    assert_eq!(
+        nested["items"][0]["facts"]["parentContext"]["selector"],
+        "#a"
+    );
+    assert_eq!(nested["items"][0]["facts"]["overlapCount"], 0);
+    assert_eq!(
+        run(&["report", UI, "stacking", "inactiveZ"])["items"][0]["selector"],
+        "#line"
+    );
+    assert_eq!(
+        run(&["report", UI, "stacking", "topLayer"])["items"][0]["selector"],
+        "#pop"
+    );
+}
+
+#[test]
+fn reject_invalid_reports() {
+    for args in [
+        vec!["report", UI, "unknown"],
+        vec!["report", UI, "borders", "-", "0", "0"],
+        vec!["report", UI, "borders", "frame", "0", "101"],
+        vec!["report", "../examples/desktop.json"],
+    ] {
+        assert_eq!(invoke(&args).status.code(), Some(2));
+    }
 }

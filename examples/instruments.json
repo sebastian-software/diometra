@@ -1,0 +1,738 @@
+{
+  "rows": [
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          2,
+          "solid",
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "solid",
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "solid",
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "solid",
+          "rgb(255, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": null,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        8,
+        8,
+        1264,
+        213
+      ],
+      "role": null,
+      "selector": "#panel",
+      "shadow": "none",
+      "tag": "main",
+      "top": [],
+      "triggers": [
+        "isolation"
+      ],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        30,
+        30,
+        1220,
+        29
+      ],
+      "role": null,
+      "selector": "#host",
+      "shadow": "none",
+      "tag": "x-field",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(255, 255, 255)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 1,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        30,
+        30,
+        1220,
+        29
+      ],
+      "role": null,
+      "selector": "#host >>> #surface",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          1,
+          "dashed",
+          "rgb(0, 0, 255)"
+        ],
+        [
+          1,
+          "dashed",
+          "rgb(0, 0, 255)"
+        ],
+        [
+          1,
+          "dashed",
+          "rgb(0, 0, 255)"
+        ],
+        [
+          1,
+          "dashed",
+          "rgb(0, 0, 255)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        2,
+        "solid",
+        "rgb(0, 128, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 2,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        35,
+        35,
+        31.796875,
+        19
+      ],
+      "role": null,
+      "selector": "#action",
+      "shadow": "rgba(1, 2, 3, 0.2) 0px 0px 0px 2px, rgb(255, 0, 0) 0px -2px 0px 0px inset",
+      "tag": "button",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        30,
+        59,
+        1220,
+        18
+      ],
+      "role": null,
+      "selector": "#panel > details:nth-child(2)",
+      "shadow": "none",
+      "tag": "details",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": true,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 4,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        30,
+        59,
+        1220,
+        18
+      ],
+      "role": null,
+      "selector": "#panel > details:nth-child(2) > summary:nth-child(1)",
+      "shadow": "none",
+      "tag": "summary",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          2,
+          "solid",
+          "rgba(0, 0, 0, 0)"
+        ],
+        [
+          2,
+          "solid",
+          "rgba(0, 0, 0, 0)"
+        ],
+        [
+          2,
+          "solid",
+          "rgb(255, 0, 0)"
+        ],
+        [
+          2,
+          "solid",
+          "rgba(0, 0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 0,
+      "position": "static",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        30,
+        77,
+        1220,
+        22
+      ],
+      "role": null,
+      "selector": "#line",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "77"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "hidden",
+        "hidden"
+      ],
+      "parent": 0,
+      "position": "relative",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        30,
+        99,
+        1220,
+        100
+      ],
+      "role": null,
+      "selector": "#panel > div:nth-child(4)",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "auto"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 7,
+      "position": "absolute",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        30,
+        99,
+        40,
+        40
+      ],
+      "role": null,
+      "selector": "#a",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "3"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 8,
+      "position": "relative",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        30,
+        99,
+        40,
+        40
+      ],
+      "role": null,
+      "selector": "#inner",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "9999"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgba(0, 0, 0, 0)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "visible",
+        "visible"
+      ],
+      "parent": 7,
+      "position": "absolute",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        50,
+        109,
+        40,
+        40
+      ],
+      "role": null,
+      "selector": "#b",
+      "shadow": "none",
+      "tag": "div",
+      "top": [],
+      "triggers": [],
+      "z": "4"
+    },
+    {
+      "borderImage": false,
+      "box": true,
+      "control": false,
+      "edges": [
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ],
+        [
+          0,
+          "none",
+          "rgb(0, 0, 0)"
+        ]
+      ],
+      "fill": "rgb(255, 255, 255)",
+      "image": false,
+      "item": false,
+      "outline": [
+        3,
+        "none",
+        "rgb(0, 0, 0)"
+      ],
+      "overflow": [
+        "auto",
+        "auto"
+      ],
+      "parent": 0,
+      "position": "fixed",
+      "radii": [
+        "0px",
+        "0px",
+        "0px",
+        "0px"
+      ],
+      "rect": [
+        612,
+        275.5,
+        55.984375,
+        26
+      ],
+      "role": null,
+      "selector": "#pop",
+      "shadow": "none",
+      "tag": "div",
+      "top": [
+        ":popover-open"
+      ],
+      "triggers": [],
+      "z": "auto"
+    }
+  ],
+  "schema": "eupal.measurement/1",
+  "scope": "#panel",
+  "scroll": [
+    0,
+    0
+  ],
+  "viewport": [
+    1280,
+    577
+  ]
+}

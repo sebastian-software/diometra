@@ -1,5 +1,7 @@
-//! Geometry over viewport-relative bounding rectangles, in CSS pixels.
+//! Geometry and UI measurements over viewport-relative bounding rectangles, in CSS pixels.
 //! No browser, serialization, configuration or policy dependencies.
+pub mod instruments;
+pub mod shadow;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
     x: f64,

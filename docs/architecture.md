@@ -5,13 +5,15 @@
 | Component | Owns | Excludes |
 | --- | --- | --- |
 | core/src/lib.rs | Pure geometry, subpixel coordinates, finite inputs | Browser I/O, config, judgments |
+| core/src/instruments.rs and shadow.rs | [Four measurement indexes](instruments.md), containment, shadow parsing and peer overlap | DOM, I/O, design policy |
+| cli/src/browser/measure.js and cli/src/measurement.rs | Composed traversal, versioned rows and paged evidence | Source resolution or browser access during replay |
 | cli/src/probe.js | Batched DOM geometry and selected resolved styles | Browser startup, screenshots, interactions |
 | cli/src/browser.rs | One attached tab, CDP requests, CSS metadata | General automation, page navigation |
 | cli/src/css.rs | CSS evidence and offline cascade modules | Inferring provenance from equal pixel values |
 | cli/src/snapshot.rs | Versioned file types, validation and queries | Live browser access during replay |
 | cli/src/maps.rs | Map decoding and lookup of generated positions | Reading project files |
 | cli/src/css/graph.rs | [Token graph](tokens.md), ownership and lookup | Simulating edits |
-| cli/src/mcp.rs | Immutable records for captures, scans, screenshots and inspections, tool routing, stdin/stdout | Shared global browser state |
+| cli/src/mcp.rs | Immutable records for captures, scans, screenshots, measurements and inspections, tool routing, stdin/stdout | Shared global browser state |
 | cli/src/review.js | Explicit, temporary human feedback | Measurement policy, edits, autonomous actions |
 
 Keep these modules together until another consumer needs a separate crate. Skills own design expectations. Auditable policies such as project token conformance can consume the same data in a separate deterministic checker.
@@ -32,7 +34,7 @@ Browser support is capability-based in the proposed design. The implemented live
 
 ## What to extract from Impeccable
 
-This tree contains newly written code based on the earlier local prototype. No Impeccable sources or history have been imported. Use [engine-v0.1.54](https://github.com/pbakaus/impeccable/tree/engine-v0.1.54) as the comparison baseline. For each future port, record the upstream commit, path, changes and license notices, add a reference fixture, compare numeric output, then integrate the smallest independently testable function. Keep the original CLI out of the runtime dependency tree.
+The first port adapts shadow parsing and candidate checks from [measures.rs](https://github.com/pbakaus/impeccable/blob/08fbb290572705f31dd1f7f78eeeffedc21b619a/crates/foundation/src/css/measures.rs#L724-L905). See the [changes and license](../THIRD_PARTY_NOTICES.md#impeccable). Tests compare 13 upstream examples including negative spreads and transparent layers. Browser rows use computed CSS px. The upstream authored shorthand case without color falls outside this parser. Use [engine-v0.1.54](https://github.com/pbakaus/impeccable/tree/engine-v0.1.54) as the comparison baseline. For each future port, record the upstream commit, path, changes and license notices, add a reference fixture, compare numeric output, then integrate the smallest independently testable function. Keep the original CLI out of the runtime dependency tree.
 
 | Upstream | Candidate | Test before integrating | Leave behind |
 | --- | --- | --- | --- |

@@ -159,6 +159,18 @@ impl Browser {
         }
         Ok(r["result"]["value"].take())
     }
+    pub fn measure_scope(&mut self, scope: &str) -> Answer {
+        let v = self.eval(&format!(
+            "{}({},{})",
+            include_str!("browser/measure.js").trim(),
+            json!(scope),
+            include_str!("browser/select.js").trim()
+        ))?;
+        if let Some(matches) = v.get("matches") {
+            return Err(format!("expected one scope, matched {matches}"));
+        }
+        Ok(v)
+    }
     pub fn review(&mut self, action: &str) -> Answer {
         if !matches!(action, "start" | "list" | "stop") {
             return Err("unknown review action".into());

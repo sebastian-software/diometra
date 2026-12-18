@@ -28,12 +28,14 @@ fn tools() -> Value {
     let coord = json!({"type":"number","minimum":0});
     let rect = json!({"type":"object","properties":{"x":coord,"y":coord,"width":{"type":"number","minimum":1},"height":{"type":"number","minimum":1}},"required":["x","y","width","height"],"additionalProperties":false});
     json!({"tools":[
+        tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Returns a measurementId and four summaries.",json!({"scope":string}),json!([])),
+        tool("report","Read frozen summaries, list instrument groups, or page through a group's evidence. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking"]},"group":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
         tool("inspect","Measure live by selector, shotId + element, or active review noteId. Selector plus limit returns a list in document order (up to 50, no trace or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. trace:property adds CSS provenance.",json!({"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
         tool("read","Replay a stored inspection or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
-        tool("release","Free a stored inspection, screenshot, capture or scan. IDs are never reused in this session.",json!({"id":rev}),json!(["id"])),
+        tool("release","Free a stored inspection, screenshot, capture, measurement or scan. IDs are never reused in this session.",json!({"id":rev}),json!(["id"])),
         tool("capture","Add a snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
         tool("scan","Index CSS variable dependencies in the document including open shadow roots. Returns scanId independent of capture revisions.",json!({}),json!([])),
         tool("tokens","List observed tokens and edge counts by prefix.",json!({"scanId":rev,"prefix":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":500}}),json!(["scanId"])),
@@ -57,10 +59,38 @@ impl State {
     }
     fn tool(&mut self, name: &str, a: &Value) -> Result<Value, String> {
         let arg = |k: &str| a[k].as_str().ok_or_else(|| format!("expected string {k}"));
-        if matches!(name, "capture" | "scan" | "inspect" | "screenshot") {
+        if matches!(
+            name,
+            "measure" | "capture" | "scan" | "inspect" | "screenshot"
+        ) {
             self.store.room()?
         }
         match name {
+            "measure" => {
+                let scope = if a.get("scope").is_some() {
+                    arg("scope")?
+                } else {
+                    ":root"
+                };
+                let m =
+                    crate::measurement::Measurement::decode(self.connect()?.measure_scope(scope)?)?;
+                let summary = m.summary();
+                let id = self.store.insert(Record::Measurement(Box::new(m)))?;
+                return Ok(json!({"measurementId":id,"summary":summary}));
+            }
+            "report" => {
+                let Record::Measurement(m) = self.store.get(&a["measurementId"])? else {
+                    return Err("expected measurementId".into());
+                };
+                let mut args = a.clone();
+                args.as_object_mut()
+                    .ok_or("expected report arguments")?
+                    .remove("measurementId");
+                let mut result =
+                    m.query(serde_json::from_value(args).map_err(|e| e.to_string())?)?;
+                result["measurementId"] = a["measurementId"].clone();
+                return Ok(result);
+            }
             "screenshot" => {
                 let shot = self.connect()?.screenshot(a)?;
                 let mut reply = shot.meta.clone();
@@ -126,7 +156,7 @@ impl State {
                         v["inspectionId"] = a["id"].clone();
                         Ok(v)
                     }
-                    _ => Err("use show, trace, tokens or impact for that record".into()),
+                    _ => Err("use report, show, trace, tokens or impact for that record".into()),
                 };
             }
             "diff" => {

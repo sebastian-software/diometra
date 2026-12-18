@@ -4,7 +4,7 @@ Measure rendered UI and trace CSS declarations from a running Chromium tab. Keep
 
 Eupal is a working name shortened from [Eupalinos of Megara](https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/tunnel-of-eupalinos). His team excavated a water tunnel on Samos from both ends. Eupal looks at a UI from two directions, from a declared value to the screen and from a rendered element back to its CSS.
 
-This is a local Rust prototype. The workspace contains a geometry library with no dependencies and a command-line executable that also serves MCP over stdio. The binary embeds its browser probes. It does not install a browser or change application source files.
+This is a local Rust prototype. The workspace contains a measurement library with no dependencies and a command-line executable that also serves MCP over stdio. The binary embeds its browser probes. It does not install a browser or change application source files.
 
 ## Inspect only what you need
 
@@ -14,6 +14,10 @@ For a visual workflow use one MCP process. Take a screenshot, locate the candida
 
 The binary ships the optional [Eupal skill](skills/eupal/SKILL.md). Run `eupal skill` to print its Markdown or use the skills/eupal directory with a skill manager. Installation and browser connections are separate. No styling rules or external configuration changes are included.
 
+## Ask about a whole page
+
+Use the [four instruments](docs/instruments.md) to count nested surfaces, distinguish borders from dividers, separate inset and outer shadow layers, and find overlapping stacking contexts. Capture once with `eupal measure SESSION > page.json`. Read the summary with `eupal report page.json` or drill into one group with `eupal report page.json surfaces nestedFrame`. The MCP server keeps the Rust indexes between queries.
+
 ## Start with the recorded examples
 
 Use a current stable Rust toolchain. From this directory, run the following commands.
@@ -21,6 +25,7 @@ Use a current stable Rust toolchain. From this directory, run the following comm
 ```sh
 cargo build --locked
 cargo test --workspace --locked
+target/debug/eupal report examples/instruments.json stacking overlap
 target/debug/eupal relate examples/desktop.json title subtitle
 target/debug/eupal trace examples/styles.json title font-size
 target/debug/eupal uses examples/styles.json title --step
@@ -101,6 +106,8 @@ The implementation is a small, sequential [stdio MCP](https://modelcontextprotoc
 
 | Tool | Example arguments | Result |
 | --- | --- | --- |
+| measure | {"scope":"main"} | Freeze the scope and return measurementId and four summaries. Omit scope for the document. |
+| report | {"measurementId":1,"instrument":"elevation","group":"outer:ring"} | Page through frozen evidence. Omit group to list groups. |
 | screenshot | {} | PNG and frozen element bounds. Returns shotId. |
 | locate | {"shotId":1,"x":70,"y":110} | Candidates in original PNG pixels. |
 | inspect | {"shotId":1,"element":4,"fields":["typography","fonts"]} | Live fields and a new inspectionId. Also accepts selector or noteId. |
@@ -116,7 +123,7 @@ The implementation is a small, sequential [stdio MCP](https://modelcontextprotoc
 | impact | {"scanId":1,"token":"--hp-radius","limit":20} | Find consuming elements. Supply an owner to select a definition. |
 | review | {"action":"start"} | Install a local comment overlay. Use list to read or stop to return notes and remove it. |
 
-Use the IDs returned by the running server. The examples illustrate separate calls. Each screenshot, inspection, capture and scan gets its own immutable record. The process retains up to 64 records until explicitly released. A fresh acquisition leaves earlier records intact. Use CLI files for durable replay.
+Use the IDs returned by the running server. The examples illustrate separate calls. Each screenshot, inspection, capture, measurement and scan gets its own immutable record. The process retains up to 64 records until explicitly released. A fresh acquisition leaves earlier records intact. Use CLI files for durable replay.
 
 ## Comment on an element
 
