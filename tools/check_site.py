@@ -62,7 +62,7 @@ def check():
 
 
 if __name__ == "__main__":
-    m.browser("--engine", "chrome", "open", Path("target/site/index.html").resolve().as_uri())
+    m.browser("--engine", "chrome", "open", Path("target/site/playground/index.html").resolve().as_uri())
     try:
         with subprocess.Popen([m.exe, "mcp", m.session], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True) as m.server:

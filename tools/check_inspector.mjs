@@ -7,7 +7,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 
 export async function inspect({attach,call,until,events,url}) {
   const page=await attach((await call('Target.createTarget',{url})).targetId)
-  await until(()=>page('document.readyState==="complete" && !!document.querySelector("#inspect-page")'),'site')
+  await until(()=>page('document.readyState==="complete" && !!document.querySelector("#review")'),'site')
   const host='document.querySelector("diometra-inspector")'
   const root=host+'.shadowRoot'
   const click=id=>page(`${root}.getElementById("${id}").click()`)
@@ -15,7 +15,14 @@ export async function inspect({attach,call,until,events,url}) {
   assert.equal(await page('document.querySelector("link[rel=canonical]").href'),'https://diometra.dev/')
   assert.equal(await page('document.querySelector(".brand").textContent.trim()'),'Diometra')
   assert.ok(await page('document.querySelector(".brand img").naturalWidth > 0 && document.querySelector(".opening img").naturalWidth > 0'))
-  await until(()=>page('document.querySelector("#finding").textContent.includes("4 px of overlap")'),'first measurement')
+  assert.equal(await page('document.querySelectorAll("input, [role=tab], [data-inspect], diometra-inspector").length'),0)
+  assert.ok(await page('document.querySelector("#commands").textContent.includes("--headed")'))
+  assert.ok(await page('document.querySelector("#start").textContent.includes("diometra mcp demo")'))
+  assert.deepEqual(await page(`Promise.all([...document.querySelectorAll("#review img, #evidence img")].map(async img=>{
+    img.loading="eager"
+    await img.decode()
+    return img.naturalWidth
+  }))`),[1000,592,592])
   const offsets=await page(`[...document.querySelectorAll(".step .story")].map(story=>{
     const left=story.getBoundingClientRect().left
     return [".station > span","h2","h2 + p"].map(selector=>
@@ -26,11 +33,11 @@ export async function inspect({attach,call,until,events,url}) {
     const style=getComputedStyle(label)
     return style.backgroundImage==="none" && style.backgroundColor==="rgba(0, 0, 0, 0)" && style.boxShadow==="none"
   })`),'Section labels have no button surface')
-  await page('document.querySelector("#compare").click()')
-  assert.equal(await page('document.querySelector("#gap").value'), '8')
-  assert.match(await page('document.querySelector("#slip-result").textContent'),/just touch/)
-  await page('document.querySelector("#compare").click()')
-  assert.equal(await page('document.querySelector("#gap").value'), '4')
+  const playground=await page('document.querySelector("header a[href*=playground]").href')
+  assert.equal(playground,url+'playground/index.html')
+  await page.c('Page.navigate',{url:playground})
+  await until(()=>page('document.querySelector("#finding")?.textContent.includes("4 px of overlap")'),'first measurement')
+  assert.equal(await page('document.querySelector("link[rel=canonical]").href'),'https://diometra.dev/playground/')
   const width=await page('innerWidth')
   const supported=await page('!!document.modelContext?.registerTool')
   if (supported) await page.c('WebMCP.enable')
@@ -44,7 +51,7 @@ export async function inspect({attach,call,until,events,url}) {
   assert.equal((await stats())[2],2)
   await page('document.querySelector("#gap").value=8;document.querySelector("#gap").dispatchEvent(new Event("input"))')
   await until(async()=> (await stats())[2]===0,'new gap')
-  assert.equal(await page('document.getElementById("slip-gap").textContent'),'8 px')
+  assert.match(await page('document.querySelector("#finding").textContent'),/just touch/)
   if (supported) {
     const tool=await until(()=>events.find(e=>e.method==='WebMCP.toolsAdded')?.params.tools.find(t=>t.name==='diometra_summary'),'registration')
     const {invocationId}=await page.c('WebMCP.invokeTool',{frameId:tool.frameId,toolName:tool.name,input:{}})
@@ -74,7 +81,7 @@ export async function inspect({attach,call,until,events,url}) {
   assert.ok(await page('document.querySelector("header summary").getBoundingClientRect().width > 0'))
   await page('document.querySelector("header summary").click()')
   assert.equal(await page('document.querySelector("header details").open'),true)
-  await page('document.querySelector("header details a").click()')
+  await page(`document.querySelector('header details a[href="#workbench"]').click()`)
   assert.equal(await page('document.querySelector("header details").open'),false)
   await page('document.getElementById("t-rhythm").click()')
   assert.match(await page('document.querySelector("#question").textContent'),/belong together/)

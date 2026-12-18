@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Diometra — Browser playground</title>
+  <meta name="description" content="Try four live UI measurements. Use Diometra’s Rust CLI or MCP server to inspect rendered components in Chrome and replay the evidence locally.">
+  <link rel="canonical" href="https://diometra.dev/playground/">
+  <meta property="og:url" content="https://diometra.dev/playground/">
+  <meta property="og:title" content="Diometra — Browser playground">
+  <meta property="og:description" content="Measure spacing, heading wraps and Tab order on a rendered page. Try the instruments in your browser.">
+  <meta name="theme-color" content="#f3eee3">
+  <link rel="icon" href="asset:brand/mark-small-on-dark.svg">
+  <style>/* FAMILY */
+/* STYLE */</style>
+</head>
+<body id="top">
+  <a class="skip" href="#content">Skip to content</a>
+  <!-- family:labHeader -->
+  <main id="content">
+    <div class="lab-intro">
+      <p class="eyebrow">Diometra playground</p>
+      <h1>Try the instruments.</h1>
+      <p class="lead">Change one example at a time and see what Diometra measures. These four experiments run in your browser without an agent.</p>
+    </div>
+    <section class="step study" id="workbench" aria-labelledby="question">
+      <div class="story">
+        <!-- family:stop1 -->
+        <h2 id="question">How close is too close?</h2>
+        <p id="lesson">The buttons are 16 px wide. Draw a 24 px circle around the center of each one. The buttons sit apart, yet the circles overlap at the starting gap.</p>
+        <p id="experiment">Move the slider until the circles just touch. How much space did you need?</p>
+        <p class="note">Each instrument reads the example on this page. The same Rust code runs in the browser and the CLI.</p>
+      </div>
+      <section id="instruments" aria-label="Interactive instruments">
+        <div role="tablist" aria-label="Choose an instrument">
+          <button role="tab" id="t-spacing" aria-selected="true" aria-controls="spacing">Target spacing</button>
+          <button role="tab" id="t-rhythm" aria-selected="false" aria-controls="rhythm" tabindex="-1">Rhythm</button>
+          <button role="tab" id="t-wrap" aria-selected="false" aria-controls="wrap" tabindex="-1">Wrapping</button>
+          <button role="tab" id="t-order" aria-selected="false" aria-controls="order" tabindex="-1">Tab order</button>
+        </div>
+        <div id="spacing" role="tabpanel" aria-labelledby="t-spacing">
+          <div class="canvas">
+            <span class="scale">Enlarged view</span>
+            <a class="source" href="https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html" aria-label="Why 24 pixels? Read WCAG 2.5.8">Why 24 px? ↗</a>
+            <svg id="figure" viewBox="0 0 460 244" aria-hidden="true">
+              <g fill="none" stroke="currentColor">
+                <path id="guides" stroke-dasharray="3 4"/>
+                <path id="dimension"/>
+              </g>
+              <text id="distance" x="230" y="39" text-anchor="middle"></text>
+              <g id="left"><circle/><rect/><path d="M-15 0H15"/></g>
+              <g id="right"><circle/><rect/><path d="M-15 0H15 M0-15V15"/></g>
+              <text id="diameter" x="230" y="221" text-anchor="middle"></text>
+            </svg>
+            <button id="enlarge-minus" aria-label="Decrease gap by one pixel"></button>
+            <button id="enlarge-plus" aria-label="Increase gap by one pixel"></button>
+          </div>
+          <div class="control">
+            <label for="gap">Button gap</label><input id="gap" type="range" min="0" max="24" value="4"><output for="gap">4 px</output>
+          </div>
+          <div class="sample">Actual size <div id="pair"><button aria-label="Decrease gap">−</button><button aria-label="Increase gap">+</button></div>16 × 16 px each</div>
+        </div>
+        <div id="rhythm" role="tabpanel" aria-labelledby="t-rhythm" hidden>
+          <div class="canvas">
+            <div id="groups">
+              <section><h2>Notifications</h2><p>Choose when to receive updates.</p></section>
+              <section><h2>Privacy</h2><p>Manage who can see your profile.</p></section>
+            </div>
+          </div>
+          <div class="control"><label for="space">Section gap</label><input id="space" type="range" min="0" max="48" value="6"><output for="space"></output></div>
+          <p class="sample">Heading to description · 12 px</p>
+        </div>
+        <div id="wrap" role="tabpanel" aria-labelledby="t-wrap" hidden>
+          <div class="canvas"><h2 id="headline">A field guide to the night sky</h2></div>
+          <div class="control"><label for="size">Font size</label><input id="size" type="range" min="22" max="50" value="40"><output for="size"></output></div>
+          <p class="sample" id="widths"></p>
+        </div>
+        <div id="order" role="tabpanel" aria-labelledby="t-order" hidden>
+          <div class="canvas">
+            <div id="path">
+              <label>First name<input readonly value="Ada"></label>
+              <label>Last name<input readonly value="Lovelace"></label>
+              <label>City<input readonly value="London"></label>
+            </div>
+          </div>
+          <div class="control"><button id="begin">Start at first name</button><label><input type="checkbox" id="align"> Align order</label></div>
+          <p class="sample">Press Tab through the fields or tap them in order.</p>
+        </div>
+        <div class="readout">
+          <div role="status" aria-atomic="true"><strong id="finding">Loading instruments…</strong><p id="detail"></p></div>
+          <button id="reset" aria-label="Reset current instrument" title="Reset current instrument"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+        </div>
+        <noscript>Enable JavaScript and WebAssembly for the examples. The CLI instructions are below.</noscript>
+      </section>
+    </section>
+    <section class="step inspect" id="inspect" aria-labelledby="pick-title">
+      <figure class="detail">
+        <img src="asset:site/photos/detail.webp" width="800" height="600" alt="The point of a plumb bob hangs just above the mark on the stone." loading="lazy">
+        <figcaption>One point of reference makes a small difference visible.</figcaption>
+      </figure>
+      <div class="story">
+        <!-- family:stop2 -->
+        <h2 id="pick-title">Inspect this page.</h2>
+        <p>The optional Inspector measures target spacing, vertical rhythm and heading wraps on a running page. Open it and set the gap in <a href="#workbench" id="show-spacing">Target spacing</a> from 4 to 8 px. The intersection count drops from two to zero.</p>
+        <p>Choose <strong>Pick element</strong> to narrow the measurement to one part of the page. Tab order is a separate experiment.</p>
+        <div class="actions"><button type="button" id="inspect-page" data-inspect class="primary" aria-expanded="false">Open inspector</button></div>
+        <div class="install">
+          <p>In your own app, install the <a href="https://www.npmjs.com/package/@diometra/inspector">inspector</a> as a development dependency.</p>
+          <code>npm install -D @diometra/inspector</code>
+        </div>
+        <!-- family:integration -->
+      </div>
+    </section>
+    <section class="step start" id="start" aria-labelledby="run-title">
+      <div class="story">
+        <!-- family:stop3 -->
+        <h2 id="run-title">Check the same thing on your page.</h2>
+        <p>Choose an instrument above and the commands here follow your choice. Replace the local address with your app’s URL.</p>
+        <p>For an agent, use <code>diometra mcp demo</code> as the stdio command. The agent can inspect the same Chrome session and compare a new measurement with the saved one.</p>
+        <!-- family:skill -->
+      </div>
+      <div class="setup">
+        <p class="eyebrow">Local CLI <span id="recipe">Target spacing</span></p>
+        <div class="terminal">
+          <button id="copy">Copy commands</button>
+          <pre tabindex="0"><code id="commands">git clone https://github.com/sebastian-software/diometra
+cd diometra
+cargo install --locked --path cli
+agent-browser --session demo --engine chrome open http://localhost:3000
+diometra measure demo --targets &gt; page.json
+diometra report page.json targets intersection</code></pre>
+        </div>
+        <p class="fineprint">Requires stable Rust, Git, agent-browser and Chrome.</p>
+        <!-- family:guide -->
+      </div>
+    </section>
+  </main>
+  <div class="endpiece"><img src="asset:site/photos/chapter.webp" alt="A stone doorway on an olive terrace overlooking the sea." loading="lazy" width="1720" height="960"></div>
+  <!-- family:sender -->
+  <!-- family:labFooter -->
+  <script>/* APPLICATION */</script>
+  <script type="module">
+    /* INSPECTOR */
+    const buttons = [...document.querySelectorAll('[data-inspect]')]
+    function expanded(open) {
+      for (const button of buttons) button.setAttribute('aria-expanded', String(open))
+    }
+    for (const launch of buttons) launch.addEventListener('click', () => {
+      if (launch.getAttribute('aria-expanded') === 'true') return unmount()
+      const host = mount({webmcp:true})
+      expanded(true)
+      host.addEventListener('diometra-close', () => {
+        expanded(false)
+        launch.focus({preventScroll:true})
+      }, {once:true})
+      host.shadowRoot.getElementById('grip').focus({preventScroll:true})
+    })
+  </script>
+</body>
+</html>

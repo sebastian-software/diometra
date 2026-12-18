@@ -2,7 +2,7 @@
 
 | Where you are | How to start |
 | --- | --- |
-| Diometra demo | Build [the page](../site/README.md), open it and choose **Inspect this page**. Compare the 4 px and 8 px settings in the target spacing demo. |
+| Diometra playground | Open the [playground](https://diometra.dev/playground/#inspect) and choose **Open inspector**. Compare the 4 px and 8 px settings in the target spacing demo. |
 | App, component library or Storybook | [Install the inspector](../inspector/README.md) and call `mount()` on demand or use the development-only Vite plugin. |
 | Existing Chrome tab | [Load the extension](../extension/README.md) and click its toolbar action. Chrome can resize the viewport for a side panel. |
 | Disposable agent-browser session | Embed the inspector in the CLI using the build below. The command operates on the attached page until navigation. |

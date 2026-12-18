@@ -1,0 +1,91 @@
+.lab-intro {padding-top:calc(var(--kr-layout-island-room-bold) + 2rem);margin-inline:var(--kr-layout-inset)}
+.lab-intro h1 {font-size:clamp(2rem,4cqi,3.8rem)}
+.lab-intro .lead {max-width:59ch}
+.step.study {margin-top:3rem}
+@media (max-width:59.9375em) {
+  .lab-intro {max-width:38rem;margin-inline:auto;padding-inline:var(--kr-layout-edge)}
+}
+.inspect {grid-template-columns:46% 1fr;gap:12%}
+.detail {margin-left:calc(-1 * var(--kr-layout-inset))}
+.detail img {display:block;width:100%;height:auto}
+.detail figcaption {padding-left:var(--kr-layout-inset);font-style:italic}
+.inspect .actions {margin-block:1.55rem 1.05rem}
+.install {margin-block:1.75rem 1rem;padding-top:1.1rem;border-top:1px solid var(--line)}
+.install p {font-size:var(--kr-step--1)}
+.install code {display:block;padding:.6rem .8rem;background:var(--kr-texture-paper);font-size:var(--kr-step--2)}
+/* The four examples use CSS pixels deliberately, including at a fluid root size. */
+#instruments {background:var(--kr-texture-paper);box-shadow:var(--kr-shadow-paper);align-self:center}
+.control,.sample,.readout {display:flex;align-items:center}
+.readout,.control {justify-content:space-between}
+[role=tablist] {display:grid;grid-template-columns:1.38fr 1fr 1.18fr 1fr;gap:4px;padding:10px}
+[role=tab] {font-size:14px;font-weight:580;min-height:44px;border-radius:var(--kr-radius-chip)}
+[role=tab]:hover {background:var(--kr-color-clay-wash)}
+[aria-selected=true],[aria-selected=true]:hover {background:var(--kr-texture-clay);color:#fff}
+.canvas {min-height:clamp(270px,22vw,340px);display:grid;position:relative;place-items:center;background:radial-gradient(#c6bbab 0.85px,transparent 1px) center/16px 16px,var(--kr-color-stone);border-block:1px solid var(--line)}
+.source {position:absolute;z-index:1;right:14px;top:3px;padding:8px 4px;font-size:12px;font-weight:600;background:var(--kr-color-stone)}
+.scale {position:absolute;top:15px;left:18px;font-size:10px;letter-spacing:.06em;color:var(--muted)}
+#figure {width:100%;height:100%;position:absolute}
+.canvas>button {position:absolute;border-radius:14%}
+.canvas>button:hover {background:#ffffff1a}
+.canvas>button:active {background:#ffffff30}
+#figure text {fill:var(--ink);font:13px var(--mono)}
+#figure circle {fill:#a94b2920;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3}
+#figure.clear circle {fill:#5f6d3a18;stroke:var(--kr-color-green-text)}
+#figure rect {fill:var(--ink)}
+#figure g[id] path {stroke:#fff;stroke-width:4;stroke-linecap:round}
+.control {padding:19px 6% 0;font-size:15px;font-weight:580;gap:6%}
+.control input[type=range] {flex:1;min-width:44px;min-height:40px;cursor:ew-resize}
+.control output {min-width:66px;background:var(--kr-color-stone);text-align:center;border-radius:6px;padding:6px;font:14px var(--mono)}
+.sample {min-height:46px;justify-content:center;gap:12px;font:12px/1.45 var(--mono);color:var(--muted);padding:6px 12px 18px;text-align:center}
+#pair {display:flex;gap:4px}
+#pair button {width:16px;height:16px;font:14px/16px system-ui;color:#fff;background:var(--ink);border-radius:var(--kr-radius-chip)}
+#pair button:hover {background:var(--accent)}
+.readout {align-items:start;gap:10px;margin:0 6%;border-top:1px solid var(--line);padding:20px 0 22px;min-height:125px}
+.readout strong {display:block;font-weight:640;font-size:19px;letter-spacing:-.025em}
+.readout p {font-size:15px;color:var(--muted);margin-top:4px;text-wrap:pretty}
+#reset {width:40px;height:40px;flex:none;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center}
+#reset svg {width:19px}
+#groups,#headline,#path {background:#fffef9;border:1px solid var(--line);padding:18px 22px;border-radius:10px;width:min(90%,368px)}
+#groups {display:grid}
+#groups h2 {font-size:20px;line-height:26px;margin-bottom:12px}
+#groups p {font-size:14px;color:var(--muted);line-height:20px}
+#groups section:last-child {position:relative}
+#groups section:last-child:before {content:"";position:absolute;bottom:100%;background:var(--kr-color-clay-wash);width:100%;height:var(--gap)}
+#headline {font:400 40px var(--voice);line-height:1.04;letter-spacing:-.04em;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:.08em;text-decoration-thickness:1px;overflow-wrap:anywhere}
+#path {display:grid;gap:14px}
+#path label {display:grid;grid-template-columns:1fr 1.45fr;align-items:center;font-size:14px;gap:6px}
+#path input {min-width:0;border:1px solid #98ada2;border-radius:6px;padding:8px;background:#fff}
+#path:not(.aligned) label:nth-child(2) {order:1}
+#order .control label {min-height:44px;display:flex;align-items:center;gap:8px}
+#begin {font-size:14px}
+
+@media (max-width:72em) {
+  [role=tab] {font-size:13px}
+}
+@media (max-width:59.9375em) {
+  .inspect .detail {order:1;margin:0}
+  .detail figcaption {padding:0}
+  .detail img {aspect-ratio:1.9;object-fit:cover;object-position:center 65%}
+}
+@media (max-width:40em) {
+  [role=tablist] {grid-template-columns:1fr 1fr;padding:7px;gap:0}
+  .canvas {min-height:266px}
+  #spacing .canvas {min-height:218px}
+  #figure {top:8px}
+  #figure text {font-size:17px}
+  .scale {top:12px;font-size:9px}
+  .source {top:0;right:9px;font-size:11px}
+  .control {gap:10px;padding-top:12px;font-size:14px}
+  .control output {min-width:54px;font-size:13px}
+  #begin {padding:10px}
+  .sample {font-size:11px;gap:7px}
+  .readout strong {font-size:17px}
+  .readout p {font-size:14px}
+  #groups,#path,#headline {padding:12px}
+  #groups p {font-size:13px}
+  #path label {grid-template-columns:1fr 1.25fr}
+
+}
+@media(max-width:360px) {
+  #wrap .canvas,#rhythm .canvas {min-height:270px;padding-block:12px}
+}

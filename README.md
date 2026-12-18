@@ -1,12 +1,25 @@
 # [Diometra](https://diometra.dev/)
 
-**See what a screenshot leaves out.**
+**Visual UI review for coding agents.**
 
 Diometra is a Rust CLI and MCP server for frontend teams and coding agents. Compare what people see with the headings Chrome exposes, the names it gives form controls and the path the Tab key takes. When a layout looks wrong, trace the rendered values back to CSS.
 
+## Start with a screenshot
+
+[See a review of Diometra’s own homepage](https://diometra.dev/#review). A section label looked clickable. The agent compared its styling with a real link, measured the offset from its heading and checked the same area again after the edit.
+
+With Git, stable Rust, Chrome and agent-browser installed, run these commands from the repository root. Replace the URL with a local app you control.
+
+```sh
+cargo install --locked --path cli
+agent-browser --session demo --engine chrome --headed open http://localhost:3000
+```
+
+Set your agent’s stdio MCP command to `diometra` and its arguments to `["mcp", "demo"]`. Ask for a screenshot, a close look at one element and a proposed change. To point out a problem yourself, [leave a comment](#comment-on-an-element). The [inspection guide](docs/inspection.md) covers the individual MCP calls.
+
 ## Inspect your app during development
 
-Open the [floating inspector](docs/inspector.md) directly on the demo page or integrate [@diometra/inspector](inspector/README.md) with Vite. Its Shadow DOM controls leave the viewport width unchanged. Use `diometra mcp --snapshot FILE` to let a local agent compare explicitly saved measurements.
+Open the [floating inspector](docs/inspector.md) in the [playground](https://diometra.dev/playground/#inspect) or integrate [@diometra/inspector](inspector/README.md) with Vite. Its Shadow DOM controls leave the viewport width unchanged. Use `diometra mcp --snapshot FILE` to let a local agent compare explicitly saved measurements.
 
 ## Inspect the page you have open
 
@@ -14,7 +27,7 @@ Open the [floating inspector](docs/inspector.md) directly on the demo page or in
 
 ## Try four instruments in your browser
 
-[Build the interactive page](site/README.md) with stable Rust and Python. Move two buttons apart, adjust the space between sections, resize a heading or follow the Tab key. Each example uses Diometra’s Rust core compiled to WebAssembly.
+Open the [playground](https://diometra.dev/playground/) or [build it locally](site/README.md) with stable Rust and Python. Move two buttons apart, adjust the space between sections, resize a heading or follow the Tab key. Each example uses Diometra’s Rust core compiled to WebAssembly.
 
 For a first offline check, compare two 16 px buttons. With a 4 px gap their spacing circles overlap. The [target spacing guide](docs/targets.md) shows what changes at 8 px and how to inspect the actual hit samples.
 

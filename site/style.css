@@ -32,32 +32,19 @@ main {max-width:var(--kr-layout-page);margin-inline:auto;container-type:inline-s
   text-transform:uppercase;
 }
 h1 {
-  font:400 min(var(--kr-step-6),4.8cqi)/1.12 var(--kr-font-inscription);
+  font:400 min(var(--kr-step-6),4.45cqi)/1.12 var(--kr-font-inscription);
   text-transform:uppercase;letter-spacing:var(--kr-caps-inscription);
   margin:1.04rem 0 1.65rem;
 }
 h1 em {color:var(--accent);font-style:normal}
 .lead {font-size:var(--kr-step-1);line-height:1.55;letter-spacing:-.014em;text-wrap:pretty}
-.actions,.slip-detail,.slip .eyebrow,.setup .eyebrow {display:flex;align-items:center}
+.actions,.setup .eyebrow {display:flex;align-items:center}
 .actions {gap:.6rem 1.3rem;flex-wrap:wrap;margin-top:1.8rem}
 .actions>* {font-size:var(--kr-step-0);font-weight:550;min-height:2.8rem}
-.actions button:not(.primary),.slip-detail button {text-decoration:underline;text-underline-offset:.23em}
+.actions a:not(.primary) {display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:.23em}
 .primary,#begin {display:inline-flex;align-items:center;background:var(--accent);color:var(--kr-surface-on-accent);padding:.7rem 1.3rem;text-decoration:none}
 .primary:hover,#begin:hover {background:var(--kr-surface-accent-hover);color:var(--kr-surface-on-accent)}
 .fineprint,figure figcaption:not(.slip) {font-size:var(--kr-step--1);color:var(--muted);margin-top:1rem}
-.portrait {position:relative;margin:2.55rem min(calc((100cqi - 100vw)/2 - var(--kr-layout-inset)),0px) 0 0;max-width:54rem}
-.portrait>img {width:100%;height:clamp(29rem,43cqi,35rem);object-fit:cover;object-position:49% 48%;display:block}
-.slip {
-  position:absolute;bottom:-3.5rem;left:-4.2rem;z-index:1;
-  width:min(28rem,73%);padding:1.1rem 1.45rem 1.2rem;
-  background:var(--kr-texture-paper);box-shadow:var(--kr-shadow-paper);
-  transform:rotate(-1.25deg)
-}
-.slip .eyebrow,.slip-detail,.setup .eyebrow {justify-content:space-between;gap:.5rem}
-.slip .eyebrow span,.setup .eyebrow span {color:var(--muted)}
-.sentence {font:italic 400 var(--kr-step-3)/1.28 var(--voice);margin-top:.34rem}
-.slip-detail {margin-top:.5rem;border-top:1px solid var(--line);padding-top:.45rem;color:var(--muted);font-size:var(--kr-step--1)}
-.slip-detail button {flex:none;min-height:2rem;color:var(--kr-color-clay-deep);font-weight:550}
 .step {margin-block:clamp(8rem,11cqi,10rem);scroll-margin-top:1.2rem}
 .station {min-height:0;margin-bottom:.8rem}
 .station > span {
@@ -71,96 +58,36 @@ h1 em {color:var(--accent);font-style:normal}
 .story h2 {font:400 var(--kr-step-3)/1.2 var(--voice);letter-spacing:-.01em;text-wrap:balance;margin:0 0 1.05rem}
 .story p:not(.station) {margin-bottom:1.05rem;text-wrap:pretty}
 .note {font:italic 400 var(--kr-step-1)/1.42 var(--voice);color:var(--kr-color-green-text);padding-top:.65rem}
-.inspect {grid-template-columns:46% 1fr;gap:12%}
-.detail {margin-left:calc(-1 * var(--kr-layout-inset))}
-.detail img {display:block;width:100%;height:auto}
-.detail figcaption {padding-left:var(--kr-layout-inset);font-style:italic}
-.inspect .actions {margin-block:1.55rem 1.05rem}
-.install {margin-block:1.75rem 1rem;padding-top:1.1rem;border-top:1px solid var(--line)}
-.install p {font-size:var(--kr-step--1)}
-.install code {display:block;padding:.6rem .8rem;background:var(--kr-texture-paper);font-size:var(--kr-step--2)}
 .setup {align-self:center}
+.setup .eyebrow {justify-content:space-between;gap:.5rem}
+.setup .eyebrow span {color:var(--muted)}
 .setup .eyebrow {margin-bottom:.55rem}
 .terminal {background:var(--kr-texture-wax);border:.4rem solid var(--kr-color-wood);padding:.65rem 1.15rem 1.45rem;color:var(--kr-color-wax-ink);box-shadow:var(--kr-shadow-card)}
 #copy {display:block;margin-left:auto;font-size:var(--kr-step--1);min-height:2rem;text-decoration:underline;text-underline-offset:.25em}
 #copy:hover {color:white}
 code {font:400 var(--kr-step--1)/1.7 var(--mono);overflow-wrap:anywhere}
+.story a:not(.primary),.fineprint a {text-underline-offset:.2em}
 .story code {background:var(--kr-color-note);padding:.1em .3em}
 pre {white-space:pre-wrap;overflow-wrap:anywhere}
 .setup .fineprint {margin-bottom:.7rem}
 .start {margin-bottom:7rem}
 .endpiece img {width:100%;height:clamp(15rem,34vw,36rem);object-fit:cover;object-position:center 46%;display:block}
 
-/* The four examples use CSS pixels deliberately, including at a fluid root size. */
-#instruments {background:var(--kr-texture-paper);box-shadow:var(--kr-shadow-paper);align-self:center}
-.control,.sample,.readout {display:flex;align-items:center}
-.readout,.control {justify-content:space-between}
-[role=tablist] {display:grid;grid-template-columns:1.38fr 1fr 1.18fr 1fr;gap:4px;padding:10px}
-[role=tab] {font-size:14px;font-weight:580;min-height:44px;border-radius:var(--kr-radius-chip)}
-[role=tab]:hover {background:var(--kr-color-clay-wash)}
-[aria-selected=true],[aria-selected=true]:hover {background:var(--kr-texture-clay);color:#fff}
-.canvas {min-height:clamp(270px,22vw,340px);display:grid;position:relative;place-items:center;background:radial-gradient(#c6bbab 0.85px,transparent 1px) center/16px 16px,var(--kr-color-stone);border-block:1px solid var(--line)}
-.source {position:absolute;z-index:1;right:14px;top:3px;padding:8px 4px;font-size:12px;font-weight:600;background:var(--kr-color-stone)}
-.scale {position:absolute;top:15px;left:18px;font-size:10px;letter-spacing:.06em;color:var(--muted)}
-#figure {width:100%;height:100%;position:absolute}
-.canvas>button {position:absolute;border-radius:14%}
-.canvas>button:hover {background:#ffffff1a}
-.canvas>button:active {background:#ffffff30}
-#figure text {fill:var(--ink);font:13px var(--mono)}
-#figure circle {fill:#a94b2920;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3}
-#figure.clear circle {fill:#5f6d3a18;stroke:var(--kr-color-green-text)}
-#figure rect {fill:var(--ink)}
-#figure g[id] path {stroke:#fff;stroke-width:4;stroke-linecap:round}
-.control {padding:19px 6% 0;font-size:15px;font-weight:580;gap:6%}
-.control input[type=range] {flex:1;min-width:44px;min-height:40px;cursor:ew-resize}
-.control output {min-width:66px;background:var(--kr-color-stone);text-align:center;border-radius:6px;padding:6px;font:14px var(--mono)}
-.sample {min-height:46px;justify-content:center;gap:12px;font:12px/1.45 var(--mono);color:var(--muted);padding:6px 12px 18px;text-align:center}
-#pair {display:flex;gap:4px}
-#pair button {width:16px;height:16px;font:14px/16px system-ui;color:#fff;background:var(--ink);border-radius:var(--kr-radius-chip)}
-#pair button:hover {background:var(--accent)}
-.readout {align-items:start;gap:10px;margin:0 6%;border-top:1px solid var(--line);padding:20px 0 22px;min-height:125px}
-.readout strong {display:block;font-weight:640;font-size:19px;letter-spacing:-.025em}
-.readout p {font-size:15px;color:var(--muted);margin-top:4px;text-wrap:pretty}
-#reset {width:40px;height:40px;flex:none;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center}
-#reset svg {width:19px}
-#groups,#headline,#path {background:#fffef9;border:1px solid var(--line);padding:18px 22px;border-radius:10px;width:min(90%,368px)}
-#groups {display:grid}
-#groups h2 {font-size:20px;line-height:26px;margin-bottom:12px}
-#groups p {font-size:14px;color:var(--muted);line-height:20px}
-#groups section:last-child {position:relative}
-#groups section:last-child:before {content:"";position:absolute;bottom:100%;background:var(--kr-color-clay-wash);width:100%;height:var(--gap)}
-#headline {font:400 40px var(--voice);line-height:1.04;letter-spacing:-.04em;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:.08em;text-decoration-thickness:1px;overflow-wrap:anywhere}
-#path {display:grid;gap:14px}
-#path label {display:grid;grid-template-columns:1fr 1.45fr;align-items:center;font-size:14px;gap:6px}
-#path input {min-width:0;border:1px solid #98ada2;border-radius:6px;padding:8px;background:#fff}
-#path:not(.aligned) label:nth-child(2) {order:1}
-#order .control label {min-height:44px;display:flex;align-items:center;gap:8px}
-#begin {font-size:14px}
-
 @media (max-width:72em) {
   .opening {grid-template-columns:42% 1fr;gap:4%}
   .actions {gap:.6rem 1rem}
   .actions>* {font-size:var(--kr-step--1)}
   .primary {padding-inline:1rem}
-  .slip {width:86%;left:-1.8rem}
   .study,.start {grid-template-columns:42% 1fr;gap:4%}
-  [role=tab] {font-size:13px}
 }
 @media (max-width:59.9375em) {
   .opening,.step {display:flex;flex-direction:column;gap:2.2rem;margin-inline:auto;max-width:38rem;padding-inline:var(--kr-layout-edge)}
   .opening {padding-top:calc(var(--kr-layout-island-room-bold) + 1.65rem)}
   .opening>* , .step>* {width:100%;min-width:0}
-  .portrait {margin:0;width:calc(100% + 2 * var(--kr-layout-edge));align-self:center}
-  .portrait>img {height:auto;aspect-ratio:3/2}
-  .slip {left:var(--kr-layout-edge);width:min(63%,26rem)}
   h1 {font-size:min(10.3vw,3.8rem);margin-block:1rem}
   .actions {margin-top:1.45rem}
   .step {margin-block:6rem}
-  .study {margin-top:9rem}
   .story p:last-child {margin-bottom:0}
-  .inspect .detail {order:1;margin:0}
-  .detail figcaption {padding:0}
-  .detail img {aspect-ratio:1.9;object-fit:cover;object-position:center 65%}
 }
 @media (max-width:40em) {
   .step {gap:1.35rem}
@@ -168,35 +95,12 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere}
   .lead {font-size:1.05rem}
   .actions {gap:.5rem .85rem}
   .primary {padding-inline:.85rem}
-  .portrait {margin-bottom:3rem}
-  .slip {bottom:-6.6rem;width:calc(100% - 2 * var(--kr-layout-edge));padding:.85rem 1rem}
-  .slip .eyebrow {font-size:.61rem}
-  .sentence {font-size:clamp(1.25rem,6.1vw,1.65rem)}
-  .slip-detail {font-size:.8rem}
   .note {font-size:1.05rem}
   .terminal {padding-inline:.85rem}
-  [role=tablist] {grid-template-columns:1fr 1fr;padding:7px;gap:0}
-  .canvas {min-height:266px}
-  #spacing .canvas {min-height:218px}
-  #figure {top:8px}
-  #figure text {font-size:17px}
-  .scale {top:12px;font-size:9px}
-  .source {top:0;right:9px;font-size:11px}
-  .control {gap:10px;padding-top:12px;font-size:14px}
-  .control output {min-width:54px;font-size:13px}
-  #begin {padding:10px}
-  .sample {font-size:11px;gap:7px}
-  .readout strong {font-size:17px}
-  .readout p {font-size:14px}
-  #groups,#path,#headline {padding:12px}
-  #groups p {font-size:13px}
-  #path label {grid-template-columns:1fr 1.25fr}
-
   code {font-size:13px}
 }
 @media(max-width:360px) {
   .actions>* {font-size:.81rem}
   .actions {gap:.6rem}
   .primary {padding-inline:.62rem}
-  #wrap .canvas,#rhythm .canvas {min-height:270px;padding-block:12px}
 }

@@ -34,38 +34,49 @@ const {Header, Lockup, StationLabel, Sender, Footer, GitHubMark, Sign} =
   await import(pathToFileURL(load.resolve('kerameikos/ui')))
 const repo = 'https://github.com/sebastian-software/diometra'
 const docs = repo+'/blob/main/docs/'
-const lockup = size => h(Lockup, {
-  name:'Diometra', label:'Diometra home', href:'#top', size,
+const lockup = (size,href='#top') => h(Lockup, {
+  name:'Diometra', label:'Diometra home', href, size,
   className:size==='header'?'brand':undefined, emblem:'asset:brand/mark-on-dark.svg'
 })
 const link = (label,href) => ({label,href})
-const parts = {
-  header:h(Header,{
-    island:'bold',lockup:lockup('header'),navLabel:'Diometra',
-    links:[link('Instruments','#workbench'),link('Inspector','#inspect'),link('Get started','#start'),link('Docs',repo+'#readme')],
+const homeLinks = [link('The review','#review'),link('Get started','#start'),link('Playground','playground/')]
+const labLinks = [link('Instruments','#workbench'),link('Inspector','#inspect'),link('CLI','#start')]
+const header = (home,links) => h(Header,{
+    island:'bold',lockup:lockup('header',home),navLabel:'Diometra',
+    links:[...links,link('Docs',repo+'#readme')],
     github:{href:repo}
-  }),
+  })
+const footer = (home,links) => h(Footer,{
+    lockup:lockup('footer',home),line:'Visual UI review for coding agents.',
+    family:h('a',{href:'https://kerameikos.design/'},'Part of the Kerameikos product family'),
+    columns:[
+      {title:'Product',links},
+      {title:'Project',links:[{...link('GitHub',repo),icon:h(GitHubMark)},link('Agent skill',repo+'/blob/main/skills/diometra/SKILL.md'),link('Design decisions',docs+'adr/README.md')]}
+    ],
+    copyright:'© 2026 Sebastian Software GmbH',
+    legal:[link('Imprint','https://sebastian-software.com/imprint'),link('Privacy','https://sebastian-software.com/privacy')]
+  })
+const parts = {
+  header:header('#top',homeLinks),
+  labHeader:header('../',[link('Home','../'),...labLinks]),
   sender:h(Sender,{
     statement:'Sebastian Software builds and maintains Diometra. For help bringing UI measurements into your development workflow, talk to Sebastian Consulting.',
     software:{link:link('Open-source projects','https://oss.sebastian-software.com/')},
     consulting:{note:'TypeScript, React, Rust, and agentic software development.',link:link('Work with us','https://sebastian-consulting.com/')}
   }),
-  footer:h(Footer,{
-    lockup:lockup('footer'),line:'Tools for measuring rendered interfaces in the browser.',
-    family:h('a',{href:'https://kerameikos.design/'},'Part of the Kerameikos product family'),
-    columns:[
-      {title:'Product',links:[link('Instruments','#workbench'),link('Live inspector','#inspect'),link('Get started','#start')]},
-      {title:'Project',links:[{...link('GitHub',repo),icon:h(GitHubMark)},link('Agent skill',repo+'/blob/main/skills/diometra/SKILL.md'),link('Design decisions',docs+'adr/README.md')]}
-    ],
-    copyright:'© 2026 Sebastian Software GmbH',
-    legal:[link('Imprint','https://sebastian-software.com/imprint'),link('Privacy','https://sebastian-software.com/privacy')]
-  }),
+  footer:footer('#top',homeLinks),
+  labFooter:footer('../',labLinks),
   guide:h(Sign,{href:docs+'targets.md',id:'guide',direction:'out'},'Read the instrument guide'),
   skill:h(Sign,{href:repo+'/blob/main/skills/diometra/SKILL.md',direction:'out'},'Read the agent skill'),
   integration:h(Sign,{href:docs+'inspector.md',direction:'out'},'Inspector setup and permissions')
 }
-for(const [i,[numeral,name]] of [['I','Measure'],['II','Inspect'],['III','Repeat']].entries()) {
-  parts['stop'+(i+1)] = h(StationLabel,{numeral,name,spoken:'Step '+(i+1)+', ',className:'station'})
+for (const [keys,labels] of [
+  [['observe','measure','connect'],['Observe','Measure and verify','Get started']],
+  [['stop1','stop2','stop3'],['Measure','Inspect','Repeat']]
+]) {
+  keys.forEach((key,i) => {
+    parts[key] = h(StationLabel,{numeral:['I','II','III'][i],name:labels[i],spoken:'Step '+(i+1)+', ',className:'station'})
+  })
 }
 const html = Object.fromEntries(Object.entries(parts).map(([key,node])=>[
   key,renderToStaticMarkup(node,{identifierPrefix:key}).replace(/<link rel="preload"[^>]+>/g,'')

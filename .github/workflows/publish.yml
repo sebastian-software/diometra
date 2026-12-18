@@ -87,6 +87,7 @@ jobs:
             target/publish-inspector.sh
             target/diometra-inspector.js
             target/site/index.html
+            target/site/playground/index.html
             target/skills/diometra/SKILL.md
       - name: Package the tested site for GitHub Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.verify_published
