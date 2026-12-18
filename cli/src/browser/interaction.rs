@@ -55,7 +55,7 @@ impl Browser {
         Ok(shot)
     }
 
-    fn send_key(&mut self, key: &str) -> Result<(), String> {
+    pub(super) fn send_key(&mut self, key: &str) -> Result<(), String> {
         let (name, code, modifiers) = match key {
             "Tab" => ("Tab", 9, 0),
             "Shift+Tab" => ("Tab", 9, 8),

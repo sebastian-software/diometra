@@ -1,7 +1,9 @@
 //! A single attached tab. No navigation or process management.
 mod interaction;
+mod labels;
 mod page;
 mod sources;
+pub mod tab_order;
 pub mod views;
 pub mod visual;
 mod visual_crop;
@@ -165,11 +167,12 @@ impl Browser {
     }
     pub fn measure_scope(&mut self, scope: &str) -> Answer {
         let v = self.eval(&format!(
-            "{}({},{},{})",
+            "{}({},{},{},{})",
             include_str!("browser/measure.js").trim(),
             json!(scope),
             include_str!("browser/select.js").trim(),
-            include_str!("browser/heading.js").trim()
+            include_str!("browser/heading.js").trim(),
+            include_str!("browser/path.js").trim()
         ))?;
         if let Some(matches) = v.get("matches") {
             return Err(format!("expected one scope, matched {matches}"));

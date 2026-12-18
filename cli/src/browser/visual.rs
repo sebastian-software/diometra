@@ -252,11 +252,11 @@ impl Browser {
         if !(1..=50).contains(&limit) {
             return Err("limit must be 1..50".into());
         }
-        if fields
-            .iter()
-            .any(|f| f.starts_with("trace:") || f == "accessibility")
-        {
-            return Err("use a single target for provenance or accessibility".into());
+        if fields.iter().any(|f| {
+            f.starts_with("trace:")
+                || matches!(f.as_str(), "accessibility" | "labels" | "labels:attention")
+        }) {
+            return Err("use a single target for provenance, labels or accessibility".into());
         }
         let group = format!("eupal-list-{}", self.id);
         let expression = format!(
@@ -332,20 +332,34 @@ impl Browser {
             .filter_map(|s| s.strip_prefix("trace:"))
             .collect();
         let wants = |field: &str| fields.iter().any(|f| f == field);
-        if wants("fonts") || wants("accessibility") || !traces.is_empty() {
+        let labels = wants("labels") || wants("labels:attention");
+        if wants("fonts") || wants("accessibility") || labels || !traces.is_empty() {
             self.call("DOM.getDocument", json!({"depth":0}))?;
             let node = self.call("DOM.requestNode", json!({"objectId":object}))?;
             if wants("fonts") {
                 measured["fonts"] =
                     self.call("CSS.getPlatformFontsForNode", node.clone())?["fonts"].take();
             }
-            if wants("accessibility") {
+            if wants("accessibility") || labels {
+                let evidence = if labels {
+                    Some(self.label_evidence(object)?)
+                } else {
+                    None
+                };
                 let ax = self.call(
                     "Accessibility.getPartialAXTree",
                     json!({"nodeId":node["nodeId"],"fetchRelatives":false}),
                 )?;
                 let a = &ax["nodes"][0];
-                measured["accessibility"] = json!({"name":a["name"]["value"],"role":a["role"]["value"],"ignored":a["ignored"]});
+                if let Some(first) = evidence {
+                    if self.label_evidence(object)? != first {
+                        return Err("label evidence changed during inspection".into());
+                    }
+                    measured["labels"] = super::labels::finish(first, a, wants("labels:attention"));
+                }
+                if wants("accessibility") {
+                    measured["accessibility"] = json!({"name":a["name"]["value"],"role":a["role"]["value"],"ignored":a["ignored"]});
+                }
             }
             if !traces.is_empty() {
                 self.reset_maps();
@@ -384,7 +398,14 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
     for f in fields {
         if !matches!(
             f.as_str(),
-            "geometry" | "layout" | "typography" | "lines" | "fonts" | "accessibility"
+            "geometry"
+                | "layout"
+                | "typography"
+                | "lines"
+                | "fonts"
+                | "accessibility"
+                | "labels"
+                | "labels:attention"
         ) && !f
             .strip_prefix("css:")
             .or_else(|| f.strip_prefix("trace:"))

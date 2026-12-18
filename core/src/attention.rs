@@ -56,9 +56,38 @@ pub fn trial(counts: [Option<usize>; 4]) -> Option<&'static str> {
     }
 }
 
+/// Compare two horizontal writing-mode targets in the same visual group.
+/// The caller supplies rectangles in forward order, including for a reverse walk.
+pub fn visual_backtrack(a: [f64; 4], b: [f64; 4], rtl: bool) -> bool {
+    if !a.iter().chain(&b).all(|n| n.is_finite())
+        || a[2] <= 0.
+        || a[3] <= 0.
+        || b[2] <= 0.
+        || b[3] <= 0.
+    {
+        return false;
+    }
+    let earlier_in_row = if rtl {
+        b[0] >= a[0] + a[2]
+    } else {
+        b[0] + b[2] <= a[0]
+    };
+    b[1] + b[3] <= a[1] || (earlier_in_row && b[1] < a[1] + a[3] && a[1] < b[1] + b[3])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compare_rows_in_their_writing_direction() {
+        let first = [50., 10., 30., 18.];
+        let left = [5., 12., 30., 18.];
+        assert!(visual_backtrack(first, left, false));
+        assert!(!visual_backtrack(first, left, true));
+        assert!(!visual_backtrack(first, [5., 28., 30., 18.], false));
+        assert!(visual_backtrack(first, [90., 0., 40., 10.], true));
+        assert!(!visual_backtrack(first, [0.; 4], false));
+    }
     #[test]
     fn explicit_breaks_and_separators() {
         let r = Rhythm {

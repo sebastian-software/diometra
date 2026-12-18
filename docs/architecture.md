@@ -8,6 +8,8 @@ Use the [living ADRs](adr/README.md) for scope, rationale and open decisions. Th
 | --- | --- | --- |
 | core/src/lib.rs | Pure geometry, subpixel coordinates, finite inputs | Browser I/O, config, judgments |
 | core/src/reading.rs | Semantic groups, signed gaps and line widths | Browser access and stylistic decisions |
+| core/src/labels.rs and cli/src/browser/labels.rs | [Single-control label evidence](keyboard.md), normalized comparison and optional hints | Inferring intent from proximity |
+| cli/src/browser/tab_order.rs | Bounded keyboard paths, segment images and replay records | Activating controls and resolving focus traps |
 | core/src/attention.rs | Optional, versioned prompts for review | User intent and conformance verdicts |
 | cli/src/browser/views.rs and interaction.rs | [Viewport changes, keyboard steps and explicit wrap trials](reading.md) | Autonomous navigation |
 | core/src/instruments.rs and shadow.rs | [Four measurement indexes](instruments.md), containment, shadow parsing and peer overlap | DOM, I/O, design policy |

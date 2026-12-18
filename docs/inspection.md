@@ -11,7 +11,7 @@ inspect    {"selector":"header h1","fields":["css:font-size"]}
 inspect    {"selector":"header small, header h1, header p","limit":3,"fields":["geometry","typography","lines","fonts"]}
 ```
 
-A selector must resolve to one element unless a limit of 1–50 is supplied. With a limit, results include matched, truncated and items in query order. Each item reports the tag and requested fields. For several matches in open shadow trees use the space-delimited >>> separator. Select one target for accessibility or provenance. For an exact relationship between named elements use capture then relate.
+A selector must resolve to one element unless a limit of 1–50 is supplied. With a limit, results include matched, truncated and items in query order. Each item reports the tag and requested fields. For several matches in open shadow trees use the space-delimited >>> separator. Select one target for accessibility, [field labels](keyboard.md) or provenance. For an exact relationship between named elements use capture then relate.
 
 ```text
 screenshot {}

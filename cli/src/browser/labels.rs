@@ -1,0 +1,86 @@
+use super::*;
+use eupal_core::labels::{Comparison, compare};
+
+impl Browser {
+    pub(super) fn label_evidence(&mut self, object: &str) -> Answer {
+        let probe = format!(
+            "function(){{return ({}).call(this,{})}}",
+            include_str!("labels.js"),
+            include_str!("path.js")
+        );
+        let evidence = self.on_array(object, &probe, Value::Null)?;
+        if !evidence.is_object() {
+            return Err("target detached while reading labels".into());
+        }
+        Ok(evidence)
+    }
+}
+
+pub(super) fn finish(mut data: Value, ax: &Value, attention: bool) -> Value {
+    let name = ax["name"]["value"].as_str();
+    let mut visible = Vec::new();
+    let mut uncertain =
+        data["truncated"] == true || data["unresolved"] != json!([]) || ax["ignored"] != false;
+    let mut host_only = false;
+    if let Some(items) = data["candidates"].as_array() {
+        // Prefer visible native labels or button contents over competing ARIA references.
+        for kinds in [
+            &["label", "content"][..],
+            &["host-label"][..],
+            &["aria-labelledby"][..],
+            &["host-labelledby"][..],
+        ] {
+            let group = items
+                .iter()
+                .filter(|v| kinds.contains(&v["kind"].as_str().unwrap_or_default()))
+                .collect::<Vec<_>>();
+            if group.is_empty() {
+                continue;
+            }
+            uncertain |= group
+                .iter()
+                .any(|v| matches!(v["visibility"].as_str(), Some("uncertain" | "hidden")));
+            visible = group
+                .iter()
+                .filter(|v| v["visibility"] == "rendered")
+                .filter_map(|v| v["text"].as_str())
+                .collect();
+            host_only = kinds[0].starts_with("host-");
+            if !visible.is_empty() || uncertain {
+                break;
+            }
+        }
+    }
+    let visible = visible.join(" ");
+    let comparison = compare(&visible, name, uncertain);
+    if attention {
+        let reason = match comparison {
+            Comparison::Mismatch => Some("label-name-mismatch"),
+            Comparison::MissingName => Some("label-without-name"),
+            _ => None,
+        };
+        data["attention"] = json!({"profile":"labels/1","items":reason.map(|r|json!({"reason":r})).into_iter().collect::<Vec<_>>()});
+    }
+    let status = match comparison {
+        Comparison::Unknown => "unknown",
+        Comparison::NoVisibleText => "no-visible-text",
+        Comparison::MissingName => "missing-name",
+        Comparison::Contains => "contains",
+        Comparison::Mismatch => "mismatch",
+    };
+    let sources = ax["name"]["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| {
+            json!({
+                "type":s["type"], "attribute":s["attribute"], "nativeSource":s["nativeSource"],
+                "superseded":s["superseded"]==true, "invalid":s["invalid"]==true
+            })
+        })
+        .collect::<Vec<_>>();
+    data["accessible"] =
+        json!({"name":name,"role":ax["role"]["value"],"ignored":ax["ignored"],"sources":sources});
+    data["comparison"] = json!({"status":status,"text":visible,"hostContext":host_only});
+    data
+}

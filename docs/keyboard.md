@@ -1,0 +1,59 @@
+# Inspect field labels and Tab order
+
+Use a dedicated Chromium test session. Label inspection is passive. Tab traversal sends real keys from the current focus. It leaves focus and scroll at the final state and can trigger application handlers. Never start a walk on a page where changing focus could cause unintended actions.
+
+## Inspect one control
+
+```sh
+eupal inspect demo '#email' labels
+eupal inspect demo '#account >>> input' labels:attention geometry
+```
+
+For MCP use `inspect {"selector":"#account >>> input","fields":["labels"]}`. From a regular indexed screenshot use `locate` first, then `inspect` with `shotId`, `element` and the same fields. Inspection reads the live element. It rejects a detached reference. Use `read` on the inspection ID to replay the original answer and `diff` to compare two inspections. Both label fields require a single target.
+
+`labels.candidates` contains native labels, explicit naming references, relevant host labels and supported button or link content. Each item reports its owner, selector, text and Range fragments in viewport CSS pixels. `host` and `slot` retain component context. `accessible` records Chrome's role, name, ignored state and available source metadata. Field values are excluded from the text probe. Names, related text, selectors and screenshots can still be sensitive.
+
+`comparison` prefers rendered native labels or control content, then host labels, direct ARIA references and host ARIA references. `hostContext` identifies a comparison against host evidence. A host may own several fields, so verify that association. Text normalization collapses whitespace and lowercases both strings. The Rust comparison checks substring containment, without guessing word boundaries, paraphrases or punctuation equivalence.
+
+| Status | Meaning |
+| --- | --- |
+| `contains` | The normalized name includes the candidate text. Additional context is allowed. |
+| `mismatch` | Both strings were observed and differ under this test. |
+| `missing-name` | Chrome returned an empty name for an observed label. |
+| `no-visible-text` | No supported visible text candidate was found. An icon button may legitimately have a name. |
+| `unknown` | Evidence is incomplete, ambiguous, ignored, hidden, potentially clipped or truncated. |
+
+`labels:attention` also requests the optional `labels/1` hints for mismatches and missing names. A visible text fragment indicates layout. It cannot prove unobscured pixels. Unassociated nearby text, generated content, complex naming relationships and closed roots may need manual review. Check the original crop before drawing conclusions.
+
+## Record a bounded path
+
+```sh
+eupal tab-order demo 8 --annotate --attention > path.json
+eupal tab-order demo 4 --reverse > reverse.json
+```
+
+For MCP call `tab_order {"steps":8,"annotate":true,"attention":true}`. Pass `reverse:true` for Shift+Tab. Use `read` on `pathId` for the frozen path or on an individual `images[].shotId` for the numbered PNG. Release each ID independently. The CLI embeds the optional PNGs as `pngBase64` in the JSON file.
+
+- `steps[0]` describes the starting point. Each subsequent step follows one real key. Request 1–64 keys. `attempted` counts attempts including a final failed acquisition. Every result describes **partial coverage**.
+- A node number refers to identity within one run. Compare selectors, names and page state across runs. `chain` follows focus through open shadow roots. `domMove` is relative to the previous node in the same DOM tree. Groups, modal context, composite widgets, `aria-activedescendant` and `:focus-visible` help interpret the path. Rectangles use viewport CSS pixels in x, y, width, height order.
+- `stop` distinguishes `limit`, `focus-left-document`, `unsupported-frame`, `repeated-target`, `modal-cycle`, `unstable` and `capture-error`. A return to a previous target can be intentional. Check `repeatedFrom`, the modal context and the available exit. Use the existing [focus tool](reading.md) for individual arrows and Escape.
+- `attention` opts into `tab-order/1`. Inspect positive tabindex, group reentry, DOM backtracking and horizontal-writing visual backtracking within a group. The comparison accounts for reverse traversal and RTL. Multi-column layouts can have several logical orders. The hints do not determine conformance.
+- `annotate` reserves room for up to four viewport PNGs in addition to the path. Markers start at step 1 and omit repeats. Each image represents the first recorded stop of a segment with later numbers overlaid in Rust. Scroll, viewport changes and detected changes to target boxes split segments. Animation or paint changes can still occur. Check `omittedSegments` and `error`. Images support `read` and `crop`. Use an ordinary screenshot for indexed point lookup.
+
+## Reproduce the checks
+
+From the repository root with Python 3, agent-browser and Chrome available, run the following in a local test environment.
+
+```sh
+cargo build --release --locked
+python3 -B tools/check_labels.py
+python3 -B tools/check_tab_order.py
+```
+
+The optional [html+ test](../tools/check_htmlplus.py) uses a separate source checkout with installed dependencies and generated element modules. It bundles three entries in memory with that project's esbuild. No html+ source ships with Eupal.
+
+```sh
+python3 -B tools/check_htmlplus.py ../htmlplus --output target/htmlplus
+```
+
+The fixture exercises a light-DOM email input inside `hplus-field`, the inner editor of `hplus-iban`, `hplus-switch` and a native button. Expect Email → IBAN → Product updates → Continue and the reverse path back to Email. The test deliberately overrides the email name after the baseline and verifies a mismatch. The optional output contains the numbered image and JSON evidence. Its MCP IDs expire with the session.

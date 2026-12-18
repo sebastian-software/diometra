@@ -2,6 +2,7 @@
 //! Optional review heuristics are isolated in attention. No browser or serialization dependencies.
 pub mod attention;
 pub mod instruments;
+pub mod labels;
 pub mod reading;
 pub mod shadow;
 #[derive(Clone, Copy, Debug, PartialEq)]

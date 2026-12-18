@@ -1,12 +1,12 @@
 # ADR-0007 · Record bounded keyboard paths and controlled trials
 
-**Proposed** · Updated 2026-12-18 · [All decisions](README.md)
+**Accepted** · Updated 2026-12-18 · [All decisions](README.md)
 
 ## Context
 
 A positive tabindex suggests a possible issue. It cannot show where Tab lands after a menu opens. A keyboard handler may have no effect. An ordered record of inputs and observed changes can answer both questions.
 
-## Proposal
+## Decision
 
 Build on [single key steps](../../cli/src/browser/interaction.rs). An interaction trace links an initial state to ordered inputs and resulting observations. Keep CSS provenance under the existing `trace` command. Record target identity, focus chain, accessible role and name, active descendant where applicable, scroll, relevant bounds and supporting shot references. Keep partial results and an explicit stop reason on limits, lost focus, unsupported frames, navigation, repetition or capture failure.
 
@@ -16,8 +16,10 @@ A trial compares observations under controlled changes. For activation, start ea
 
 ## Consequences
 
-Never send input during passive measurement. Require an explicit action and a disposable test context for state-changing experiments. No automatic clicking of arbitrary controls. Bound steps and image storage, reserve capacity before input and retain usable metadata when images are omitted. Reusing the single-step API is simpler until repeated requests or missing path evidence justify batching.
+Never send input during passive measurement. Require an explicit action and a disposable test context for state-changing experiments. No automatic clicking of arbitrary controls. Bound steps and image storage, reserve capacity before input and retain usable metadata when images are omitted. Keep single-key focus observations for pixel comparisons. Batch traversal when only the path and optional numbered images matter.
 
-## Decision gate
+## Evidence and review
 
-Demonstrate forward and reverse paths, a legitimate modal cycle, an unintended loop and a focus change in an open root. Prove a bounded partial run cannot be mistaken for full coverage. Measure call count and retained bytes against repeated `focus` calls before choosing a public format.
+2026-12-18 · Adopted [bounded Tab paths](../keyboard.md) after testing a modal cycle, an intercepted key, a composite widget, reverse traversal, open shadow roots and segment changes. Every path reports partial coverage. Activation trials remain future work.
+
+One local release run of [check_htmlplus.py](../../tools/check_htmlplus.py) on Chrome 151 at 640 × 510 with html+ 387ed96 followed three Tab stops from Email to Continue. One unannotated path call took 75.9 ms, returned 2,649 response bytes and stored no PNGs. Three focus calls took 247.8 ms in total, returned 9,683 response bytes and stored six PNGs totaling 104,959 bytes. The latter also compute pixel differences. The sample excludes setup, reset and image reads. Rerun on representative pages before changing storage or timing assumptions.

@@ -16,6 +16,15 @@ For a visual workflow use one MCP process. Take a screenshot, locate the candida
 
 The binary ships the optional [Eupal skill](skills/eupal/SKILL.md). Run `eupal skill` to print its Markdown or use the skills/eupal directory with a skill manager. Installation and browser connections are separate. No styling rules or external configuration changes are included.
 
+## Check rendered labels and Tab order
+
+With a dedicated test session, inspect a field or record a short sequence of real Tab keys. The [keyboard guide](docs/keyboard.md) covers open shadow roots, reverse traversal, optional numbered images and replay. Tab changes page state.
+
+```sh
+eupal inspect demo '#email' labels
+eupal tab-order demo 5 --annotate --attention > path.json
+```
+
 ## Compare widths and keyboard states
 
 Use [responsive views and reading instruments](docs/reading.md) for section spacing, heading wraps and keyboard focus. A single MCP call to `views` returns a screenshot ID and a measurement ID for each size. Ask for optional review hints with `attention` and pass an item's crop arguments to `crop` to see the original image with context.

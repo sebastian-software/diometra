@@ -11,8 +11,8 @@ Start with the [implementation plan](../plans/rendered-ui.md) for what to build 
 | [0003](0003-records.md) | Replay immutable evidence and acquire fresh state explicitly | Accepted |
 | [0004](0004-provenance.md) | Preserve authored CSS beside rendered values | Accepted |
 | [0005](0005-attention.md) | Make attention an optional, versioned interpretation | Accepted |
-| [0006](0006-semantics.md) | Connect visible content, document structure and browser semantics | Proposed |
-| [0007](0007-interaction.md) | Record bounded keyboard paths and controlled trials | Proposed |
+| [0006](0006-semantics.md) | Connect visible content, document structure and browser semantics | Accepted |
+| [0007](0007-interaction.md) | Record bounded keyboard paths and controlled trials | Accepted |
 | [0008](0008-reuse.md) | Reuse existing accessibility checks and test their blind spots | Proposed |
 
 ## How to change a decision

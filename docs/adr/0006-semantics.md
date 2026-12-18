@@ -1,14 +1,14 @@
 # ADR-0006 · Connect visible content, document structure and browser semantics
 
-**Proposed** · Updated 2026-12-18 · [All decisions](README.md)
+**Accepted** · Updated 2026-12-18 · [All decisions](README.md)
 
 ## Context
 
 A visible label can be correct while the focused field has the wrong accessible name. Conversely, two article titles can look identical while one introduces a subsection. A global font-size ranking cannot establish meaning.
 
-## Proposal
+## Decision
 
-Acquire scoped evidence only on request. For each candidate distinguish DOM ownership, composed placement, observed geometry, explicit HTML relationships and the browser's accessibility (AX) node. Preserve the role, level, name, ignored state and available name sources. Keep the host, slotted label and internal field distinct. A screen reader may present browser evidence differently.
+Acquire scoped evidence only on request. For each candidate distinguish DOM ownership, composed placement, observed geometry, explicit HTML relationships and the browser's accessibility (AX) node. Preserve the role, name, ignored state and available name sources. Heading levels belong to the planned scoped comparison. Keep the host, slotted label and internal field distinct. A screen reader may present browser evidence differently.
 
 Use a browser node identity within one document and capture, then translate it to local references for replay. Allow missing and ambiguous associations. A CSS selector or matching rectangle alone cannot prove identity. Recheck attachment and state across reads. Flag unsupported roots, frames, clipping, truncated text and unstable results. Keep absent names distinct from unavailable evidence.
 
@@ -18,6 +18,8 @@ Start with visible label text versus the field's accessible name under [Label in
 
 The same associations can support [semantic hierarchy](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html), lists, table headers, landmarks, fieldsets and error messages. Infer visual peers locally from repeated structure, edges, spacing and type. Show competing interpretations. Defer a general visual tree until simpler comparisons fail.
 
-## Decision gate
+## Evidence and review
 
-Today [inspect](../../cli/src/browser/visual.rs) returns name, role and ignored state for one target. Extend the [label example](../../examples/labels.js) to prove correct, conflicting and unresolved associations across open roots and slots. Accept the association model only if replacement never silently binds a new element and offline replay retains uncertainty.
+2026-12-18 · Adopted the single-target association model. The [label test](../../tools/check_labels.py) covers screenshot selection, hidden labels, slots, unresolved references, replay and replacement at the same selector. The [html+ example](../../tools/check_htmlplus.py) also exercises a separate host label and internal editor. The [guide](../keyboard.md) describes the limits of this evidence.
+
+Revisit before grouping multiple editors under one host or inferring unassociated labels from proximity. Page-wide joins and generic visual hierarchy remain open.

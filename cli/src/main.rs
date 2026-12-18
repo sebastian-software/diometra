@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use snapshot::Snapshot;
 use std::{env, fs, process::ExitCode};
 
-const HELP: &str = "eupal skill\neupal views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N]\neupal attention FILE [rhythm|wrapping|focus ...]\neupal focus SESSION [KEY] [--attention]\neupal wrap-trial SESSION SELECTOR [--attention]\neupal measure SESSION [SCOPE]\neupal report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\neupal inspect SESSION SELECTOR FIELD [FIELD ...]\neupal screenshot SESSION [SELECTOR]\neupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
+const HELP: &str = "eupal skill\neupal views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N]\neupal attention FILE [rhythm|wrapping|focus ...]\neupal tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\neupal focus SESSION [KEY] [--attention]\neupal wrap-trial SESSION SELECTOR [--attention]\neupal measure SESSION [SCOPE]\neupal report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\neupal inspect SESSION SELECTOR FIELD [FIELD ...]\neupal screenshot SESSION [SELECTOR]\neupal capture SESSION KEY=CSS [KEY=CSS ...]\neupal show FILE KEY\neupal relate FILE A B\neupal live KEY=CSS [KEY=CSS ...]\neupal trace FILE KEY PROPERTY\neupal uses FILE KEY VARIABLE\neupal scan SESSION\neupal tokens GRAPH [PREFIX]\neupal impact GRAPH --token [OWNER]\neupal mcp [SESSION]\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
 type Error = (u8, String);
 
 fn execute(args: &[String]) -> Result<Value, Error> {
@@ -47,6 +47,31 @@ fn execute(args: &[String]) -> Result<Value, Error> {
                 .map(|(shot, measurement)| json!({"shot":shot.export(),"measurement":measurement}))
                 .collect::<Vec<_>>();
             Ok(json!({"schema":"eupal.views/1","views":views}))
+        }
+        [cmd, session, n, flags @ ..] if cmd == "tab-order" => {
+            let mut opts = browser::tab_order::Options {
+                steps: n.parse().map_err(|_| bad("steps must be 1..64".into()))?,
+                ..Default::default()
+            };
+            for flag in flags {
+                match flag.as_str() {
+                    "--reverse" => opts.reverse = true,
+                    "--annotate" => opts.annotate = true,
+                    "--attention" => opts.attention = true,
+                    _ => return Err(bad(HELP.into())),
+                }
+            }
+            opts.capacity().map_err(bad)?;
+            let (mut data, shots) = browser::Browser::for_session(session)
+                .and_then(|mut b| b.tab_order(&opts))
+                .map_err(|e| (1, e))?;
+            data["images"] = Value::Array(
+                shots
+                    .into_iter()
+                    .map(browser::visual::Shot::export)
+                    .collect(),
+            );
+            Ok(data)
         }
         [cmd, session, rest @ ..] if cmd == "focus" || cmd == "wrap-trial" => {
             let hints = rest.last().is_some_and(|s| s == "--attention");

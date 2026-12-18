@@ -105,6 +105,85 @@ pub fn difference(a: &str, b: &str) -> Result<serde_json::Value, String> {
     )
 }
 
+// Paint step numbers on the captured raster. Never insert an overlay in the tab.
+pub(super) fn annotate(
+    encoded: &str,
+    path: &[serde_json::Value],
+    segment: &serde_json::Value,
+) -> Result<String, String> {
+    const DIGITS: [[u8; 5]; 10] = [
+        [7, 5, 5, 5, 7],
+        [2, 6, 2, 2, 7],
+        [7, 1, 7, 4, 7],
+        [7, 1, 7, 1, 7],
+        [5, 5, 7, 1, 1],
+        [7, 4, 7, 1, 7],
+        [7, 4, 7, 5, 7],
+        [7, 1, 2, 2, 2],
+        [7, 5, 7, 5, 7],
+        [7, 5, 7, 1, 7],
+    ];
+    let (info, mut pixels) = decode(encoded)?;
+    let channels = info.color_type.samples();
+    for p in path
+        .iter()
+        .skip(1)
+        .filter(|p| &p["segment"] == segment && p["repeatedFrom"].is_null())
+    {
+        let Ok([x, y, w, h]) = serde_json::from_value::<[f64; 4]>(p["rect"].clone()) else {
+            continue;
+        };
+        let vw = p["view"][2].as_f64().ok_or("missing viewport")?;
+        let vh = p["view"][3].as_f64().ok_or("missing viewport")?;
+        if w <= 0. || h <= 0. || x >= vw || y >= vh || x + w <= 0. || y + h <= 0. {
+            continue;
+        }
+        let sx = info.width as f64 / vw;
+        let sy = info.height as f64 / vh;
+        let scale = (sx.round() as i32).clamp(1, 4);
+        let radius = 13 * scale;
+        let bound = |pos: f64, size: u32| {
+            (pos.round() as i32).clamp(radius, (size as i32 - radius - 1).max(radius))
+        };
+        let cx = bound((x - 19.) * sx, info.width);
+        let cy = bound((y + h / 2.) * sy, info.height);
+        let number = p["step"].to_string();
+        for dy in -radius..=radius {
+            for dx in -radius..=radius {
+                let d = dx * dx + dy * dy;
+                let (px, py) = (cx + dx, cy + dy);
+                if d > radius * radius || px >= info.width as i32 || py >= info.height as i32 {
+                    continue;
+                }
+                let u = (dx + scale * 4 * number.len() as i32 - scale).div_euclid(2 * scale);
+                let v = (dy + 5 * scale).div_euclid(2 * scale);
+                let digit = u >= 0
+                    && (0..5).contains(&v)
+                    && u % 4 < 3
+                    && number.as_bytes().get((u / 4) as usize).is_some_and(|&n| {
+                        DIGITS[(n - b'0') as usize][v as usize] & (4 >> (u % 4)) != 0
+                    });
+                let color = if digit || d > (radius - 2 * scale).pow(2) {
+                    [255, 255, 255, 255]
+                } else {
+                    [20, 55, 176, 255]
+                };
+                let at = py as usize * info.line_size + px as usize * channels;
+                pixels[at..at + channels].copy_from_slice(&color[..channels]);
+            }
+        }
+    }
+    let mut out = vec![];
+    let mut encoder = png::Encoder::new(&mut out, info.width, info.height);
+    encoder.set_color(info.color_type);
+    encoder.set_compression(png::Compression::Fast);
+    encoder
+        .write_header()
+        .and_then(|mut w| w.write_image_data(&pixels))
+        .map_err(|_| "annotation encoding failed")?;
+    Ok(base64_simd::STANDARD.encode_to_string(out))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -32,15 +32,16 @@ fn tools() -> Value {
         tool("crop","Crop a frozen shot in original image pixels. Add sourcePixels offset for locate. No live access.",json!({"shotId":rev,"region":rect}),json!(["shotId","region"])),
         tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("wrap_trial","Experiment on one heading in a disposable tab. Temporarily varies font size and max-width and restores inline style. Can trigger app observers.",json!({"selector":string,"attention":{"type":"boolean"}}),json!(["selector"])),
+        tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Read optional numbered shot IDs separately.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Returns a measurementId and seven summaries.",json!({"scope":string}),json!([])),
         tool("report","Read frozen summaries, list instrument groups, or page through a group's evidence. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking","rhythm","wrapping","focus"]},"group":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
-        tool("inspect","Measure live by selector, shotId + element, or active review noteId. Selector plus limit returns a list in document order (up to 50, no trace or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. trace:property adds CSS provenance.",json!({"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
-        tool("read","Replay a stored inspection or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
+        tool("inspect","Measure live by selector, shotId + element, or active review noteId. Selector plus limit returns a list in document order (up to 50, no trace, labels or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
+        tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
-        tool("release","Free a stored inspection, screenshot, capture, measurement or scan. IDs are never reused in this session.",json!({"id":rev}),json!(["id"])),
+        tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. IDs are never reused in this session.",json!({"id":rev}),json!(["id"])),
         tool("capture","Add a snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
         tool("scan","Index CSS variable dependencies in the document including open shadow roots. Returns scanId independent of capture revisions.",json!({}),json!([])),
         tool("tokens","List observed tokens and edge counts by prefix.",json!({"scanId":rev,"prefix":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":500}}),json!(["scanId"])),
@@ -135,6 +136,21 @@ impl State {
                 }
                 v["measurementId"] = a["measurementId"].clone();
                 return Ok(v);
+            }
+            "tab_order" => {
+                let opts: crate::browser::tab_order::Options =
+                    serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
+                self.store.reserve(1 + opts.capacity()?)?;
+                let (mut data, shots) = self.connect()?.tab_order(&opts)?;
+                let mut images = vec![];
+                for shot in shots {
+                    let mut meta = shot.meta.clone();
+                    meta["shotId"] = json!(self.store.insert(Record::Screenshot(shot))?);
+                    images.push(meta);
+                }
+                data["images"] = Value::Array(images);
+                data["pathId"] = json!(self.store.insert(Record::TabOrder(data.clone()))?);
+                return Ok(data);
             }
             "focus" | "wrap_trial" => {
                 let hints = if a.get("attention").is_some() {
@@ -244,6 +260,11 @@ impl State {
                     Record::Screenshot(s) => {
                         let mut v = s.meta.clone();
                         v["shotId"] = a["id"].clone();
+                        Ok(v)
+                    }
+                    Record::TabOrder(v) => {
+                        let mut v = v.clone();
+                        v["pathId"] = a["id"].clone();
                         Ok(v)
                     }
                     Record::Inspection(v) => {

@@ -119,6 +119,7 @@ fn stdio_server_handles_multiple_requests_without_starting_a_browser() {
         "crop",
         "wrap_trial",
         "focus",
+        "tab_order",
         "attention",
         "measure",
         "report",
