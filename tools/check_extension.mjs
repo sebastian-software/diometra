@@ -113,7 +113,7 @@ try {
   const findPanel=async()=> (await targets()).find(t=>t.url===`chrome-extension://${id}/panel.html`)
   const panel=await attach((await until(findPanel,'panel')).targetId)
   const ui="document.querySelector('eupal-inspector').shadowRoot"
-  const ready=async()=>until(()=>panel(`!${ui}.getElementById("save").disabled`),'live measurement')
+  const ready=async()=>until(()=>panel(`document.querySelector("eupal-inspector")?.shadowRoot?.getElementById("save")?.disabled===false`),'live measurement')
   const click=async selector=>panel(`${ui}.querySelector(${JSON.stringify(selector)}).click()`)
   const facts=()=>panel(`Array.from(${ui}.querySelectorAll("#facts b"),b=>Number(b.innerText))`)
   const scoped=()=>panel(`${ui}.querySelector("#scope").innerText`)
