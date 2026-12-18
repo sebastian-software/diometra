@@ -2,6 +2,8 @@
 
 A screenshot can show that “Email” sits above a field. Chrome can tell you whether it exposes “Email” as the field’s accessible name. This experiment asks the same local vision model the same question about each image with two different sets of evidence.
 
+The [open review experiment](open-review.md) removes the targeted questions and lets the model choose which instruments to use. It adds a third arm with Effective Web guidance.
+
 ## Run locally
 
 Start with the [four paired example reviews](../examples/review/README.md). Generate the captures or extract the contents of the CI artifact `mcp-review-cases` into `target/review-cases/`. Keep the original PNG and JSON files together.

@@ -19,7 +19,7 @@ Set your agent’s stdio MCP command to `diometra` and its arguments to `["mcp",
 
 [Run four example reviews](examples/review/README.md) to compare section spacing, heading wraps, Tab order and field labels before and after a change. The last two changes are invisible in plain screenshots. Diometra reveals them through the keyboard path and the accessible name.
 
-[Compare a vision model’s answers](docs/review-evaluation.md) with the screenshot alone and with the same screenshot plus measured browser facts.
+[Compare a vision model’s answers](docs/review-evaluation.md) with the screenshot alone and with the same screenshot plus measured browser facts. In the [open review](docs/open-review.md), the model chooses which tools to call.
 
 ## Inspect your app during development
 
