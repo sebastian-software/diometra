@@ -26,4 +26,6 @@ Each variant starts with an isolated Chrome profile and a fresh stdio MCP sessio
 - **Tab order.** Take a plain screenshot before pressing any keys. Then call `tab_order` with three steps, annotations and attention enabled. The numbered images show the actual path. The original has a visual backtrack on step two. Both paths cover only three stops.
 - **Labels.** Start with a screenshot and locate the input. Request `labels:attention` and `accessibility` with `source: "live"` on the same viewport. A label next to a field can look correct while the field has no accessible name.
 
+For a separate [local vision model comparison](../../docs/review-evaluation.md), use the same captures with and without the MCP measurements.
+
 The test compares plain PNGs within the same run for the two keyboard cases and the desktop title. The expected gaps, type sizes and paths describe these fixtures only. The suite checks which evidence reaches an agent. It does not evaluate the agent’s recommendations or certify accessibility.

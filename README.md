@@ -19,6 +19,8 @@ Set your agent’s stdio MCP command to `diometra` and its arguments to `["mcp",
 
 [Run four example reviews](examples/review/README.md) to compare section spacing, heading wraps, Tab order and field labels before and after a change. The last two changes are invisible in plain screenshots. Diometra reveals them through the keyboard path and the accessible name.
 
+[Compare a vision model’s answers](docs/review-evaluation.md) with the screenshot alone and with the same screenshot plus measured browser facts.
+
 ## Inspect your app during development
 
 Open the [floating inspector](docs/inspector.md) in the [playground](https://diometra.dev/playground/#inspect) or integrate [@diometra/inspector](inspector/README.md) with Vite. Its Shadow DOM controls leave the viewport width unchanged. Use `diometra mcp --snapshot FILE` to let a local agent compare explicitly saved measurements.
