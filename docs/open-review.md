@@ -1,5 +1,7 @@
 # Open UI review with optional tools
 
+> Historical local fixture protocol. Use the [Neon reference review](neon.md) for new agent comparisons. The local protocol tests still run offline in CI.
+
 Can a model discover an issue when the question no longer names it? The [targeted comparison](review-evaluation.md) supplies the relevant measurements. This experiment starts all three arms with the same image and the same general task.
 
 > Review this page and suggest improvements.
@@ -27,7 +29,7 @@ export CHROME=/path/to/chrome
 cargo build --release --locked
 python3 -B tools/check_review.py
 python3 -B tools/test_open_review.py
-python3 -B tools/open_review.py --model inkling-2-mini --output target/open-run
+python3 -B tools/open_review.py --model "$LOCAL_VISION_MODEL" --output target/open-run
 ```
 
 Use a new output directory for each experiment. An interrupted run can reuse completed model calls with the same configuration. The request cache key includes the full prompt, image, model tag, schema and generation settings. The local Ollama server receives the selected skill text for the third arm. No model or skill install is needed in CI. CI exercises all eight routes in Chrome and tests the evaluation protocol with simulated answers.
@@ -38,7 +40,7 @@ After `check_review.py`, use the same Chrome executable and run the following fr
 
 ```sh
 python3 -B tools/check_overview.py
-python3 -B tools/open_review.py --model inkling-2-mini --overview --output target/overview-run
+python3 -B tools/open_review.py --model "$LOCAL_VISION_MODEL" --overview --output target/overview-run
 ```
 
 This changes the second request. The model still proposes tools in the first request. The two tool arms then receive the [overview](overview.md) in place of their selections. Each response records the initial selection. The two interactive fixtures explicitly allow three Tab steps. For the other two pages the runner requests a passive 390 px view. The runner checks that the PNG or matching region equals the original image, saves the measurements and image hashes, and exercises the mobile keyboard path on a separate responsive fixture. Keep the same seed, model, skill and fixture inputs for comparison. A new model run can produce different first impressions. Use the same grading instructions below, with the new run directory. The grading mode comes from the saved configuration.

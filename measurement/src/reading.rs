@@ -174,6 +174,15 @@ impl Measurement {
     }
 
     pub fn attention(&self, topics: &[String], limit: usize) -> Result<Value, String> {
+        self.attention_page(topics, 0, limit)
+    }
+
+    pub fn attention_page(
+        &self,
+        topics: &[String],
+        offset: usize,
+        limit: usize,
+    ) -> Result<Value, String> {
         if self.snapshot.reading_version != Some(1) {
             return Err("reading data unavailable, measure again".into());
         }
@@ -203,7 +212,7 @@ impl Measurement {
                     && (topics.is_empty() || topics.iter().any(|t| t == topic))
                 {
                     total += 1;
-                    if items.len() < limit {
+                    if total > offset && items.len() < limit {
                         items.push(json!({"topic":topic,"reason":reason,"evidence":self.evidence(topic,i)}));
                     }
                 }

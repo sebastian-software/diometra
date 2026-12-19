@@ -216,6 +216,8 @@ impl Browser {
 // Return the exact index order used for painting. Row IDs from the
 // measurement are never accepted as image element IDs.
 pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<usize> {
+    digest["attempts"] = shot.meta["attempts"].clone();
+    digest["presentation"] = shot.overview_evidence(sid);
     let mut marks = Vec::new();
     let mut bind = |item: &mut Value, el: usize| {
         item["ref"] = json!(format!("s{sid}e{el}"));

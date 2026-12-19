@@ -81,7 +81,60 @@ impl Shot {
             .as_u64()
             .and_then(|i| self.styles.get(i as usize))
             .map(|s| &s["typography"]["font-size"]);
-        json!({"tag":b["tag"],"fontSize":size,"lines":b["headingLines"],"width":b["rect"]["width"]})
+        let mut row = json!({"tag":b["tag"],"fontSize":size,"lines":b["headingLines"],"width":b["rect"]["width"]});
+        if let Some(styles) = b["textRuns"]["styles"].as_array() {
+            let mut sizes = Vec::new();
+            for run in styles {
+                if run["self"].as_u64().unwrap_or(0) > 0 && !sizes.contains(&&run["fontSize"]) {
+                    sizes.push(&run["fontSize"]);
+                }
+            }
+            row["sampledTextSizes"] = json!(sizes);
+        }
+        row
+    }
+
+    pub fn overview_evidence(&self, sid: u64) -> Value {
+        let mut hints = vec![];
+        let mut sampled = 0;
+        for (i, b) in self.boxes.iter().enumerate() {
+            let v = &b["visibility"];
+            if !v.is_object() {
+                continue;
+            }
+            sampled += 1;
+            let heading = b.get("headingLines").is_some();
+            let solid = v["solid"].as_u64().unwrap_or(0);
+            let other = v["other"].as_u64().unwrap_or(0);
+            let details = if heading {
+                self.heading(i)
+            } else {
+                Value::Null
+            };
+            let mismatch = details["sampledTextSizes"]
+                .as_array()
+                .is_some_and(|sizes| sizes.iter().any(|s| s != &details["fontSize"]));
+            let control = b["field"] == true || matches!(b["tag"].as_str(), Some("button" | "a"));
+            let possible_blocker = (heading && (solid > 0 || other > 0)) || (control && solid > 0);
+            if !mismatch && !possible_blocker {
+                continue;
+            }
+            let mut row = json!({"ref":format!("s{sid}e{i}"),"tag":b["tag"]});
+            if heading {
+                row["heading"] = details;
+            }
+            if possible_blocker {
+                row["otherHits"] = json!(other);
+                row["solidHits"] = json!(solid);
+                row["selfHits"] = v["self"].clone();
+                if let Some(id) = v["blockers"][0]["element"].as_u64() {
+                    row["blockerRef"] = json!(format!("s{sid}e{id}"));
+                }
+            }
+            hints.push((!heading, row));
+        }
+        hints.sort_by_key(|r| r.0);
+        json!({"sampled":sampled,"total":hints.len(),"items":hints.iter().take(3).map(|p|&p.1).collect::<Vec<_>>()})
     }
 
     pub fn row_element(&self, row: &Value) -> Option<usize> {
@@ -198,7 +251,9 @@ impl Shot {
                 .map_err(|_| "invalid indexed rectangle")?;
             if (r.x..r.x + r.width).contains(&px) && (r.y..r.y + r.height).contains(&py) {
                 let mut hit = b.clone();
-                hit.as_object_mut().unwrap().remove("styleId");
+                for field in ["styleId", "visibility", "textRuns"] {
+                    hit.as_object_mut().unwrap().remove(field);
+                }
                 hit["element"] = json!(i);
                 hits.push(hit)
             }
@@ -239,6 +294,9 @@ impl Shot {
                 // The spatial index uses document CSS pixels. Match live inspect's
                 // viewport coordinates, including when a region has its own origin.
                 data["geometry"] = json!(self.geometry(index)?);
+            } else if matches!(field.as_str(), "visibility" | "textRuns") && b.get(field).is_some()
+            {
+                data[field] = b[field].clone();
             } else if field == "typography"
                 && let Some(s) = style
             {
@@ -688,6 +746,8 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
             f.as_str(),
             "geometry"
                 | "layout"
+                | "visibility"
+                | "textRuns"
                 | "typography"
                 | "lines"
                 | "fonts"

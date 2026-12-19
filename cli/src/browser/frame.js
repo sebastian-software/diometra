@@ -52,6 +52,24 @@
       }
     }
     if (options.index !== false) visit(document,0)
+    // Bound the viewport work even for a full-page raster. Prefer titles
+    // and controls. The identical second pass detects changing overlays.
+    const index=new Map(refs.map((ref,i)=>[ref.deref(),i]))
+    const priority=[[],[],[]]
+    for (const [el,i] of index) {
+      const r=boxes[i].rect
+      if (r.x>=viewport.x+viewport.width || r.y>=viewport.y+viewport.height ||
+          r.x+r.width<=viewport.x || r.y+r.height<=viewport.y) continue
+      const level=el.matches('h1,h2,h3,h4,h5,h6,[role="heading"]') ? 0 :
+        el.matches('a,button,input,select,textarea,[tabindex],[role="button"],label') ? 1 : 2
+      priority[level].push(i)
+    }
+    for (const i of priority.flat().slice(0,160)) {
+      const el=refs[i].deref()
+      const {visibility,textRuns}=inspect.call(el,['visibility','textRuns'],index)
+      boxes[i].visibility=visibility
+      boxes[i].textRuns=textRuns
+    }
     return {refs, data:{clip,viewport,dpr:devicePixelRatio,boxes,styles}}
   }
   const first = sample()

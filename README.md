@@ -23,6 +23,8 @@ Use `["mcp", "demo"]` for the [full catalog](docs/inspection.md), including cust
 
 [Run four example reviews](examples/review/README.md) to compare section spacing, heading wraps, Tab order and field labels before and after a change. The last two changes are invisible in plain screenshots. Diometra reveals them through the keyboard path and the accessible name.
 
+[Run the Neon reference review](docs/neon.md) on four public pages with a choice of two MCP catalogs.
+
 [Compare a vision model’s answers](docs/review-evaluation.md) with the screenshot alone and with the same screenshot plus measured browser facts. In the [open review](docs/open-review.md), the model chooses which tools to call.
 
 ## Inspect your app during development

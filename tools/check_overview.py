@@ -154,7 +154,7 @@ def linked_elements():
             assert marked["layout"]["items"][0]["peerRef"] == refs[1]
             assert all("ref" not in it and "marker" not in it for it in marked["layout"]["items"][2:])
             targets = m.tool("attention", measurementId=marked["measurementId"], shotId=sid,
-                             topics=["targets"])["items"]
+                             topics=["targets"], full=True)["items"]
             assert len(targets) == 4 and [item.get("ref") for item in targets] == refs + [None, None]
             for hint, full in zip(marked["layout"]["items"][:2], targets):
                 facts = hint["evidence"]["facts"]
@@ -242,6 +242,66 @@ def review_profile():
             assert keys["views"][0]["viewport"]["width"] == 520
 
 
+def presentation_and_pages():
+    with tempfile.TemporaryDirectory() as directory:
+        page = Path(directory) / "presentation.html"
+        page.write_text("""<!doctype html><meta charset="utf-8">
+        <style>
+        body,h1 {margin:0}
+        h1,#veil {width:300px;height:60px}
+        h1 {font-size:32px}
+        h1 span {font-size:24px}
+        #veil {position:absolute;top:0;left:0;background:white}
+        @media(max-width:500px){#veil {background:transparent} h1 span {font-size:18px}}
+        </style>
+        <h1><span>Title</span><i hidden>Hidden</i><b style="opacity:0">Hidden</b></h1>
+        <div id="veil"></div>
+        <x-test><span style="font-size:17px">Slotted</span></x-test>
+        <script>
+        document.querySelector('x-test').attachShadow({mode:'open'}).innerHTML =
+          '<b style="font-size:21px">Shadow</b> <slot></slot>'
+        for (let n=0;n<40;n++) document.body.insertAdjacentHTML("beforeend",
+          '<button style="width:14px;height:14px;padding:0">'+n+'</button>')
+        </script>""")
+        with session(page.as_uri(), width=900, review="--review=responsive"):
+            result = m.tool("page_review")
+            desktop, mobile = result["views"]
+            title = desktop["presentation"]["items"][0]
+            assert title["solidHits"] == 9 and title["blockerRef"]
+            assert mobile["presentation"]["items"][0]["otherHits"] == 9
+            assert desktop["attempts"] == 1
+            query = dict(ref=title["ref"], fields=["visibility", "textRuns"])
+            comparison = m.tool("compare", shotId=mobile["shotId"], **query)
+            assert comparison["status"] == "sameNode"
+            for side, size, state in (("before", "24px", "solid"), ("after", "18px", "other")):
+                data = comparison[side]["data"]
+                style, = data["textRuns"]["styles"]
+                assert style["fontSize"] == size and style[state] == 3
+                assert data["visibility"][state] == 9
+            assert m.tool("inspect", **query)["data"] == comparison["before"]["data"]
+            live = m.tool("inspect", selector="x-test", fields=["textRuns"])
+            assert [r["fontSize"] for r in live["data"]["textRuns"]["styles"]] == ["21px", "17px"]
+            batch = m.tool("inspect", selector="button", limit=40, fields=["typography", "geometry"])
+            assert batch["page"]["tool"] == "read"
+            rows = list(batch["data"]["items"])
+            while "nextOffset" in batch["page"]:
+                info = batch["page"]
+                assert info["nextOffset"] == len(rows)
+                batch = m.tool("read", id=info["id"], offset=len(rows))
+                rows.extend(batch["data"]["items"])
+            assert len(rows) == 40
+            assert rows == m.tool("read", id=batch["inspectionId"], full=True)["data"]["items"]
+            for name, options in (("report", dict(instrument="targets", group="intersection")),
+                                  ("attention", dict(topics=["targets"]))):
+                args = dict(measurementId=desktop["measurementId"], limit=40, **options)
+                complete = m.tool(name, full=True, **args)["items"]
+                first = m.tool(name, **args)
+                assert first["page"]["nextOffset"] == len(first["items"]) < len(complete)
+                second = m.tool(name, offset=len(first["items"]), **args)
+                assert second["items"][0] == complete[len(first["items"])]
+
+
+
 if __name__ == "__main__":
     OUTPUT.mkdir(exist_ok=True, parents=True)
     manifest = {}
@@ -253,4 +313,5 @@ if __name__ == "__main__":
     responsive_controls()
     linked_elements()
     review_profile()
+    presentation_and_pages()
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))

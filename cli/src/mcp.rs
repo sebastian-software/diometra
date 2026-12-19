@@ -1,3 +1,4 @@
+mod compact;
 mod compare;
 mod page_review;
 pub use page_review::Review;
@@ -25,7 +26,13 @@ fn tools() -> Value {
     let reference = json!({"type":"string","pattern":"^s[0-9]+e[0-9]+$","description":"Exact ref from overview, attention or locate, scoped to the stored shot."});
     let key = json!({"type":"string","description":"A key from the specified capture"});
     let rev = json!({"type":"integer","minimum":1});
-    let tool = |name: &str, description: &str, props: Value, required: Value| {
+    let tool = |name: &str, description: &str, mut props: Value, required: Value| {
+        if matches!(name, "report" | "attention" | "read" | "inspect") {
+            props["full"] = json!({"type":"boolean","description":"For exports only. Omit in reviews to avoid truncation. Follow page.nextOffset with page.tool."});
+        }
+        if matches!(name, "attention" | "read") {
+            props["offset"] = json!({"type":"integer","minimum":0});
+        }
         json!({
             "name":name,"description":description,
             "inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}
@@ -52,9 +59,9 @@ fn tools() -> Value {
         tool("report","Read frozen summaries, list instrument groups, or page through a group's evidence. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
-        tool("inspect","Prefer ref from overview. With ref or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50, no trace, labels or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
+        tool("inspect","Prefer ref from overview. With ref or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50, no trace, labels or accessibility). Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|visibility|textRuns|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
         tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
-        tool("compare","Compare the same DOM node across two frozen images. Give a ref from the first shot and the other shotId. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|css:[-_a-zA-Z0-9]+)$"}}}),json!(["ref","shotId"])),
+        tool("compare","Compare the same DOM node across two frozen images. Give a ref from the first shot and the other shotId. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|css:[-_a-zA-Z0-9]+)$"}}}),json!(["ref","shotId"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
         tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. IDs are never reused in this session.",json!({"id":rev}),json!(["id"])),
         tool("capture","Add a snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
@@ -355,7 +362,10 @@ impl State {
                 let limit: usize =
                     serde_json::from_value(a.get("limit").cloned().unwrap_or(json!(25)))
                         .map_err(|_| "invalid limit")?;
-                let mut v = m.attention(&topics, limit)?;
+                let offset: usize =
+                    serde_json::from_value(a.get("offset").cloned().unwrap_or(json!(0)))
+                        .map_err(|_| "invalid offset")?;
+                let mut v = m.attention_page(&topics, offset, limit)?;
                 if let Some(id) = a.get("shotId") {
                     let shot = self.store.shot(id)?;
                     if shot.meta["measurementId"] != a["measurementId"] {
@@ -449,9 +459,9 @@ impl State {
                     return Err("expected measurementId".into());
                 };
                 let mut args = a.clone();
-                args.as_object_mut()
-                    .ok_or("expected report arguments")?
-                    .remove("measurementId");
+                let query = args.as_object_mut().ok_or("expected report arguments")?;
+                query.remove("full");
+                query.remove("measurementId");
                 let mut result =
                     m.query(serde_json::from_value(args).map_err(|e| e.to_string())?)?;
                 result["measurementId"] = a["measurementId"].clone();
@@ -614,6 +624,7 @@ impl State {
                         page_review::response(&mut v)
                     }
                     Ok(mut v) => {
+                        compact::page(params["name"].as_str().unwrap_or(""), &args, &mut v);
                         let image = if v["schema"] == "diometra.crop/1"
                             || v["schema"] == "diometra.overview/1"
                         {

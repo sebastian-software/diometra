@@ -31,11 +31,15 @@ pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
         .fields
         .unwrap_or_else(|| vec!["geometry".into(), "typography".into()]);
     visual::validate_fields(&fields)?;
-    if fields
-        .iter()
-        .any(|f| !matches!(f.as_str(), "geometry" | "typography") && !f.starts_with("css:"))
-    {
-        return Err("compare supports geometry, typography and css:property".into());
+    if fields.iter().any(|f| {
+        !matches!(
+            f.as_str(),
+            "geometry" | "typography" | "textRuns" | "visibility"
+        ) && !f.starts_with("css:")
+    }) {
+        return Err(
+            "compare supports geometry, typography, visibility, textRuns and css:property".into(),
+        );
     }
     let read = |shot: &Shot, id: u64, index: usize| -> Result<Value, String> {
         let mut snapshot = shot.frozen(index, &fields)?;
