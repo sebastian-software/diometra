@@ -101,11 +101,27 @@ pub fn keyboard(path: &Value) -> Value {
         .filter(|s| s["node"].is_number())
         .map(|s| {
             json!({"step":s["step"],"name":short(&s["accessibility"]["name"]),
-            "rect":s["rect"],"segment":s["segment"]})
+            "rect":s["rect"],"segment":s["segment"],"role":s["accessibility"]["role"],
+            "focusVisible":s["focusVisible"],"element":s["shotElement"]})
         })
         .collect();
     json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
         "stops":stops,"attention":path["attention"]})
+}
+
+pub fn link_stops(keyboard: &mut Value, sid: u64) {
+    if let Some(stops) = keyboard["stops"].as_array_mut() {
+        for stop in stops {
+            if let Some(index) = stop
+                .as_object_mut()
+                .unwrap()
+                .remove("element")
+                .and_then(|v| v.as_u64())
+            {
+                stop["ref"] = json!(format!("s{sid}e{index}"));
+            }
+        }
+    }
 }
 
 impl Browser {
@@ -173,7 +189,7 @@ impl Browser {
                 attention: true,
                 annotate: false,
             };
-            match self.tab_order(&options) {
+            match self.tab_order_for(&options, Some(&shot)) {
                 Ok((data, _)) => {
                     digest["keyboard"] = keyboard(&data);
                     path = Some(data);
@@ -218,6 +234,8 @@ impl Browser {
 pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<usize> {
     digest["attempts"] = shot.meta["attempts"].clone();
     digest["presentation"] = shot.overview_evidence(sid);
+    link_stops(&mut digest["keyboard"], sid);
+    let mid = digest["measurementId"].clone();
     let mut marks = Vec::new();
     let mut bind = |item: &mut Value, el: usize| {
         item["ref"] = json!(format!("s{sid}e{el}"));
@@ -230,6 +248,8 @@ pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<us
         }
     };
     for item in digest["layout"]["items"].as_array_mut().unwrap() {
+        item["report"] =
+            json!({"measurementId":mid,"instrument":item["topic"],"row":item["evidence"]["id"]});
         if let Some(el) = shot.row_element(&item["evidence"]["id"]) {
             bind(item, el);
         }

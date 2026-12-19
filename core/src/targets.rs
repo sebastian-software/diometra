@@ -92,6 +92,54 @@ pub struct Targets {
 }
 
 pub fn analyze(rows: &[Candidate]) -> Targets {
+    analyze_with_fragments(rows, &BTreeMap::new())
+}
+
+// Size and spacing circles belong to the whole control. Distance to the
+// peer and positive-area overlap use its actual CSS boxes. Keep the two
+// gap components from one nearest pair, never from unrelated lines.
+fn fragment_spacing(
+    a: &Candidate,
+    b: &Candidate,
+    parts: &BTreeMap<usize, Vec<Rect>>,
+) -> Option<Spacing> {
+    let mut d = spacing(a.rect, b.rect)?;
+    if !d.intersects() || (!parts.contains_key(&a.id) && !parts.contains_key(&b.id)) {
+        return Some(d);
+    }
+    let boxes = |c: &Candidate| {
+        parts
+            .get(&c.id)
+            .filter(|v| !v.is_empty())
+            .map(Vec::as_slice)
+    };
+    let left = boxes(a).unwrap_or(std::slice::from_ref(&a.rect));
+    let right = boxes(b).unwrap_or(std::slice::from_ref(&b.rect));
+    let [x, y] = center(a.rect);
+    d.box_distance = f64::INFINITY;
+    d.rectangles_overlap = false;
+    let mut nearest = f64::INFINITY;
+    for q in right {
+        let dx = x - x.clamp(q.x, q.x + q.width);
+        let dy = y - y.clamp(q.y, q.y + q.height);
+        d.box_distance = d.box_distance.min(dx.hypot(dy));
+        for p in left {
+            let gx = p.x.max(q.x) - (p.x + p.width).min(q.x + q.width);
+            let gy = p.y.max(q.y) - (p.y + p.height).min(q.y + q.height);
+            d.rectangles_overlap |= gx < 0. && gy < 0.;
+            let gap = gx.max(0.).hypot(gy.max(0.));
+            if gap < nearest {
+                nearest = gap;
+                d.horizontal_gap = gx.max(0.);
+                d.vertical_gap = gy.max(0.);
+            }
+        }
+    }
+    d.target_clearance = d.box_distance - RADIUS;
+    Some(d)
+}
+
+pub fn analyze_with_fragments(rows: &[Candidate], parts: &BTreeMap<usize, Vec<Rect>>) -> Targets {
     let mut result = Targets::default();
     let mut sweep = Vec::new();
     for row in rows {
@@ -134,7 +182,7 @@ pub fn analyze(rows: &[Candidate]) -> Targets {
             result.checked += 1;
             let mut intersects = false;
             for (target, peer) in [(a, b), (b, a)] {
-                if let Some(pair) = spacing(target.rect, peer.rect)
+                if let Some(pair) = fragment_spacing(target, peer, parts)
                     && pair.intersects()
                 {
                     intersects = true;
@@ -162,6 +210,33 @@ mod tests {
     fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
         Rect::new(x, y, w, h).unwrap()
     }
+    #[test]
+    fn empty_space_between_inline_boxes_does_not_count_as_a_hit() {
+        let candidate = |id, rect| Candidate {
+            id,
+            rect,
+            inline: true,
+            excluded: false,
+            samples: 0,
+            hits: 0,
+        };
+        let link = candidate(0, rect(0., 0., 300., 48.));
+        let button = candidate(1, rect(120., 0., 16., 16.));
+        let rows = [link, button];
+        let mut parts =
+            BTreeMap::from([(0, vec![rect(200., 0., 100., 18.), rect(0., 30., 54., 18.)])]);
+        assert_eq!(analyze(&rows).intersecting_pairs, 1);
+        assert_eq!(analyze_with_fragments(&rows, &parts).intersecting_pairs, 0);
+        // A genuine intersection with one fragment still counts once.
+        parts.get_mut(&0).unwrap().push(rect(139., 0., 16., 18.));
+        let result = analyze_with_fragments(&rows, &parts);
+        assert_eq!(result.intersecting_pairs, 1);
+        let hit = &result.conflicts[&1].examples[0].1;
+        assert_eq!(hit.horizontal_gap, 3.);
+        assert!(!hit.rectangles_overlap);
+        assert_eq!(hit.target_clearance, -1.);
+    }
+
     #[test]
     fn circles_touch_and_diagonal_distance_counts() {
         let a = rect(0., 0., 16., 16.);

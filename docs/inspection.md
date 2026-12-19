@@ -11,7 +11,9 @@ inspect    {"selector":"header h1","fields":["css:font-size"]}
 inspect    {"selector":"header small, header h1, header p","limit":3,"fields":["geometry","typography","lines","fonts"]}
 ```
 
-A selector must resolve to one element unless a limit of 1–50 is supplied. With a limit, results include matched, truncated and items in query order. Each item reports the tag and requested fields. For several matches in open shadow trees use the space-delimited >>> separator. Select one target for accessibility, [field labels](keyboard.md) or provenance. For an exact relationship between named elements use capture then relate.
+A selector must resolve to one element unless a limit of 1–50 is supplied. With a limit, results include matched, truncated and items in query order. Each item reports the tag and requested fields. For several matches in open shadow trees use the space-delimited >>> separator. Select one target for [field labels](keyboard.md) or provenance. Selector batches support live accessibility including name, role and ignored state. For an exact relationship between named elements use capture then relate.
+
+Pass 1–50 `refs` from the same shot to compare several controls in input order. For example, use `inspect {"refs":["s3e11","s3e12"],"fields":["geometry","accessibility"],"source":"live"}` with actual refs. A frozen batch is the default. Each frozen item lists unavailable fields and the response lists their union. An explicitly live batch rechecks the viewport and reports `matchesShotViewport`. Batch measurements can still span DOM changes. For long results continue with `read` using `page.id` and `page.nextOffset` as the offset.
 
 ```text
 screenshot {}

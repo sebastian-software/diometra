@@ -17,12 +17,18 @@ Each view includes up to two hints from distinct topics and two sampled fields. 
 
 Images and measurements precede keyboard sampling. A failed second capture or restoration returns the first view and `resizeFailure`, skips keys and may leave the tab resized. A changed document also skips keys. Check `keyboard.coverage`, `attempted`, `stop` and the individual stops. Use `read` with the path ID for details. Traversal can change focus, scroll and application state. Calling the tool again starts another review from that state. Never automatically retry a keyboard review.
 
+## Follow an observation
+
+Pass `layout.items[].report` or `attention.items[].report` directly to `report`. The combination of measurement ID, instrument and row reads the original evidence with its group names, even outside the image. A row is local to a measurement. Omit group, offset and limit for this lookup. Use a separate capture for pixels beyond the original screenshot.
+
+`keyboard.stops` gives the role and focus-visible state where available. A stop has a `ref` only if its actual node was indexed in the original shot. The ref describes the element before focus traversal. The live layout may have changed.
+
 ## Check what appears on screen
 
 A heading can inherit 32 px while a nested label renders at 48 px. Look at `presentation.items` and `responsive.headings[].before.sampledTextSizes` and its counterpart after resize. For details pass `fields: ["typography", "textRuns", "visibility"]` to `inspect` with a ref, or to `compare` with the other shot ID. A match needs `sameNode`. The two indexes belong to separate shots.
 
 - `textRuns` collects viewport text fragments with DOM Ranges, traversing open roots and slots. It groups by the text owner's computed family, size, weight, style and line height. The family string can be truncated at 256 characters. Use live `fonts` for actual font faces. Generated content and input values are outside this traversal. Each fragment has three horizontal hit samples. A group can have multiple fragments on one line. The limits are 256 visited nodes, 48 fragments and eight styles per target. Check `truncated`.
-- `visibility` samples nine points in the box. A hit within the target subtree counts as `self`. A foreign branch with an apparently opaque CSS background counts as `solid`. Other foreign hits count as `other`. Inspect the blocker and crop the original pixels. Clipping, transparency, hit testing, masks and pointer-transparent overlays can all affect the result. Nine hits cannot establish a percentage of painted or hidden pixels.
+- `visibility` samples nine points per nonempty CSS box, up to eight boxes. Check the grid basis, fragment count and truncation for wrapped links. A computed clip path of `inset(50%)` skips this grid. A hit within the target subtree counts as `self`. A foreign branch with an apparently opaque CSS background counts as `solid`. Other foreign hits count as `other`. Inspect the blocker and crop the original pixels. Clipping, transparency, hit testing, masks and pointer-transparent overlays can all affect the result. Nine hits cannot establish a percentage of painted or hidden pixels.
 - Indexed shots sample at most 160 elements intersecting the viewport, with headings and controls first. `presentation` lists at most three leads. Check its `total`, `sampled`, `skipped` on individual grids and `unavailable` on inspection. An empty list of sampled sizes can mean that other elements received all the hits. An explicit live inspection measures the current state.
 
 ## Continue a list

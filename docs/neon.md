@@ -17,6 +17,12 @@ By default this runs both catalogs on Hacker News, the GOV.UK passport search, W
 
 The model receives “Review this page.” with a fixed session policy and the repository skill. The full catalog excludes the local comment channel. The nine-tool profile enables responsive and keyboard checks. Both allow viewport changes and keyboard focus traversal in a disposable tab. The default budget allows 20 tool calls over 12 tool rounds, followed by a final answer. Each response can deliver 6,800 characters of text and eight megapixels per PNG. The runner requests temperature zero and seed 42. A mismatched provider model version stops the trial.
 
+## Ask Neon about the workflow
+
+Each completed pair triggers one separate, tool-free interview. This adds four Google requests to a full run. Each interview replays both catalogs and their visible tool outputs, PNGs, skill, policy and final answers. The order alternates by site. The replay checks model versions, skill and image hashes and matching trial settings. It never requests more browser actions. Check `feedback/<site>.json` for the prompt, version, order, usage and answer. Treat suggestions as hypotheses and verify cited call numbers. Exclude the interview from tool and timing comparisons.
+
+A single trial waits for its counterpart. To retry an incomplete interview from a trusted local run without reopening the browser, use `python3 -B tools/neon_review.py --feedback-only --output target/neon-20 wiki-review`. Existing completed interviews are skipped. The offline protocol tests use `python3 -B tools/test_neon_feedback.py` with synthetic logs and a simulated response.
+
 ## Read the evidence
 
 Each trial saves `run.json`, the catalog, raw tool responses and PNGs. Check the returned version on every turn, image hashes, omitted images, truncated responses and errors. Check whether both widths and real keyboard steps reached the agent. Count successful `sameNode` comparisons separately from attempts. Verify each claim against the images and actual tool arguments. In particular, check nested title sizes, overlay evidence and whether the agent distinguishes an offscreen measurement from a visual observation.
@@ -36,3 +42,20 @@ Each column covers the same four URLs. The earlier run used the previous server 
 | Text responses cut by the client | 2 | 9 | 0 | 2 |
 
 On GOV.UK a 32 px heading contained a label that changed from 48 to 32 px. On Wikipedia a donation callout received all nine hits over the mobile title. Both Wikipedia captures that needed a second attempt settled. The two remaining truncations followed explicit unpaged requests. Both tool errors involved accessibility in a batch inspection. After clarifying the skill and surfacing foreign hits with uncertain opacity on headings, a separate Wikipedia profile trial completed in 18 calls without either problem. It is excluded from the table.
+
+## Linked evidence and batch inspection
+
+We repeated all eight reviews at the same 20-call budget after adding fragment geometry, direct row lookups, keyboard refs and inspection batches. The same four URLs were opened in fresh profiles. Both the server and skill changed.
+
+| Observation | Previous full | Previous profile | New full | New profile |
+| --- | ---: | ---: | ---: | ---: |
+| Both viewport images plus Tab steps | 4 | 4 | 4 | 4 |
+| Successful explicit same-node comparison | 4 | 4 | 3 | 4 |
+| Tool calls | 80 | 78 | 80 | 73 |
+| Tool errors | 0 | 2 | 0 | 0 |
+| Text responses cut by the client | 0 | 2 | 0 | 0 |
+| Runs with a reference batch | 0 | 0 | 3 | 4 |
+| Runs with a selector batch including accessibility | 0 | 0 | 2 | 4 |
+| Runs with a direct report row | 0 | 0 | 2 | 3 |
+
+In the full Wikipedia run, the responsive heading summary supplied the same-node match without an explicit compare call. In both runs the title had hit samples, but its blocker lacked frozen visibility and text runs. Missing fields are separate from transport failures. Both Hacker News runs returned browser names for all 30 upvote links in one call each. On GOV.UK, the profile retrieved the mobile footer hint's row on call 4, previously call 14. These examples show different evidence coverage. Individual call numbers also depend on the order in which the agent investigates issues.

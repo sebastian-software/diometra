@@ -94,6 +94,8 @@ jobs:
       - name: Verify open review tool routing in Chrome and masked grading
         timeout-minutes: 4
         run: python3 -B tools/test_open_review.py
+      - name: Verify Neon interview replay without network or credentials
+        run: python3 -B tools/test_neon_feedback.py
       - name: Verify the review overview, passive mode and mobile Tab traversal
         timeout-minutes: 4
         run: python3 -B tools/check_overview.py

@@ -568,16 +568,20 @@ impl Browser {
         let _ = self.call("Runtime.releaseObject", json!({"objectId":object}));
         result
     }
+    pub fn inspect_refs(&mut self, shot: &str, indices: &[usize], fields: &[String]) -> Answer {
+        let group = format!("diometra-refs-{}", self.id);
+        let reply=self.call("Runtime.callFunctionOn",json!({
+            "objectId":shot,"objectGroup":group,"timeout":4000,
+            "functionDeclaration":"function(ids){return Object.assign(ids.map(i=>this.refs[i]?.deref()), {matched:ids.length})}",
+            "arguments":[{"value":indices}]
+        }))?;
+        self.inspect_list(reply, group, fields)
+    }
+
     pub fn inspect_many(&mut self, selector: &str, fields: &[String], limit: usize) -> Answer {
         validate_fields(fields)?;
         if !(1..=50).contains(&limit) {
             return Err("limit must be 1..50".into());
-        }
-        if fields.iter().any(|f| {
-            f.starts_with("trace:")
-                || matches!(f.as_str(), "accessibility" | "labels" | "labels:attention")
-        }) {
-            return Err("use a single target for provenance, labels or accessibility".into());
         }
         let group = format!("diometra-list-{}", self.id);
         let expression = format!(
@@ -589,10 +593,14 @@ impl Browser {
             "Runtime.evaluate",
             json!({"expression":expression,"objectGroup":group,"timeout":4000}),
         )?;
+        self.inspect_list(reply, group, fields)
+    }
+
+    fn inspect_list(&mut self, reply: Value, group: String, fields: &[String]) -> Answer {
         let result = reply["result"]["objectId"]
             .as_str()
             .filter(|_| reply.get("exceptionDetails").is_none())
-            .ok_or("invalid selector".to_string())
+            .ok_or("invalid selector or reference list".to_string())
             .and_then(|object| self.measure_many(object, fields));
         self.call("Runtime.releaseObjectGroup", json!({"objectGroup":group}))?;
         result
@@ -600,7 +608,7 @@ impl Browser {
 
     fn measure_many(&mut self, object: &str, fields: &[String]) -> Answer {
         let code = format!(
-            "function(fields){{const read={};return {{matched:this.matched,items:this.map(el=>read.call(el,fields))}}}}",
+            "function(fields){{const read={};return {{matched:this.matched,items:this.map(el=>el && read.call(el,fields))}}}}",
             include_str!("inspect.js")
         );
         let mut data = self.on_array(object, &code, json!(fields))?;
@@ -609,7 +617,9 @@ impl Browser {
         if items.iter().any(|i| !i.is_object()) {
             return Err("element detached while measuring".into());
         }
-        if fields.iter().any(|f| f == "fonts") && count > 0 {
+        let fonts = fields.iter().any(|f| f == "fonts");
+        let accessibility = fields.iter().any(|f| f == "accessibility");
+        if (fonts || accessibility) && count > 0 {
             self.call("DOM.getDocument", json!({"depth":0}))?;
             let properties = self.call(
                 "Runtime.getProperties",
@@ -626,9 +636,21 @@ impl Browser {
                 }
             }
             let ids = self.batch("DOM.requestNode", requests)?;
-            let fonts = self.batch("CSS.getPlatformFontsForNode", ids)?;
-            for (item, mut f) in items.iter_mut().zip(fonts) {
-                item["fonts"] = f["fonts"].take()
+            if fonts {
+                let fonts = self.batch("CSS.getPlatformFontsForNode", ids.clone())?;
+                for (item, mut f) in items.iter_mut().zip(fonts) {
+                    item["fonts"] = f["fonts"].take()
+                }
+            }
+            if accessibility {
+                let requests = ids
+                    .into_iter()
+                    .map(|n| json!({"nodeId":n["nodeId"],"fetchRelatives":false}))
+                    .collect();
+                let trees = self.batch("Accessibility.getPartialAXTree", requests)?;
+                for (item, tree) in items.iter_mut().zip(trees) {
+                    item["accessibility"] = Self::ax_summary(&tree["nodes"][0]);
+                }
             }
             if self.on_array(
                 object,
@@ -636,11 +658,20 @@ impl Browser {
                 Value::Null,
             )? != true
             {
-                return Err("element detached during font lookup".into());
+                return Err("element detached during batch lookup".into());
             }
         }
         data["truncated"] = json!(data["matched"].as_u64().unwrap_or_default() > count as u64);
         Ok(data)
+    }
+
+    fn ax_summary(a: &Value) -> Value {
+        let mut v =
+            json!({"name":a["name"]["value"],"role":a["role"]["value"],"ignored":a["ignored"]});
+        if a["role"]["value"] == "heading" {
+            v["level"] = json!(super::hierarchy::level(a));
+        }
+        v
     }
 
     fn measure(&mut self, object: &str, fields: &[String]) -> Answer {
@@ -679,10 +710,7 @@ impl Browser {
                     measured["labels"] = super::labels::finish(first, a, wants("labels:attention"));
                 }
                 if wants("accessibility") {
-                    measured["accessibility"] = json!({"name":a["name"]["value"],"role":a["role"]["value"],"ignored":a["ignored"]});
-                    if a["role"]["value"] == "heading" {
-                        measured["accessibility"]["level"] = json!(super::hierarchy::level(a));
-                    }
+                    measured["accessibility"] = Self::ax_summary(a);
                 }
             }
             if !traces.is_empty() {

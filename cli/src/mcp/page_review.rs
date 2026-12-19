@@ -86,12 +86,16 @@ impl State {
         if !shot.is_current_document(b) {
             return Ok(json!({"coverage":"not-run","reason":"document-changed"}));
         }
-        let (path, _) = b.tab_order(&tab_order::Options {
-            steps: 5,
-            attention: true,
-            ..Default::default()
-        })?;
+        let (path, _) = b.tab_order_for(
+            &tab_order::Options {
+                steps: 5,
+                attention: true,
+                ..Default::default()
+            },
+            Some(shot),
+        )?;
         let mut summary = overview::keyboard(&path);
+        overview::link_stops(&mut summary, id.as_u64().ok_or("invalid shot ID")?);
         summary["pathId"] = json!(self.store.insert(Record::TabOrder(path))?);
         Ok(summary)
     }

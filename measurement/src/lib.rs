@@ -93,6 +93,7 @@ pub struct Measurement {
 pub struct Query {
     pub instrument: Option<String>,
     pub group: Option<String>,
+    pub row: Option<usize>,
     pub offset: Option<usize>,
     pub limit: Option<usize>,
 }
@@ -207,7 +208,7 @@ impl Measurement {
 
     pub fn query(&self, q: Query) -> Result<Value, String> {
         let Some(name) = q.instrument else {
-            if q.group.is_some() || q.limit.is_some() || q.offset.is_some() {
+            if q.row.is_some() || q.group.is_some() || q.limit.is_some() || q.offset.is_some() {
                 return Err("choose an instrument".into());
             }
             return Ok(self.summary());
@@ -239,6 +240,24 @@ impl Measurement {
             "stacking" => &self.report.stacking,
             _ => return Err("unknown instrument".into()),
         };
+        if let Some(id) = q.row {
+            if q.group.is_some() || q.limit.is_some() || q.offset.is_some() {
+                return Err("row selects one item without group, limit or offset".into());
+            }
+            if id >= self.snapshot.rows.len() {
+                return Err("unknown measurement row".into());
+            }
+            let groups: Vec<_> = index
+                .0
+                .iter()
+                .filter(|(_, group)| group.elements.contains(&id))
+                .map(|(key, _)| key)
+                .collect();
+            return Ok(
+                json!({"schema":"diometra.report/1","instrument":name,"row":id,
+                "groups":groups,"total":1,"items":[self.evidence(&name,id)]}),
+            );
+        }
         let offset = q.offset.unwrap_or(0);
         let limit = q.limit.unwrap_or(if q.group.is_some() { 5 } else { 25 });
         if !(1..=100).contains(&limit) {

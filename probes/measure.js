@@ -14,10 +14,13 @@
     if (!active.shadowRoot?.activeElement) break
     active = active.shadowRoot.activeElement
   }
-  const samplesFor = el => {
-    const r = el.getBoundingClientRect()
+  // Sample the inline boxes, never the blank space between wrapped lines.
+  const partsFor = el => Array.from(el.getClientRects()).filter(r=>r.width>0 && r.height>0)
+  const samplesFor = (el,parts=partsFor(el)) => {
     const samples = []
-    for (const [u,v] of [[.5,.5],[.1,.1],[.9,.1],[.1,.9],[.9,.9]]) {
+    const visible = parts.filter(r=>r.right>0 && r.bottom>0 && r.left<innerWidth && r.top<innerHeight)
+    const points = [[.5,.5],[.1,.1],[.9,.1],[.1,.9],[.9,.9]]
+    for (const r of visible.slice(0,5)) for (const [u,v] of visible.length>1 ? [[.5,.5]] : points) {
       const x=r.left+u*r.width, y=r.top+v*r.height
       if (x<0 || y<0 || x>=innerWidth || y>=innerHeight) continue
       let hit=document.elementFromPoint(x,y)
@@ -93,12 +96,14 @@
         for(let p=el;p;p=composedParent(p)) if(p.inert) {inert=true;break}
         const excluded = el.matches(':disabled') ? 'disabled' : inert ? 'inert' :
           c.pointerEvents==='none' ? 'pointer-events' : null
-        const visible = r.right>0 && r.bottom>0 && r.left<innerWidth && r.top<innerHeight
+        const parts = partsFor(el)
+        const visible = parts.some(p=>p.right>0 && p.bottom>0 && p.left<innerWidth && p.top<innerHeight)
         const sample = !excluded && visible && sampled < 512
         if (sample) sampled++
-        extra.target = {excluded, inline:c.display==='inline', fragments:el.getClientRects().length,
+        extra.target = {excluded, inline:c.display==='inline', fragments:parts.length,
+          boxes:parts.length>1 && parts.length<=32 ? parts.map(p=>[p.x,p.y,p.width,p.height]) : undefined,
           sampling:excluded ? 'excluded' : !visible ? 'outside' : sample ? 'attempted' : 'limit',
-          samples:sample ? (extra.focus?.samples || samplesFor(el)) : []}
+          samples:sample ? (extra.focus?.samples || samplesFor(el,parts)) : []}
       }
       if (hierarchy) elements.push(el)
       options?.row?.(el)

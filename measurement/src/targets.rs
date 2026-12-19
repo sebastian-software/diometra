@@ -6,6 +6,8 @@ pub(super) struct Target {
     excluded: Option<String>,
     pub inline: bool,
     fragments: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    boxes: Vec<[f64; 4]>,
     sampling: String,
     samples: Vec<Sample>,
 }
@@ -25,6 +27,7 @@ pub(super) fn analyze(snapshot: &Snapshot) -> Result<Option<Targets>, String> {
         Some(_) => return Err("unsupported targets version".into()),
     }
     let mut candidates = Vec::new();
+    let mut parts = std::collections::BTreeMap::new();
     for (id, row) in snapshot.rows.iter().enumerate() {
         let Some(t) = &row.target else {
             if row.control && row.has_box {
@@ -32,6 +35,29 @@ pub(super) fn analyze(snapshot: &Snapshot) -> Result<Option<Targets>, String> {
             }
             continue;
         };
+        if !t.boxes.is_empty() {
+            if t.boxes.len() != t.fragments || !(2..=32).contains(&t.fragments) {
+                return Err("invalid fragment count".into());
+            }
+            let [left, top, width, height] = row.rect;
+            let boxes = t
+                .boxes
+                .iter()
+                .map(|&[x, y, w, h]| {
+                    Rect::new(x, y, w, h)
+                        .filter(|_| {
+                            w > 0.
+                                && h > 0.
+                                && x >= left - 0.01
+                                && y >= top - 0.01
+                                && x + w <= left + width + 0.01
+                                && y + h <= top + height + 0.01
+                        })
+                        .ok_or("invalid target fragment")
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            parts.insert(id, boxes);
+        }
         candidates.push(Candidate {
             id,
             rect: row.input()?.rect,
@@ -41,7 +67,7 @@ pub(super) fn analyze(snapshot: &Snapshot) -> Result<Option<Targets>, String> {
             hits: t.samples.iter().filter(|s| s.inside).count(),
         });
     }
-    Ok(Some(targets::analyze(&candidates)))
+    Ok(Some(targets::analyze_with_fragments(&candidates, &parts)))
 }
 
 impl Measurement {
@@ -61,7 +87,13 @@ impl Measurement {
         let rect = row.input().expect("validated row").rect;
         let peers = self.targets.as_ref().and_then(|t| t.conflicts.get(&id));
         let examples = peers.into_iter().flat_map(|p| &p.examples).map(|(p, d)| {
-            json!({"peer":self.reference(*p),"peerTarget":self.snapshot.rows[*p].target,
+            let peer = &self.snapshot.rows[*p].target;
+            let fragmented = [&row.target, peer]
+                .into_iter()
+                .flatten()
+                .any(|t| !t.boxes.is_empty());
+            json!({"peer":self.reference(*p),"peerTarget":peer,
+                "spacingBasis":if fragmented {"client-rects"} else {"bounding-box"},
                 "spacing":{
                     "horizontalGap":d.horizontal_gap,"verticalGap":d.vertical_gap,
                     "rectanglesOverlap":d.rectangles_overlap,

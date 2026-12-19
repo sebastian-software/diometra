@@ -144,6 +144,7 @@ fn execute(args: &[String]) -> Result<Value, Error> {
             let limit = number(3)?;
             replay_measurements(path, |m| {
                 m.query(measurement::Query {
+                    row: None,
                     instrument: rest.first().cloned(),
                     group: rest.get(1).filter(|s| *s != "-").cloned(),
                     offset,

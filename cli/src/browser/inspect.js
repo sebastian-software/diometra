@@ -67,10 +67,17 @@ function (fields) {
     if (fields.includes('visibility')) {
       const r=el.getBoundingClientRect()
       const v=data.visibility={basis:'viewport-hit-grid',self:0,solid:0,other:0,unknown:0,outside:0,blockers:[]}
-      if (!shown(el) || !r.width || !r.height) v.skipped='no-visible-box'
+      const parts=Array.from(el.getClientRects()).filter(p=>p.width && p.height)
+      if (!shown(el) || !r.width || !r.height || !parts.length) v.skipped='no-visible-box'
+      else if (getComputedStyle(el).clipPath==='inset(50%)') v.skipped='clipped-inset'
       else {
         const counts = new Map()
-        for (const fx of [1/6,1/2,5/6]) for (const fy of [1/6,1/2,5/6]) {
+        if (parts.length>1) {
+          v.basis='fragment-hit-grids'
+          v.fragments=parts.length
+          v.truncated=parts.length>8
+        }
+        for (const r of parts.slice(0,8)) for (const fx of [1/6,1/2,5/6]) for (const fy of [1/6,1/2,5/6]) {
           const {state,blocker}=sample(el,r.x+fx*r.width,r.y+fy*r.height)
           v[state]++
           if (blocker) {

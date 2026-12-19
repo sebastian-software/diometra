@@ -46,8 +46,10 @@ def verify(case, variant, image):
         layout = result["layout"]
         hints = m.tool("attention", **ids)
         assert [h["reason"] for h in layout["items"]] == [h["reason"] for h in hints["items"]]
-        for hint in hints["items"]:
+        for hint, compact in zip(hints["items"], layout["items"]):
             assert m.tool("crop", **hint["crop"])["png"]
+            assert hint["report"] == compact["report"]
+            assert m.tool("report", **hint["report"])["items"] == [hint["evidence"]]
         if original and case == "spacing":
             facts = layout["items"][0]["evidence"]["facts"]
             assert (facts["beforeGroup"], facts["headingToBody"]) == (4, 16)
@@ -229,6 +231,20 @@ def review_profile():
             keys = result["keyboard"]
             assert keys["coverage"] == "partial" and keys["attempted"] == 5
             assert keys["stops"][0]["name"] == "First"
+            stops = keys["stops"][:3]
+            refs = [stop["ref"] for stop in stops]
+            assert stops[0]["role"] == "button" and stops[0]["focusVisible"]
+            fields = ["geometry", "accessibility"]
+            frozen = m.tool("inspect", refs=refs, fields=fields)
+            assert all(i["unavailable"] == ["accessibility"] for i in frozen["data"]["items"])
+            live = m.tool("inspect", refs=refs[::-1], fields=fields, source="live")
+            assert live["matchesShotViewport"] and [i["ref"] for i in live["data"]["items"]] == refs[::-1]
+            assert [i["accessibility"]["name"] for i in live["data"]["items"]] == ["Third", "Second", "First"]
+            listed = m.tool("inspect", selector="button", limit=3, fields=["accessibility", "fonts"])
+            assert [i["accessibility"]["name"] for i in listed["data"]["items"]] == ["First", "Second", "Third"]
+            for args in (dict(refs=[]), dict(refs=refs, ref=refs[0]), dict(refs=refs, limit=1),
+                         dict(refs=[refs[0], mobile["fields"]["items"][0]["ref"]])):
+                m.call("inspect", expect_error=True, fields=fields, **args)
             assert m.tool("read", id=keys["pathId"])["stop"] == keys["stop"]
             live = m.tool("inspect", selector="h1", fields=["css:font-size"])
             assert live["viewport"]["width"] == 900 and live["data"]["css"]["font-size"] == "12px"
@@ -240,6 +256,33 @@ def review_profile():
             keys = m.tool("page_review")
             assert len(keys["views"]) == 1 and keys["keyboard"]["attempted"] == 5
             assert keys["views"][0]["viewport"]["width"] == 520
+
+
+def wrapped_target():
+    with tempfile.TemporaryDirectory() as directory:
+        page = Path(directory) / "fragments.html"
+        page.write_text("""<!doctype html><meta charset="utf-8">
+        <style>
+          body {margin:0; font:16px/32px monospace}
+          button {position:absolute;top:8px;left:100px;width:16px;height:16px;padding:0}
+        </style>
+        <div><span style="display:inline-block;width:200px"></span><a href="#x">first<br>last</a></div>
+        <button>+</button>""")
+        with session(page.as_uri(), ready="a", width=580):
+            view = m.tool("overview")
+            assert view["presentation"]["total"] == 0
+            link = m.tool("inspect", selector="a", fields=["visibility"])["data"]["visibility"]
+            assert link["basis"] == "fragment-hit-grids" and link["fragments"] == 2
+            assert link["self"] == 18 and not link["blockers"]
+            args = dict(measurementId=view["measurementId"], instrument="targets")
+            assert m.tool("report", group="intersection", **args)["total"] == 0
+            rows = m.tool("report", group="all", **args)["items"]
+            first = rows[0]
+            assert len(first["facts"]["target"]["boxes"]) == 2
+            exact = m.tool("report", row=first["id"], **args)
+            assert exact["items"] == [first] and "inline" in exact["groups"]
+            for extra in (dict(row=999), dict(row=first["id"], group="all"), dict(row=0, limit=1)):
+                m.call("report", expect_error=True, **args, **extra)
 
 
 def presentation_and_pages():
@@ -314,4 +357,5 @@ if __name__ == "__main__":
     linked_elements()
     review_profile()
     presentation_and_pages()
+    wrapped_target()
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))
