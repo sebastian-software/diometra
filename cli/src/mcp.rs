@@ -1,4 +1,6 @@
 mod compare;
+mod page_review;
+pub use page_review::Review;
 mod store;
 use crate::browser::visual::{self, Target};
 use crate::{browser::Browser, capture, snapshot::Snapshot};
@@ -11,6 +13,7 @@ use store::{Record, Store};
 
 #[derive(Default)]
 struct State {
+    review_profile: Option<Review>,
     session: Option<String>,
     shared_file: Option<std::path::PathBuf>,
     browser: Option<Browser>,
@@ -90,6 +93,8 @@ impl State {
             entries.retain(|v| OFFLINE.contains(&v["name"].as_str().unwrap_or_default()));
             entries.push(json!({"name":"snapshot","description":"Read the user-selected measurement file now. Returns an immutable measurementId and summary. No live browser access.",
                 "inputSchema":{"type":"object","properties":{},"additionalProperties":false}}));
+        } else if let Some(mode) = self.review_profile {
+            mode.catalog(&mut list);
         }
         list
     }
@@ -181,6 +186,51 @@ impl State {
         Ok(response)
     }
 
+    fn overview(&mut self, opts: crate::browser::overview::Options) -> Result<Value, String> {
+        opts.validate()?;
+        self.store
+            .reserve(2 + usize::from(opts.tab_steps.is_some()))?;
+        let mut result = self.connect()?.overview(&opts)?;
+        if self.review_profile.is_some() {
+            page_review::limit(&mut result.digest);
+        }
+        result.shot.bind_headings(&result.measurement);
+        let mid = self
+            .store
+            .insert(Record::Measurement(Box::new(result.measurement)))?;
+        result.shot.meta["measurementId"] = json!(mid);
+        let sid = self.store.insert(Record::Screenshot(result.shot))?;
+        result.digest["measurementId"] = json!(mid);
+        result.digest["shotId"] = json!(sid);
+        if let Some(path) = result.path {
+            result.digest["keyboard"]["pathId"] = json!(self.store.insert(Record::TabOrder(path))?);
+        }
+        let shot = self.store.shot(&result.digest["shotId"])?;
+        let marks = crate::browser::overview::link(&mut result.digest, shot, sid, &opts);
+        if opts.size.is_some()
+            && let Some((id, previous)) = self.store.previous_view(sid)
+            && let Some(summary) = compare::headings(id, previous, sid, shot)
+        {
+            result.digest["responsive"] = summary;
+        }
+        if !marks.is_empty() {
+            match shot.marked(&marks) {
+                Ok(png) => result.digest["pngBase64"] = Value::String(png),
+                Err(error) => {
+                    // No IDs have been returned to the caller yet.
+                    self.store.remove(&json!(mid))?;
+                    if let Some(path) = result.digest["keyboard"].get("pathId") {
+                        self.store.remove(path)?;
+                    }
+                    if let Record::Screenshot(s) = self.store.remove(&json!(sid))? {
+                        s.release(self.connect()?);
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(result.digest)
+    }
     fn tool(&mut self, name: &str, a: &Value) -> Result<Value, String> {
         if let Some(path) = &self.shared_file {
             if name == "snapshot" {
@@ -214,6 +264,14 @@ impl State {
                 return Err("unavailable in snapshot mode".into());
             }
         }
+        if let Some(mode) = self.review_profile {
+            if name == "page_review" {
+                return self.page_review(mode, a);
+            }
+            if !page_review::FOLLOW_UP.contains(&name) {
+                return Err("unavailable in review mode".into());
+            }
+        }
         let arg = |k: &str| a[k].as_str().ok_or_else(|| format!("expected string {k}"));
         if matches!(
             name,
@@ -223,49 +281,8 @@ impl State {
         }
         match name {
             "overview" => {
-                let opts: crate::browser::overview::Options =
-                    serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
-                opts.validate()?;
-                self.store
-                    .reserve(2 + usize::from(opts.tab_steps.is_some()))?;
-                let mut result = self.connect()?.overview(&opts)?;
-                result.shot.bind_headings(&result.measurement);
-                let mid = self
-                    .store
-                    .insert(Record::Measurement(Box::new(result.measurement)))?;
-                result.shot.meta["measurementId"] = json!(mid);
-                let sid = self.store.insert(Record::Screenshot(result.shot))?;
-                result.digest["measurementId"] = json!(mid);
-                result.digest["shotId"] = json!(sid);
-                if let Some(path) = result.path {
-                    result.digest["keyboard"]["pathId"] =
-                        json!(self.store.insert(Record::TabOrder(path))?);
-                }
-                let shot = self.store.shot(&result.digest["shotId"])?;
-                let marks = crate::browser::overview::link(&mut result.digest, shot, sid, &opts);
-                if opts.size.is_some()
-                    && let Some((id, previous)) = self.store.previous_view(sid)
-                    && let Some(summary) = compare::headings(id, previous, sid, shot)
-                {
-                    result.digest["responsive"] = summary;
-                }
-                if !marks.is_empty() {
-                    match shot.marked(&marks) {
-                        Ok(png) => result.digest["pngBase64"] = Value::String(png),
-                        Err(error) => {
-                            // No IDs have been returned to the caller yet.
-                            self.store.remove(&json!(mid))?;
-                            if let Some(path) = result.digest["keyboard"].get("pathId") {
-                                self.store.remove(path)?;
-                            }
-                            if let Record::Screenshot(s) = self.store.remove(&json!(sid))? {
-                                s.release(self.connect()?);
-                            }
-                            return Err(error);
-                        }
-                    }
-                }
-                return Ok(result.digest);
+                let opts = serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
+                return self.overview(opts);
             }
             "views" => {
                 let opts: crate::browser::views::Views =
@@ -593,6 +610,9 @@ impl State {
                     .cloned()
                     .unwrap_or_else(|| json!({}));
                 match self.tool(params["name"].as_str().unwrap_or(""), &args) {
+                    Ok(mut v) if v["schema"] == "diometra.page-review/1" => {
+                        page_review::response(&mut v)
+                    }
                     Ok(mut v) => {
                         let image = if v["schema"] == "diometra.crop/1"
                             || v["schema"] == "diometra.overview/1"
@@ -627,10 +647,15 @@ impl State {
     }
 }
 
-pub fn run(session: Option<String>, shared_file: Option<std::path::PathBuf>) -> ExitCode {
+pub fn run(
+    session: Option<String>,
+    shared_file: Option<std::path::PathBuf>,
+    review_profile: Option<Review>,
+) -> ExitCode {
     let mut state = State {
         session,
         shared_file,
+        review_profile,
         ..State::default()
     };
     let mut output = io::stdout().lock();
@@ -657,6 +682,58 @@ pub fn run(session: Option<String>, shared_file: Option<std::path::PathBuf>) -> 
 mod snapshot_tests {
     use super::*;
     #[test]
+    fn review_profile_limits_calls_and_reserves_before_interaction() {
+        let mut state = State {
+            review_profile: Some(Review::ResponsiveKeyboard),
+            ..State::default()
+        };
+        let list = state.available();
+        let tools = list["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 9);
+        assert_eq!(tools[0]["name"], "page_review");
+        assert_eq!(tools[0]["inputSchema"]["required"], json!([]));
+        for name in [
+            "review",
+            "overview",
+            "tab_order",
+            "focus",
+            "views",
+            "wrap_trial",
+            "snapshot",
+        ] {
+            assert_eq!(
+                state.tool(name, &json!({})).unwrap_err(),
+                "unavailable in review mode"
+            );
+        }
+        for args in [
+            json!(null),
+            json!(["keyboard"]),
+            json!({"mode":"other"}),
+            json!({"mode":"observe","tabSteps":1}),
+            json!({"mode":true}),
+        ] {
+            assert!(state.tool("page_review", &args).is_err());
+        }
+        for _ in 0..60 {
+            state.store.insert(Record::Inspection(Value::Null)).unwrap();
+        }
+        assert!(
+            state
+                .tool("page_review", &json!({}))
+                .unwrap_err()
+                .contains("session limit")
+        );
+        assert!(state.browser.is_none());
+        let mut full = State::default();
+        assert!(
+            full.tool("page_review", &json!({"mode":"observe"}))
+                .is_err()
+        );
+        assert!(full.browser.is_none());
+    }
+
+    #[test]
     fn overview_validates_and_reserves_all_records_before_connecting() {
         let mut state = State::default();
         for args in [
@@ -666,6 +743,7 @@ mod snapshot_tests {
             json!({"size":[0,390]}),
             json!({"size":[8192,8192]}),
             json!({"tabs":3}),
+            json!({"compact":true}),
         ] {
             assert!(state.tool("overview", &args).is_err());
         }
@@ -737,6 +815,7 @@ mod snapshot_tests {
         assert_eq!(list["tools"].as_array().unwrap().len(), 4);
         for name in [
             "overview",
+            "page_review",
             "screenshot",
             "inspect",
             "measure",

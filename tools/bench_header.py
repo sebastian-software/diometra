@@ -32,6 +32,13 @@ def call(name, expect_error=False, **args):
         return None
     content = result["content"]
     value = json.loads(content[0]["text"])
+    if value.get("schema") == "diometra.page-review/1":
+        assert len(value["views"]) == len(content) - 1
+        for view, block in zip(value["views"], content[1:]):
+            assert block["type"] == "image" and block["mimeType"] == "image/png"
+            assert "pngBase64" not in view
+            view["png"] = base64.b64decode(block["data"], validate=True)
+            assert view["png"].startswith(b"\x89PNG")
     if value.get("schema") in ("diometra.screenshot/1","diometra.crop/1","diometra.overview/1"):
         assert content[1]["mimeType"] == "image/png"
         value["png"] = base64.b64decode(content[1]["data"], validate=True)

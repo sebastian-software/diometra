@@ -11,7 +11,13 @@ When the server exposes only snapshot, report, attention and release, call snaps
 
 ## Start an open review
 
-For “review this page” always begin with the authorized case below. Inspect the UI visually, then verify concrete concerns.
+When `page_review` is available, start with `page_review {}` once. The server startup flag fixes the permitted checks. Check the tool description first. Resizing and Tab keys require an authorized disposable tab. If permissions do not cover the configured actions, skip the call and report the mismatch.
+
+Read the PNGs in views order. Check actual keyboard stops, segments, stop reason and partial coverage. Tab can trigger handlers. Never repeat an active review automatically. Check resizeFailure and which views arrived. Verify your leading observation using crop, inspect or compare with actual refs. Use locate for unmarked elements. Check responsive.headings for both font sizes and line counts. A heading can be covered even if present in the index. Only sameNode identifies a match. Treat small controls, spacing circles and unknown label comparisons as leads. Report evidence by width, impact and remaining uncertainty. Use only listed tools. Skip the full workflow below.
+
+### Full tool catalog
+
+For “review this page” with `overview` available, begin with the authorized case below. Inspect the UI visually, then verify concrete concerns.
 
 - **Disposable test tab with explicit permission for keyboard focus traversal** → first call `overview {"annotate":true,"tabSteps":5}`. Permission in the session instructions counts. Check the actual stops, direction, segments and stop reason. A path is always partial. Do not silently repeat it.
 - **Any other tab** → first call `overview {"annotate":true}`. Never send keys in an unrelated or sensitive tab. Keys can trigger application handlers.

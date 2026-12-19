@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use snapshot::Snapshot;
 use std::{env, fs, process::ExitCode};
 
-const HELP: &str = "diometra skill\ndiometra inspector SESSION [close]\ndiometra views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\ndiometra attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\ndiometra tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\ndiometra focus SESSION [KEY] [--attention]\ndiometra wrap-trial SESSION SELECTOR [--attention]\ndiometra measure SESSION [SCOPE] [--hierarchy] [--targets]\ndiometra report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\ndiometra inspect SESSION SELECTOR FIELD [FIELD ...]\ndiometra screenshot SESSION [SELECTOR]\ndiometra capture SESSION KEY=CSS [KEY=CSS ...]\ndiometra show FILE KEY\ndiometra relate FILE A B\ndiometra live KEY=CSS [KEY=CSS ...]\ndiometra trace FILE KEY PROPERTY\ndiometra uses FILE KEY VARIABLE\ndiometra scan SESSION\ndiometra tokens GRAPH [PREFIX]\ndiometra impact GRAPH --token [OWNER]\ndiometra mcp [SESSION]\ndiometra mcp --snapshot FILE\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
+const HELP: &str = "diometra skill\ndiometra inspector SESSION [close]\ndiometra views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\ndiometra attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\ndiometra tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\ndiometra focus SESSION [KEY] [--attention]\ndiometra wrap-trial SESSION SELECTOR [--attention]\ndiometra measure SESSION [SCOPE] [--hierarchy] [--targets]\ndiometra report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\ndiometra inspect SESSION SELECTOR FIELD [FIELD ...]\ndiometra screenshot SESSION [SELECTOR]\ndiometra capture SESSION KEY=CSS [KEY=CSS ...]\ndiometra show FILE KEY\ndiometra relate FILE A B\ndiometra live KEY=CSS [KEY=CSS ...]\ndiometra trace FILE KEY PROPERTY\ndiometra uses FILE KEY VARIABLE\ndiometra scan SESSION\ndiometra tokens GRAPH [PREFIX]\ndiometra impact GRAPH --token [OWNER]\ndiometra mcp [SESSION]\ndiometra mcp --review[=responsive|keyboard|responsive-keyboard] [SESSION]\ndiometra mcp --snapshot FILE\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
 type Error = (u8, String);
 
 fn execute(args: &[String]) -> Result<Value, Error> {
@@ -259,10 +259,23 @@ fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
     if args.first().is_some_and(|s| s == "mcp") {
         match &args[1..] {
-            [flag, file] if flag == "--snapshot" => return mcp::run(None, Some(file.into())),
-            [] => return mcp::run(None, None),
+            [flag, file] if flag == "--snapshot" => {
+                return mcp::run(None, Some(file.into()), None);
+            }
+            [] => return mcp::run(None, None, None),
+            [flag, rest @ ..] if flag.starts_with("--review") => {
+                let Some(mode) = mcp::Review::from_flag(flag) else {
+                    return ExitCode::from(2);
+                };
+                let session = match rest {
+                    [] => None,
+                    [name] if !name.starts_with("--") => Some(name.clone()),
+                    _ => return ExitCode::from(2),
+                };
+                return mcp::run(session, None, Some(mode));
+            }
             [session] if !session.starts_with("--") => {
-                return mcp::run(Some(session.clone()), None);
+                return mcp::run(Some(session.clone()), None, None);
             }
             _ => {}
         }

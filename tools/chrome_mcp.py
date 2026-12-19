@@ -10,7 +10,7 @@ import bench_header as m
 
 
 @contextmanager
-def session(url, ready="h1", width=1440):
+def session(url, ready="h1", width=1440, *, review=None):
     with tempfile.TemporaryDirectory(prefix="diometra-mcp-") as directory:
         root = Path(directory)
         profile = root / "profile"
@@ -32,7 +32,7 @@ def session(url, ready="h1", width=1440):
                 endpoint = f"ws://127.0.0.1:{lines[0]}{lines[1]}"
                 env = dict(os.environ, DIOMETRA_CDP=endpoint)
                 env.pop("DIOMETRA_TARGET", None)
-                with subprocess.Popen([m.exe, "mcp"], env=env, text=True,
+                with subprocess.Popen([m.exe, "mcp", *([review] if review else [])], env=env, text=True,
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE) as m.server:
                     try:
                         # Chrome can expose its port before parsing the local document.

@@ -193,6 +193,55 @@ def linked_elements():
             assert not m.tool("inspect", ref=hit["ref"], fields=["geometry"], source="live")["matchesShotViewport"]
 
 
+def review_profile():
+    with tempfile.TemporaryDirectory() as directory:
+        page = Path(directory) / "review.html"
+        page.write_text("""<!doctype html><meta charset="utf-8">
+            <style>br{display:none} @media(max-width:450px){br{display:block}}</style>
+            <h1>Review <br>this page</h1>
+            <button>First</button><button>Second</button><button>Third</button>
+            <input id="field"><input><input>
+            <script>document.addEventListener("keydown", () => {
+                document.querySelector("h1").style.fontSize="12px"
+            })</script>""")
+        with session(page.as_uri(), width=900, review="--review"):
+            m.call("page_review", mode="keyboard", expect_error=True)
+            m.call("overview", expect_error=True, tabSteps=5)
+            passive = m.tool("page_review")
+            first, = passive["views"]
+            assert first["viewport"]["width"] == 900
+            assert passive["keyboard"]["coverage"] == "not-run" and "responsive" not in passive
+            assert first["fields"]["omitted"] == first["fields"]["candidates"] - 2
+            assert len(first["fields"]["items"]) == 2
+            assert m.tool("inspect", selector="h1", fields=["css:font-size"])["data"]["css"]["font-size"] == "32px"
+        with session(page.as_uri(), width=900, review="--review=responsive-keyboard"):
+            result = m.tool("page_review")
+            desktop, mobile = result["views"]
+            assert [struct.unpack(">II", v["png"][16:24])[0] for v in (desktop, mobile)] == [900, 390]
+            for view in result["views"]:
+                assert view["viewport"]["width"] == struct.unpack(">I", view["png"][16:20])[0]
+                assert view["markers"] and view["png"] != m.tool("read", id=view["shotId"])["png"]
+                assert m.tool("crop", ref=view["fields"]["items"][0]["ref"])["png"]
+            heading, = result["responsive"]["headings"]
+            assert [heading[side]["lines"] for side in ("before", "after")] == [1, 2]
+            assert heading["before"]["fontSize"] == heading["after"]["fontSize"] == "32px"
+            assert m.tool("compare", **result["exampleCompare"])["status"] == "sameNode"
+            keys = result["keyboard"]
+            assert keys["coverage"] == "partial" and keys["attempted"] == 5
+            assert keys["stops"][0]["name"] == "First"
+            assert m.tool("read", id=keys["pathId"])["stop"] == keys["stop"]
+            live = m.tool("inspect", selector="h1", fields=["css:font-size"])
+            assert live["viewport"]["width"] == 900 and live["data"]["css"]["font-size"] == "12px"
+        with session(page.as_uri(), width=520, review="--review=responsive"):
+            pair = m.tool("page_review")
+            assert [v["viewport"]["width"] for v in pair["views"]] == [520, 1280]
+            assert pair["keyboard"]["coverage"] == "not-run"
+        with session(page.as_uri(), width=520, review="--review=keyboard"):
+            keys = m.tool("page_review")
+            assert len(keys["views"]) == 1 and keys["keyboard"]["attempted"] == 5
+            assert keys["views"][0]["viewport"]["width"] == 520
+
+
 if __name__ == "__main__":
     OUTPUT.mkdir(exist_ok=True, parents=True)
     manifest = {}
@@ -203,4 +252,5 @@ if __name__ == "__main__":
                               evidence=sha256((OUTPUT / (stem + ".json")).read_bytes()).hexdigest())
     responsive_controls()
     linked_elements()
+    review_profile()
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))

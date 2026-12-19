@@ -10,12 +10,23 @@ pub struct Options {
     pub size: Option<[u32; 2]>,
     #[serde(default)]
     hierarchy: bool,
+    #[serde(skip)]
+    compact: bool,
     pub tab_steps: Option<usize>,
     #[serde(default)]
     pub annotate: bool,
 }
 
 impl Options {
+    pub fn for_review(size: Option<[u32; 2]>) -> Self {
+        Self {
+            size,
+            compact: true,
+            annotate: true,
+            ..Default::default()
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if let Some([w, h]) = self.size
             && (!(1..=8192).contains(&w) || !(1..=8192).contains(&h) || w * h > 32_000_000)
@@ -82,7 +93,7 @@ fn layout(m: &Measurement) -> Answer {
     Ok(hints)
 }
 
-fn keyboard(path: &Value) -> Value {
+pub fn keyboard(path: &Value) -> Value {
     let stops: Vec<_> = path["steps"]
         .as_array()
         .into_iter()
@@ -98,10 +109,10 @@ fn keyboard(path: &Value) -> Value {
 }
 
 impl Browser {
-    fn field_overview(&mut self, shot: &Shot) -> Value {
+    fn field_overview(&mut self, shot: &Shot, limit: usize) -> Value {
         let mut items = Vec::new();
         let count = shot.fields().count();
-        for element in shot.fields().take(6) {
+        for element in shot.fields().take(limit) {
             let result = shot
                 .reference(element)
                 .and_then(|target| self.inspect(target, &["labels:attention".into()]));
@@ -153,7 +164,7 @@ impl Browser {
                 return Err(e);
             }
         };
-        digest["fields"] = self.field_overview(&shot);
+        digest["fields"] = self.field_overview(&shot, if opts.compact { 2 } else { 6 });
         let mut path = None;
         if let Some(steps) = opts.tab_steps {
             let options = tab_order::Options {

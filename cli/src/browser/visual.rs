@@ -42,6 +42,20 @@ impl Shot {
         }
     }
 
+    pub fn is_current_document(&self, browser: &mut Browser) -> bool {
+        let Some((epoch, registry)) = browser.node_registry.clone() else {
+            return false;
+        };
+        self.epoch == epoch
+            && browser
+                .on_array(
+                    &registry,
+                    "function(){return this.doc.deref() === document}",
+                    Value::Null,
+                )
+                .is_ok_and(|v| v == true)
+    }
+
     pub fn same_document(&self, other: &Self) -> bool {
         self.epoch != 0 && self.epoch == other.epoch
     }
