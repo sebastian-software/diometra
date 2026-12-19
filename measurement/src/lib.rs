@@ -298,6 +298,30 @@ mod tests {
         assert!(Measurement::decode(v).is_err());
     }
     #[test]
+    fn frozen_spacing_distinguishes_rectangles_circles_and_hits() {
+        let snapshot = serde_json::from_str(include_str!("../../examples/targets.json")).unwrap();
+        let m = Measurement::decode(snapshot).unwrap();
+        let summary = m.summary();
+        assert_eq!(summary["targets"]["intersectingTargets"], 2);
+        assert_eq!(summary["targets"]["intersectingPairs"], 1);
+        let hints = m.attention(&["targets".into()], 5).unwrap();
+        assert_eq!(hints["total"], 2);
+        for item in hints["items"].as_array().unwrap() {
+            let example = &item["evidence"]["facts"]["examples"][0];
+            assert_eq!(example["circleClearance"], -4.);
+            assert_eq!(example["targetClearance"], 0.);
+            assert_eq!(
+                example["spacing"],
+                json!({
+                    "horizontalGap":4., "verticalGap":0., "rectanglesOverlap":false,
+                    "spacingCirclesOverlap":true, "circleOverlapsPeerRect":false,
+                    "hitAreaOverlap":"unknown"
+                })
+            );
+        }
+    }
+
+    #[test]
     fn quadratic_overlap_work_is_bounded_and_flagged() {
         let mut v = fixture();
         let mut peer = v["rows"][8].clone();

@@ -62,7 +62,9 @@ fn layout(m: &Measurement) -> Answer {
             }
             Some("hierarchy") => json!({"comparison":f["comparison"],"peerRect":f["peer"]["rect"]}),
             Some("targets") => {
-                json!({"intersectionCount":f["intersectionCount"],"peerRect":f["examples"][0]["peer"]["rect"]})
+                let example = &f["examples"][0];
+                json!({"intersectionCount":f["intersectionCount"],"peerRect":example["peer"]["rect"],
+                    "spacing":example["spacing"]})
             }
             _ => json!({"selfHits":f["selfHits"],"samples":f["inViewportSamples"]}),
         };
@@ -249,7 +251,7 @@ pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<us
         };
     }
     digest["guide"] = json!(
-        "Blue numbers identify elements. Verify the exact ref before a finding. controlRect excludes any extra label area. Unknown labelComparison is inconclusive. intersectingTargets counts affected targets. Check actual pairs and inline exceptions separately."
+        "Blue numbers identify elements. Verify the exact ref before a finding. controlRect excludes any extra label area. Unknown labelComparison is inconclusive. For spacing use ref and peerRef. Report measured gaps. Spacing circles are guides. Hit area overlap is unknown. Check inline exceptions."
     );
     marks
 }

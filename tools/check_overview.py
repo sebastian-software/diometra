@@ -120,6 +120,8 @@ def linked_elements():
             assert original["markers"] == 0
             marked = m.tool("overview", annotate=True, hierarchy=True)
             assert marked["markers"] == 3
+            coverage = marked["layout"]["targetsCoverage"]
+            assert (coverage["intersectingTargets"], coverage["intersectingPairs"]) == (4, 2)
             sid = marked["shotId"]
             assert marked["png"] != original["png"] == m.tool("read", id=sid)["png"]
             (OUTPUT / "linked.png").write_bytes(marked["png"])
@@ -140,6 +142,13 @@ def linked_elements():
             targets = m.tool("attention", measurementId=marked["measurementId"], shotId=sid,
                              topics=["targets"])["items"]
             assert len(targets) == 4 and [item.get("ref") for item in targets] == refs + [None, None]
+            for hint, full in zip(marked["layout"]["items"][:2], targets):
+                facts = hint["evidence"]["facts"]
+                example = full["evidence"]["facts"]["examples"][0]
+                assert facts["peerRect"] == example["peer"]["rect"]
+                assert facts["spacing"] == example["spacing"] == dict(
+                    horizontalGap=0, verticalGap=0, rectanglesOverlap=True,
+                    spacingCirclesOverlap=True, circleOverlapsPeerRect=True, hitAreaOverlap="unknown")
             hits = m.tool("locate", shotId=sid, x=105, y=85)["candidates"]
             assert {hit["ref"] for hit in hits if hit["tag"] == "button"} == set(refs)
             for ref, name in zip(refs, ["Shadow", "Slotted"]):

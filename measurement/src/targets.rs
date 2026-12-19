@@ -50,7 +50,7 @@ impl Measurement {
         let i = &t.index;
         Some(
             json!({"diameter":targets::DIAMETER,"candidates":i.count("all"),"small":i.count("small"),
-            "intersectingTargets":i.count("intersection"),"inline":i.count("inline"),"excluded":i.count("excluded"),
+            "intersectingTargets":i.count("intersection"),"intersectingPairs":t.intersecting_pairs,"inline":i.count("inline"),"excluded":i.count("excluded"),
             "hitMismatch":i.count("hitMismatch"),"unsampled":i.count("unsampled"),
             "pairsChecked":t.checked,"truncated":t.truncated}),
         )
@@ -62,6 +62,13 @@ impl Measurement {
         let peers = self.targets.as_ref().and_then(|t| t.conflicts.get(&id));
         let examples = peers.into_iter().flat_map(|p| &p.examples).map(|(p, d)| {
             json!({"peer":self.reference(*p),"peerTarget":self.snapshot.rows[*p].target,
+                "spacing":{
+                    "horizontalGap":d.horizontal_gap,"verticalGap":d.vertical_gap,
+                    "rectanglesOverlap":d.rectangles_overlap,
+                    "spacingCirclesOverlap":d.spacing_circles_overlap(),
+                    "circleOverlapsPeerRect":d.circle_overlaps_peer_rect(),
+                    "hitAreaOverlap":"unknown"
+                },
                 "centerDistance":d.center_distance,"centerToBox":d.box_distance,
                 "circleClearance":d.circle_clearance,"targetClearance":d.target_clearance})
         });
