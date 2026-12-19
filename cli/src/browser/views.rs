@@ -122,7 +122,17 @@ impl Browser {
                 Err(e) if attempts < 3 && e.starts_with("geometry changed") => continue,
                 other => other?,
             };
-            let check = self.measure_with(scope, hierarchy, targets);
+            let check = self
+                .measure_frame(scope, hierarchy, targets, Some(&shot.object))
+                .and_then(|mut data| {
+                    let links = data
+                        .as_object_mut()
+                        .and_then(|d| d.remove("shotElements"))
+                        .ok_or("missing frame references")?;
+                    shot.rows =
+                        serde_json::from_value(links).map_err(|_| "invalid frame references")?;
+                    Ok(data)
+                });
             let ok = shot.meta["viewport"]["width"] == w
                 && shot.meta["viewport"]["height"] == h
                 && facts["viewport"] == json!([w, h])

@@ -43,6 +43,9 @@ def session(url, ready="h1", width=1440):
                                 if not any(reason in str(error) for reason in (
                                     "missing, ambiguous or detached target",
                                     "select exactly one page with DIOMETRA_TARGET",
+                                    # Navigation can replace the initial about:blank context
+                                    # between locating the body and reading its geometry.
+                                    "CDP failed at Runtime.callFunctionOn",
                                 )):
                                     raise
                                 time.sleep(.05)

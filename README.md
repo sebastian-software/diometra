@@ -15,7 +15,7 @@ cargo install --locked --path cli
 agent-browser --session demo --engine chrome --headed open http://localhost:3000
 ```
 
-Set your agent’s stdio MCP command to `diometra` and its arguments to `["mcp", "demo"]`. For an open review, start with [`overview`](docs/overview.md). One call returns a screenshot, measured hints and a record of what was checked. On a disposable test page, `overview {"tabSteps":5}` also records real keyboard navigation. To point out a problem yourself, [leave a comment](#comment-on-an-element). The [inspection guide](docs/inspection.md) covers the individual MCP calls.
+Set your agent’s stdio MCP command to `diometra` and its arguments to `["mcp", "demo"]`. For an open review, start with [`overview`](docs/overview.md). Use `overview {"annotate":true}` for numbered boxes and measured hints. Pass a returned `ref` to `crop` for a marked close-up or to `inspect` for the exact element. On a disposable test page, `overview {"tabSteps":5}` also records real keyboard navigation. To point out a problem yourself, [leave a comment](#comment-on-an-element). The [inspection guide](docs/inspection.md) covers the individual MCP calls.
 
 [Run four example reviews](examples/review/README.md) to compare section spacing, heading wraps, Tab order and field labels before and after a change. The last two changes are invisible in plain screenshots. Diometra reveals them through the keyboard path and the accessible name.
 

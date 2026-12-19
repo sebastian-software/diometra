@@ -3,15 +3,20 @@ use super::*;
 impl Browser {
     // Keep references only across this batch. Verify both identity and the measured
     // presentation again before joining browser semantics onto the frozen rows.
-    pub(super) fn with_hierarchy(&mut self, probe: &str) -> Answer {
+    pub(super) fn with_hierarchy(&mut self, probe: &str, frame: Option<&str>) -> Answer {
         let group = format!("diometra-hierarchy-{}", self.id);
         let expression = format!(
             "(()=>{{const run=()=>{probe}; const refs=run(); refs.run=run;return refs}})()"
         );
-        let r = self.call(
-            "Runtime.evaluate",
-            json!({"expression":expression,"objectGroup":group,"timeout":5000}),
-        )?;
+        let r = if let Some(id) = frame {
+            self.call("Runtime.callFunctionOn", json!({"objectId":id,
+                "functionDeclaration":format!("function(){{return {expression}}}"),"objectGroup":group,"timeout":5000}))?
+        } else {
+            self.call(
+                "Runtime.evaluate",
+                json!({"expression":expression,"objectGroup":group,"timeout":5000}),
+            )?
+        };
         let result = r["result"]["objectId"]
             .as_str()
             .filter(|_| r.get("exceptionDetails").is_none())

@@ -11,10 +11,15 @@ When the server exposes only snapshot, report, attention and release, call snaps
 
 ## Start an open review
 
-1. For a broad review, call `overview {}` first. It returns a viewport PNG and compact evidence. In a disposable test tab where keyboard interaction is intended, include `{"tabSteps":5}` on the first call for a flow with controls. Use `{"size":[390,844],"tabSteps":5}` to exercise the mobile layout before the browser restores the desktop. Keys can trigger application handlers and leave focus changed. Never send keys in an unrelated or sensitive tab.
-2. Form a visual impression, then check `layout.items`, `fields.items` and `keyboard.attention.items`. Compare each hint with the image and the task. For a backtrack compare consecutive names and rectangles within the same segment, including writing direction. For a field compare its visible text with the accessible name. For spacing compare inner and outer gaps. A line count alone cannot establish that the title is too large.
-3. Check `keyboard.coverage` and `stop`, field omissions, unknowns and layout totals. If navigation is relevant and the path says `not-run`, use an authorized disposable test tab to measure it before making a claim. Do not silently repeat a partial walk. Inspect the path with `read` on `keyboard.pathId`. For context crops pass both returned IDs to `attention`. Use `locate` to translate a point in the PNG into a screenshot element. Measurement row IDs are separate.
-4. Prioritize observed problems with specific consequences. Separate unknowns from findings. Avoid adding controls just because the screenshot is an excerpt. Check the same view after a change. Release the measurement, shot and optional path separately.
+For “review this page” always begin with the authorized case below. Inspect the UI visually, then verify concrete concerns.
+
+- **Disposable test tab with explicit permission for keyboard focus traversal** → first call `overview {"annotate":true,"tabSteps":5}`. Permission in the session instructions counts. Check the actual stops, direction, segments and stop reason. A path is always partial. Do not silently repeat it.
+- **Any other tab** → first call `overview {"annotate":true}`. Never send keys in an unrelated or sensitive tab. Keys can trigger application handlers.
+
+1. Before changing viewport, verify your leading observation using an actual `ref`. The response has ready-to-use arguments under `examples`. Call `crop` with the ref for a marked close-up of a small or ambiguous target. For a field whose label is unclear, call `inspect` with its ref, source live and fields labels and accessibility. Verify matchesShotViewport. Never guess a selector. If no ref exists, use locate on the PNG.
+2. If resizing this dedicated tab is allowed, also call `overview {"annotate":true,"size":[390,844]}` before finishing. If already narrow, compare [1280,800]. The original viewport returns after capture. Use snapshot geometry and typography on the resized image. Use read with the shotId to see clean pixels.
+3. Blue numbers identify elements, not errors. Match marker to ref within each image. Use each field’s own controlRect. An associated label may enlarge the hit area. Unknown labelComparison cannot establish a missing name or association. Check nameStatus and associatedLabel. For spacing check the actual peerRect or peerRef, not just the next marker. Count affected targets separately from pairs. Small and inline boxes alone cannot establish WCAG violations. Check context, hit samples and exceptions.
+4. Prioritize a few verified findings with view, marker and impact. Separate unknowns from observations. A line count alone cannot establish that the title is too large. Check totals, omissions, unavailable fields and coverage. Release stored IDs when done.
 
 ## Select the evidence
 

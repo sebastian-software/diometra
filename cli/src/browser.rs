@@ -183,8 +183,17 @@ impl Browser {
         self.measure_with(scope, false, false)
     }
     pub fn measure_with(&mut self, scope: &str, hierarchy: bool, targets: bool) -> Answer {
+        self.measure_frame(scope, hierarchy, targets, None)
+    }
+    fn measure_frame(
+        &mut self,
+        scope: &str,
+        hierarchy: bool,
+        targets: bool,
+        frame: Option<&str>,
+    ) -> Answer {
         let probe = format!(
-            "{}({},{},{},{},{},{})",
+            "{}({},{},{},{},{},{},{})",
             include_str!("../../probes/measure.js").trim(),
             json!(scope),
             include_str!("../../probes/select.js").trim(),
@@ -195,12 +204,32 @@ impl Browser {
             } else {
                 "null"
             },
-            targets
+            targets,
+            if frame.is_some() {
+                "{row:el=>links.push(index.get(el)??null)}"
+            } else {
+                "null"
+            }
         );
+        // Join by node identity within the CDP object, never by row order,
+        // selectors or overlapping rectangles. The probe walks composed DOM.
+        let probe = if frame.is_some() {
+            format!(
+                "(()=>{{const links=[], index=new WeakMap();
+                this.refs.forEach((ref,i)=>{{const el=ref.deref();if(el)index.set(el,i)}});
+                const result={probe}; (result.data??result).shotElements=links;return result}})()"
+            )
+        } else {
+            probe
+        };
         if hierarchy {
-            return self.with_hierarchy(&probe);
+            return self.with_hierarchy(&probe, frame);
         }
-        let v = self.eval(&probe)?;
+        let v = if let Some(id) = frame {
+            self.on_array(id, &format!("function(){{return {probe}}}"), Value::Null)?
+        } else {
+            self.eval(&probe)?
+        };
         if let Some(matches) = v.get("matches") {
             return Err(format!("expected one scope, matched {matches}"));
         }

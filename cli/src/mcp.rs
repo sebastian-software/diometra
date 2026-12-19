@@ -18,6 +18,7 @@ struct State {
 
 fn tools() -> Value {
     let string = json!({"type":"string"});
+    let reference = json!({"type":"string","pattern":"^s[0-9]+e[0-9]+$","description":"Exact ref from overview, attention or locate, scoped to the stored shot."});
     let key = json!({"type":"string","description":"A key from the specified capture"});
     let rev = json!({"type":"integer","minimum":1});
     let tool = |name: &str, description: &str, props: Value, required: Value| {
@@ -31,13 +32,14 @@ fn tools() -> Value {
     let coord = json!({"type":"number","minimum":0});
     let rect = json!({"type":"object","properties":{"x":coord,"y":coord,"width":{"type":"number","minimum":1},"height":{"type":"number","minimum":1}},"required":["x","y","width","height"],"additionalProperties":false});
     json!({"tools":[
-        tool("overview","Start an open UI review with one PNG, measured attention hints and coverage. Default reads the current viewport without keys. A size temporarily resizes a dedicated tab. Only set tabSteps for intended real Tab navigation in a disposable tab. It can change focus, scroll and page state.",json!({
+        tool("overview","Start a UI review with one PNG, element refs and measured hints. Set annotate=true for numbered boxes. In disposable tabs with keyboard traversal explicitly permitted, include tabSteps=5 for real Tab order. Otherwise omit tabSteps. Keys change focus and may affect the page. A size temporarily resizes a dedicated tab.",json!({
+            "annotate":{"type":"boolean","description":"Mark hints and fields on a PNG copy. Read shotId for original."},
             "size":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}},
             "tabSteps":{"type":"integer","minimum":1,"maximum":12},
             "hierarchy":{"type":"boolean","description":"Include heading comparisons, up to 128 title candidates."}
         }),json!([])),
         tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. Read images separately. Restores dimensions and scroll.",json!({"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"},"scope":string,"freezeCss":freeze_css}),json!(["sizes"])),
-        tool("crop","Crop a frozen shot in original image pixels. Add sourcePixels offset for locate. No live access.",json!({"shotId":rev,"region":rect}),json!(["shotId","region"])),
+        tool("crop","Use ref alone for a marked close-up, or shotId and region for an unmarked frozen crop in PNG pixels. Add sourcePixels offsets for locate.",json!({"ref":reference,"shotId":rev,"region":rect}),json!([])),
         tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus","hierarchy","targets"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("wrap_trial","Experiment on one heading in a disposable tab. Temporarily varies font size and max-width and restores inline style. Can trigger app observers.",json!({"selector":string,"attention":{"type":"boolean"}}),json!(["selector"])),
         tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Read optional numbered shot IDs separately.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
@@ -46,7 +48,7 @@ fn tools() -> Value {
         tool("report","Read frozen summaries, list instrument groups, or page through a group's evidence. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
-        tool("inspect","With shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50, no trace, labels or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
+        tool("inspect","Prefer ref from overview. With ref or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50, no trace, labels or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
         tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
         tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. IDs are never reused in this session.",json!({"id":rev}),json!(["id"])),
@@ -62,6 +64,21 @@ fn tools() -> Value {
 }
 
 const OFFLINE: [&str; 3] = ["report", "attention", "release"];
+
+fn parse_ref(v: &Value) -> Result<(u64, usize), String> {
+    let bad = "expected ref from a stored shot";
+    let (a, b) = v
+        .as_str()
+        .and_then(|s| s.strip_prefix('s'))
+        .and_then(|s| s.split_once('e'))
+        .ok_or(bad)?;
+    let id = a.parse().map_err(|_| bad)?;
+    let index = b.parse().map_err(|_| bad)?;
+    if id == 0 || v != &format!("s{id}e{index}") {
+        return Err(bad.into());
+    }
+    Ok((id, index))
+}
 
 impl State {
     fn available(&self) -> Value {
@@ -84,6 +101,17 @@ impl State {
         self.browser.as_mut().ok_or("browser missing".into())
     }
     fn inspect(&mut self, args: &Value) -> Result<Value, String> {
+        if let Some(reference) = args.get("ref") {
+            if args.get("shotId").is_some() || args.get("element").is_some() {
+                return Err("use ref alone or shotId and element".into());
+            }
+            let (sid, index) = parse_ref(reference)?;
+            let mut query = args.clone();
+            query.as_object_mut().unwrap().remove("ref");
+            query["shotId"] = json!(sid);
+            query["element"] = json!(index);
+            return self.inspect(&query);
+        }
         let fields: Vec<String> =
             serde_json::from_value(args["fields"].clone()).map_err(|_| "supply fields")?;
         visual::validate_fields(&fields)?;
@@ -210,6 +238,24 @@ impl State {
                     result.digest["keyboard"]["pathId"] =
                         json!(self.store.insert(Record::TabOrder(path))?);
                 }
+                let shot = self.store.shot(&result.digest["shotId"])?;
+                let marks = crate::browser::overview::link(&mut result.digest, shot, sid, &opts);
+                if !marks.is_empty() {
+                    match shot.marked(&marks) {
+                        Ok(png) => result.digest["pngBase64"] = Value::String(png),
+                        Err(error) => {
+                            // No IDs have been returned to the caller yet.
+                            self.store.remove(&json!(mid))?;
+                            if let Some(path) = result.digest["keyboard"].get("pathId") {
+                                self.store.remove(path)?;
+                            }
+                            if let Record::Screenshot(s) = self.store.remove(&json!(sid))? {
+                                s.release(self.connect()?);
+                            }
+                            return Err(error);
+                        }
+                    }
+                }
                 return Ok(result.digest);
             }
             "views" => {
@@ -244,6 +290,16 @@ impl State {
                 return Ok(json!({"schema":"diometra.views/1","views":views}));
             }
             "crop" => {
+                if let Some(reference) = a.get("ref") {
+                    if a.as_object().is_none_or(|args| args.len() != 1) {
+                        return Err("use ref alone for an element crop".into());
+                    }
+                    let (sid, el) = parse_ref(reference)?;
+                    let mut result = self.store.shot(&json!(sid))?.detail(el)?;
+                    result["shotId"] = json!(sid);
+                    result["ref"] = reference.clone();
+                    return Ok(result);
+                }
                 let mut result = self.store.shot(&a["shotId"])?.crop(&a["region"])?;
                 result["shotId"] = a["shotId"].clone();
                 return Ok(result);
@@ -269,6 +325,9 @@ impl State {
                             .as_u64()
                             .ok_or("missing measurement row")?
                             as usize;
+                        if let Some(el) = shot.row_element(&item["evidence"]["id"]) {
+                            item["ref"] = json!(format!("s{id}e{el}"));
+                        }
                         item["crop"] = m
                             .context_pixels(
                                 row,
@@ -370,6 +429,9 @@ impl State {
                     .shot(&a["shotId"])?
                     .locate(number("x")?, number("y")?)?;
                 r["shotId"] = a["shotId"].clone();
+                for hit in r["candidates"].as_array_mut().unwrap() {
+                    hit["ref"] = json!(format!("s{}e{}", a["shotId"], hit["element"]));
+                }
                 return Ok(r);
             }
             "inspect" => {
@@ -507,16 +569,17 @@ impl State {
                     .unwrap_or_else(|| json!({}));
                 match self.tool(params["name"].as_str().unwrap_or(""), &args) {
                     Ok(mut v) => {
-                        let crop = if v["schema"] == "diometra.crop/1" {
+                        let image = if v["schema"] == "diometra.crop/1"
+                            || v["schema"] == "diometra.overview/1"
+                        {
                             v.as_object_mut().and_then(|o| o.remove("pngBase64"))
                         } else {
                             None
                         };
                         let mut content = vec![json!({"type":"text","text":v.to_string()})];
-                        if let Some(png) = crop {
+                        if let Some(png) = image {
                             content.push(json!({"type":"image","mimeType":"image/png","data":png}))
-                        }
-                        if let Some(id) = v.get("shotId")
+                        } else if let Some(id) = v.get("shotId")
                             && (v["schema"] == "diometra.screenshot/1"
                                 || v["schema"] == "diometra.overview/1")
                             && let Ok(s) = self.store.shot(id)
@@ -591,6 +654,21 @@ mod snapshot_tests {
                 .contains("session limit")
         );
         assert!(state.browser.is_none());
+    }
+
+    #[test]
+    fn element_refs_are_canonical_and_scoped_to_one_shot() {
+        assert_eq!(parse_ref(&json!("s42e0")).unwrap(), (42, 0));
+        for v in [
+            json!("s1e"),
+            json!("s01e3"),
+            json!("s1e+1"),
+            json!(42),
+            json!("s4e3e1"),
+            json!("s0e9"),
+        ] {
+            assert!(parse_ref(&v).is_err());
+        }
     }
 
     #[test]

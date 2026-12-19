@@ -85,6 +85,8 @@ def responsive_controls():
         with session(page.as_uri(), width=800):
             mobile = m.tool("overview", size=[390, 540], tabSteps=2, hierarchy=True)
             assert mobile["coverage"]["hierarchy"]
+            assert "source" not in mobile["examples"]["inspect"]
+            assert m.tool("inspect", **mobile["examples"]["inspect"])["source"] == "snapshot"
             assert mobile["keyboard"]["attention"]["items"] == [dict(reason="visual-backtrack", step=2)]
             assert mobile["fields"]["omitted"] == 2 and len(mobile["fields"]["items"]) == 6
             assert "DO-NOT-RETURN" not in str(mobile["fields"])
@@ -93,6 +95,73 @@ def responsive_controls():
             assert m.tool("overview")["viewport"]["width"] == 800
         with session(page.as_uri(), width=800):
             assert not m.tool("overview", tabSteps=2)["keyboard"]["attention"]["items"]
+
+
+def linked_elements():
+    # The slotted button is last in composed order, first in light DOM.
+    # Shared bounds defeat position-based joins. Hidden/offscreen rows
+    # must not accidentally bind to another visible button.
+    with tempfile.TemporaryDirectory() as directory:
+        page = Path(directory) / "links.html"
+        page.write_text("""<!doctype html><meta charset="utf-8">
+        <style>button {position:absolute;box-sizing:border-box;width:12px;height:12px;
+         top:80px;left:100px;border:0;padding:0}</style>
+        <x-test><button aria-label="Slotted"></button></x-test>
+        <script>
+        document.querySelector('x-test').attachShadow({mode:'open'}).innerHTML =
+          '<style>button{position:absolute;width:12px;height:12px;top:80px;left:100px;border:0;padding:0}</style>'+
+          '<button aria-label="Shadow"></button><slot></slot>'
+        </script>
+        <label for="city" style="position:absolute;clip-path:inset(50%)">City</label>
+        <input id="city">
+        <button style="top:1600px"></button><button style="top:1600px"></button>""")
+        with session(page.as_uri(), ready="x-test", width=800):
+            original = m.tool("overview")
+            assert original["markers"] == 0
+            marked = m.tool("overview", annotate=True, hierarchy=True)
+            assert marked["markers"] == 3
+            sid = marked["shotId"]
+            assert marked["png"] != original["png"] == m.tool("read", id=sid)["png"]
+            (OUTPUT / "linked.png").write_bytes(marked["png"])
+            field, = marked["fields"]["items"]
+            assert field["name"] == "City" and field["nameStatus"] == "present"
+            assert field["labelComparison"] == field["status"] == "unknown"
+            assert field["associatedLabel"] == dict(text="City", visibility="uncertain")
+            sample = m.tool("inspect", **marked["examples"]["inspect"])
+            assert sample["data"]["labels"]["accessible"]["name"] == "City"
+            assert sample["source"] == "live"
+            assert field["controlRect"] == [sample["data"]["geometry"][k] for k in ("x", "y", "width", "height")]
+            assert marked["examples"]["crop"]["ref"] == marked["layout"]["items"][0]["ref"]
+            assert field["marker"] == 3
+            refs = [it["ref"] for it in marked["layout"]["items"][:2]]
+            assert len(set(refs)) == 2
+            assert marked["layout"]["items"][0]["peerRef"] == refs[1]
+            assert all("ref" not in it and "marker" not in it for it in marked["layout"]["items"][2:])
+            targets = m.tool("attention", measurementId=marked["measurementId"], shotId=sid,
+                             topics=["targets"])["items"]
+            assert len(targets) == 4 and [item.get("ref") for item in targets] == refs + [None, None]
+            hits = m.tool("locate", shotId=sid, x=105, y=85)["candidates"]
+            assert {hit["ref"] for hit in hits if hit["tag"] == "button"} == set(refs)
+            for ref, name in zip(refs, ["Shadow", "Slotted"]):
+                frozen = m.tool("inspect", ref=ref, fields=["geometry", "labels"])
+                assert frozen["unavailable"] == ["labels"] and frozen["data"]["geometry"]["x"] == 100
+                live = m.tool("inspect", ref=ref, source="live", fields=["accessibility"])
+                assert live["matchesShotViewport"] and live["data"]["accessibility"]["name"] == name
+                detail = m.tool("crop", ref=ref)
+                assert detail["ref"] == ref and detail["marker"] == 1
+                assert detail["png"] != m.tool("crop", shotId=sid, region=detail["sourcePixels"])["png"]
+            for args in [dict(ref=refs[0], selector="input"), dict(ref=refs[0], shotId=sid),
+                         dict(ref="s1e-1"), dict(ref=1), dict(ref="not-an-id")]:
+                m.call("inspect", fields=["geometry"], expect_error=True, **args)
+            m.call("crop", ref=refs[0], shotId=sid, expect_error=True)
+            m.tool("release", id=sid)
+            m.call("crop", ref=refs[0], expect_error=True)
+            m.call("inspect", ref=refs[0], fields=["geometry"], expect_error=True)
+            view, = m.tool("views", sizes=[[390, 540]], targets=True, dpr=2)["views"]
+            hit = m.tool("attention", measurementId=view["measurementId"], shotId=view["shotId"])["items"][0]
+            crop = m.tool("crop", ref=hit["ref"])
+            assert crop["sourcePixels"] == dict(x=0, y=0, width=480, height=344)
+            assert not m.tool("inspect", ref=hit["ref"], fields=["geometry"], source="live")["matchesShotViewport"]
 
 
 if __name__ == "__main__":
@@ -104,4 +173,5 @@ if __name__ == "__main__":
         manifest[stem] = dict(image=sha256(image).hexdigest(),
                               evidence=sha256((OUTPUT / (stem + ".json")).read_bytes()).hexdigest())
     responsive_controls()
+    linked_elements()
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))

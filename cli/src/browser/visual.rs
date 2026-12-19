@@ -25,11 +25,82 @@ pub struct Shot {
     pub png: String,
     boxes: Vec<Value>,
     styles: Vec<Value>,
-    object: String,
+    pub(super) object: String,
+    pub(super) rows: Vec<Option<usize>>,
     group: String,
 }
 
 impl Shot {
+    pub fn row_element(&self, row: &Value) -> Option<usize> {
+        self.rows
+            .get(usize::try_from(row.as_u64()?).ok()?)
+            .copied()
+            .flatten()
+    }
+
+    fn pixels(&self, index: usize) -> Result<Rect, String> {
+        let b = self
+            .boxes
+            .get(index)
+            .ok_or("unknown element for this shot")?;
+        let r: Rect = serde_json::from_value(b["rect"].clone()).map_err(|_| "invalid element")?;
+        let c: Rect =
+            serde_json::from_value(self.meta["clip"].clone()).map_err(|_| "invalid clip")?;
+        let w = self.meta["width"].as_f64().ok_or("missing width")?;
+        let h = self.meta["height"].as_f64().ok_or("missing height")?;
+        let x = ((r.x - c.x) * w / c.width).floor().max(0.);
+        let y = ((r.y - c.y) * h / c.height).floor().max(0.);
+        let width = ((r.x + r.width - c.x) * w / c.width).ceil().min(w) - x;
+        let height = ((r.y + r.height - c.y) * h / c.height).ceil().min(h) - y;
+        if width <= 0. || height <= 0. {
+            return Err("element outside image".into());
+        }
+        Ok(Rect {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+
+    pub fn marked(&self, elements: &[usize]) -> Result<String, String> {
+        let rects = elements
+            .iter()
+            .map(|&i| self.pixels(i))
+            .collect::<Result<Vec<_>, _>>()?;
+        super::visual_crop::mark(&self.png, &rects, self.meta["dpr"].as_f64().unwrap_or(1.))
+    }
+
+    pub fn detail(&self, index: usize) -> Answer {
+        let mut r = self.pixels(index)?;
+        let dpr = self.meta["dpr"].as_f64().unwrap_or(1.);
+        let x = (r.x - 128. * dpr).floor().max(0.);
+        let y = (r.y - 80. * dpr).floor().max(0.);
+        let width = (r.x + r.width + 128. * dpr)
+            .ceil()
+            .min(self.meta["width"].as_f64().unwrap())
+            - x;
+        let height = (r.y + r.height + 80. * dpr)
+            .ceil()
+            .min(self.meta["height"].as_f64().unwrap())
+            - y;
+        let mut result = self.crop(&json!(Rect {
+            x,
+            y,
+            width,
+            height
+        }))?;
+        r.x -= x;
+        r.y -= y;
+        result["pngBase64"] = json!(super::visual_crop::mark(
+            result["pngBase64"].as_str().ok_or("missing crop")?,
+            &[r],
+            dpr
+        )?);
+        result["marker"] = json!(1);
+        Ok(result)
+    }
+
     pub fn crop(&self, region: &Value) -> Answer {
         let mut area: Rect =
             serde_json::from_value(region.clone()).map_err(|_| "invalid pixel region")?;
@@ -82,6 +153,22 @@ impl Shot {
         hits.sort_by_key(|h| std::cmp::Reverse(h["depth"].as_u64()));
         Ok(json!({"basis":"frozenBounds","pageCss":{"x":px,"y":py},"candidates":hits}))
     }
+    pub(super) fn geometry(&self, index: usize) -> Result<Rect, String> {
+        let b = self
+            .boxes
+            .get(index)
+            .ok_or("unknown element for this shot")?;
+        let mut r: Rect =
+            serde_json::from_value(b["rect"].clone()).map_err(|_| "invalid spatial index")?;
+        r.x -= self.meta["viewport"]["x"]
+            .as_f64()
+            .ok_or("invalid viewport")?;
+        r.y -= self.meta["viewport"]["y"]
+            .as_f64()
+            .ok_or("invalid viewport")?;
+        Ok(r)
+    }
+
     /// Return only evidence stored alongside this image, even after navigation.
     pub fn frozen(&self, index: usize, fields: &[String]) -> Answer {
         let b = self
@@ -98,11 +185,7 @@ impl Shot {
             if field == "geometry" {
                 // The spatial index uses document CSS pixels. Match live inspect's
                 // viewport coordinates, including when a region has its own origin.
-                let mut rect: Rect = serde_json::from_value(b["rect"].clone())
-                    .map_err(|_| "invalid spatial index")?;
-                rect.x -= viewport["x"].as_f64().ok_or("invalid viewport")?;
-                rect.y -= viewport["y"].as_f64().ok_or("invalid viewport")?;
-                data["geometry"] = json!(rect);
+                data["geometry"] = json!(self.geometry(index)?);
             } else if field == "typography"
                 && let Some(s) = style
             {
@@ -265,6 +348,7 @@ impl Browser {
             png,
             boxes,
             styles,
+            rows: vec![],
             object,
             group: group.into(),
         })
@@ -518,6 +602,7 @@ mod tests {
             meta: json!({"width":400,"height":200,"indexed":true,"clip":{"x":14,"y":82,"width":200,"height":100}}),
             png: String::new(),
             object: String::new(),
+            rows: vec![],
             group: String::new(),
             styles: vec![],
             boxes: vec![
@@ -547,6 +632,7 @@ mod tests {
                 "clip":{"x":24,"y":100},"dpr":2,"observedAtMs":1234}),
             png: String::new(),
             object: String::new(),
+            rows: vec![],
             group: String::new(),
             styles: vec![
                 json!({"typography":{"font-size":"32px","font-weight":"400"},
