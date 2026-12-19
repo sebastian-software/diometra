@@ -29,6 +29,31 @@ Diometra joins the measurement rows to the image by node identity in the browser
 
 References are available even without annotations, including in `locate` candidates and in `attention` with a paired shot. They expire when the shot is released or the MCP session ends. A replacement node with the same selector cannot inherit a live reference. Live requests can fail on detached nodes. Frozen requests can return `unavailable` fields. Only use the live source for the currently displayed state.
 
+## Compare desktop and mobile
+
+Keep both indexed images in the same MCP session. After a desktop overview, take a second overview at a different width. The optional `responsive` summary includes both shot IDs, both widths and the first three indexed headings from the earlier view. Read `omitted` for the remaining count. Check `before` and `after` for the box width in CSS pixels, computed font size and rendered line count. The summary uses the latest retained paired shot before a resized overview or a single-size `views` call. In a multi-size `views` request, later views use the first view of that batch. The summary requires a shared document, differing widths and at least one indexed heading in the baseline.
+
+For any indexed element, pass the first image’s actual ref and the second shot ID to `compare`. This example uses sample IDs from the Python documentation.
+
+```text
+overview  {"annotate":true}
+overview  {"size":[390,844],"annotate":true}
+compare   {"ref":"s3e44","shotId":5}
+compare   {"ref":"s3e44","shotId":5,"fields":["css:font-size"]}
+```
+
+The comparison reads the two frozen shots without calling Chrome or allocating another inspection record. The snapshots may also have the same dimensions, e.g. before and after a state change. `before` and `after` follow the supplied order. Each includes its own viewport, timestamp and DPR. Positions are relative to that viewport. Differences in scrolling, content or focus may also affect the result.
+
+| Status | Meaning |
+| --- | --- |
+| `sameNode` | Both images indexed the same DOM node. Each has its own ref for further inspection or cropping. A node may display different content over time. |
+| `notIndexed` | The second image lacks that node. It could be outside the clip, hidden, removed or replaced. |
+| `differentDocument` | The shots have separate identity registries, for example after navigation. |
+
+Only a match returns `changes`. Each entry gives the field path and the two values. An empty list means no observed difference among comparable fields. The default fields are `geometry` and `typography`. Typography includes `data.headingLines` when the heading measurement is available from `overview` or `views`. Plain screenshots have no line counts. Use `css:property` to select a computed value. Capture additional properties in both shots with `freezeCss`. Missing fields appear under `unavailable` on their side and never count as a change.
+
+The renderer assigns node identities in a private weak map. Index positions, selectors and identical bounds do not establish identity. Releasing a paired measurement leaves the shot usable. Releasing either image ends the comparison. Independent files and sessions have no shared node identity. Use `diff` to compare two individually chosen inspection records without matching nodes.
+
 ## Read the evidence
 
 1. Look at the image. Compare the suggested relationships with the task and the surrounding content.

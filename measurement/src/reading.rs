@@ -68,6 +68,18 @@ fn edge(line: &Line) -> bool {
 }
 
 impl Measurement {
+    /// Preserve the existing line grouping and uncertainty when a shot outlives its measurement.
+    pub fn heading_lines(&self) -> impl Iterator<Item = (usize, Option<usize>)> + '_ {
+        self.snapshot
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(id, row)| {
+                let heading = row.heading.as_ref()?;
+                Some((id, heading.lines().map(|lines| lines.len())))
+            })
+    }
+
     pub(super) fn separator(&self, id: usize) -> bool {
         let r = &self.reading.links[id];
         let current = &self.snapshot.rows[r.section.unwrap_or(id)];

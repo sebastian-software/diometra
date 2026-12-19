@@ -37,6 +37,24 @@ def check():
     mobile = m.tool("views", sizes=[[390, 844]], dpr=2)["views"][0]
     assert mobile["width"] == 780
     ref = point(mobile)
+    desk = point(desktop)
+    origin = f"s{desk['shotId']}e{desk['element']}"
+    target = f"s{ref['shotId']}e{ref['element']}"
+    comparison = m.tool("compare", ref=origin, shotId=mobile["shotId"])
+    assert comparison["status"] == "sameNode"
+    assert comparison["after"]["ref"] == target
+    assert comparison["after"]["dpr"] == 2
+    assert comparison["after"]["data"]["headingLines"] == 1
+    assert any(d["path"] == "/typography/font-size" and d["before"] == "64px"
+               and d["after"] == "32px" for d in comparison["changes"])
+    assert all(d["path"] != "/headingLines" for d in comparison["changes"])
+    assert m.tool("compare", ref=target, shotId=desktop["shotId"])["after"]["ref"] == origin
+    unindexed = m.tool("screenshot", index=False)
+    for args in [dict(ref=origin, shotId=desktop["shotId"]), dict(ref=origin, shotId=unindexed["shotId"]),
+                 dict(ref=f"s{desktop['shotId']}e9999", shotId=mobile["shotId"]),
+                 dict(ref=origin, shotId=mobile["shotId"], fields=["labels"]),
+                 dict(ref=origin, shotId=mobile["shotId"], source="live")]:
+        m.call("compare", expect_error=True, **args)
     frozen = m.tool("inspect", **ref, fields=fields)
     output = Path("target/review-test")
     output.mkdir(exist_ok=True)
@@ -72,6 +90,13 @@ def check():
     for shot, color in zip(pair, ["rgb(170, 187, 204)", "rgb(34, 51, 68)"]):
         value = m.tool("inspect", **point(shot), source="snapshot", fields=["css:color"])
         assert value["data"]["css"]["color"] == color
+    heading = pair[1]["responsive"]["headings"][0]
+    assert (heading["before"]["fontSize"], heading["after"]["fontSize"]) == ("32px", "64px")
+    assert pair[1]["responsive"]["beforeShotId"] == pair[0]["shotId"]
+    color = m.tool("compare", ref=heading["ref"], shotId=pair[1]["shotId"], fields=["css:color"])
+    assert color["changes"][0]["path"] == "/css/color"
+    partial = m.tool("compare", ref=origin, shotId=pair[1]["shotId"], fields=["css:color"])
+    assert partial["before"]["unavailable"] == ["css:color"] and partial["changes"] == []
     same = m.tool("screenshot", selector="h1", freezeCss=["color"])
     same_ref = point(same)
     m.tool("focus", key="ArrowRight")
@@ -79,7 +104,16 @@ def check():
     assert saved["data"]["css"] == {"font-size": "64px", "color": "rgb(34, 51, 68)"}
     changed = m.tool("inspect", **same_ref, source="live", fields=["css:font-size"])
     assert changed["matchesShotViewport"] and changed["data"]["css"]["font-size"] == "48px", changed
+    edited = m.tool("screenshot")
+    resize = m.tool("compare", ref=origin, shotId=edited["shotId"], fields=["css:font-size"])
+    assert resize["after"]["data"]["css"]["font-size"] == "48px"
     m.tool("focus", key="ArrowLeft")
+    clone = m.tool("screenshot")
+    missing = m.tool("compare", ref=origin, shotId=clone["shotId"])
+    assert missing["status"] == "notIndexed" and "changes" not in missing
+    m.tool("release", id=mobile["measurementId"])
+    assert m.tool("compare", ref=origin, shotId=mobile["shotId"]) == comparison
+    (output / "comparison.json").write_text(json.dumps(comparison, indent=2))
     m.call("inspect", expect_error=True, **same_ref, source="live", fields=fields)
     assert m.tool("inspect", **ref, fields=fields)["data"] == frozen["data"]
     m.call("inspect", expect_error=True, **ref, source="typo", fields=fields)
@@ -88,6 +122,8 @@ def check():
     m.call("screenshot", expect_error=True, index=False, freezeCss=["color"])
     m.call("views", expect_error=True, sizes=[[390, 844]], freezeCss=["css:color"])
     m.tool("release", id=mobile["shotId"])
+    m.call("compare", ref=origin, shotId=mobile["shotId"], expect_error=True)
+    m.call("compare", ref=target, shotId=desktop["shotId"], expect_error=True)
     m.call("inspect", expect_error=True, **ref, fields=fields)
     assert m.tool("read", id=frozen["inspectionId"]) == frozen
     print("Verified 390px snapshot at DPR 2, restored desktop, CSS, same-size edits, replacement and replay.")

@@ -79,11 +79,23 @@ def responsive_controls():
     with tempfile.TemporaryDirectory() as directory:
         page = Path(directory) / "responsive.html"
         page.write_text("""<!doctype html><meta charset="utf-8">
-        <style>form{display:flex} @media(max-width:450px){#date{order:-1}}</style>
-        <h1>Visit</h1><form><button>Tickets</button><button id="date">Date</button></form>
+        <style>form{display:flex} br{display:none} @media(max-width:450px){#date{order:-1}br{display:block}}</style>
+        <h1>Visit <br>London</h1><form><button>Tickets</button><button id="date">Date</button></form>
         """ + '<input value="DO-NOT-RETURN">' * 8)
         with session(page.as_uri(), width=800):
+            desktop = m.tool("overview")
             mobile = m.tool("overview", size=[390, 540], tabSteps=2, hierarchy=True)
+            responsive = mobile["responsive"]
+            assert responsive["beforeShotId"] == desktop["shotId"]
+            assert (responsive["beforeWidth"], responsive["afterWidth"]) == (800, 390)
+            heading, = responsive["headings"]
+            pair = m.tool("compare", ref=heading["ref"], shotId=mobile["shotId"])
+            assert pair["after"]["ref"] == heading["afterRef"]
+            assert pair["before"]["data"]["headingLines"] == heading["before"]["lines"] == 1
+            assert pair["after"]["data"]["headingLines"] == heading["after"]["lines"] == 2
+            assert any(c["path"] == "/headingLines" and c["before"] == 1 and c["after"] == 2
+                       for c in pair["changes"])
+            (OUTPUT / "heading-comparison.json").write_text(json.dumps(pair, indent=2))
             assert mobile["coverage"]["hierarchy"]
             assert "source" not in mobile["examples"]["inspect"]
             assert m.tool("inspect", **mobile["examples"]["inspect"])["source"] == "snapshot"
@@ -106,6 +118,8 @@ def linked_elements():
         page.write_text("""<!doctype html><meta charset="utf-8">
         <style>button {position:absolute;box-sizing:border-box;width:12px;height:12px;
          top:80px;left:100px;border:0;padding:0}</style>
+        <style>@media(max-width:500px){#extra{display:none}}</style>
+        <span id="extra">Desktop</span>
         <x-test><button aria-label="Slotted"></button></x-test>
         <script>
         document.querySelector('x-test').attachShadow({mode:'open'}).innerHTML =
@@ -163,6 +177,12 @@ def linked_elements():
                          dict(ref="s1e-1"), dict(ref=1), dict(ref="not-an-id")]:
                 m.call("inspect", fields=["geometry"], expect_error=True, **args)
             m.call("crop", ref=refs[0], shotId=sid, expect_error=True)
+            mobile = m.tool("overview", size=[390, 540], annotate=True)
+            for ref, hint in zip(refs, mobile["layout"]["items"][:2]):
+                result = m.tool("compare", ref=ref, shotId=mobile["shotId"])
+                assert result["status"] == "sameNode"
+                assert result["after"]["ref"] == hint["ref"]
+                assert ref.split("e")[1] != hint["ref"].split("e")[1]
             m.tool("release", id=sid)
             m.call("crop", ref=refs[0], expect_error=True)
             m.call("inspect", ref=refs[0], fields=["geometry"], expect_error=True)

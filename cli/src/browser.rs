@@ -23,6 +23,7 @@ use tungstenite::{Message, WebSocket, client, http::Uri};
 
 pub struct Browser {
     in_views: bool,
+    node_registry: Option<(u64, String)>,
     socket: WebSocket<TcpStream>,
     id: u64,
     pending: std::collections::BTreeMap<u64, Value>,
@@ -64,6 +65,7 @@ impl Browser {
         let mut b = Self {
             socket,
             in_views: false,
+            node_registry: None,
             id: 0,
             pending: Default::default(),
             session: None,

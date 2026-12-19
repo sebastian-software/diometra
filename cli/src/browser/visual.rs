@@ -24,6 +24,9 @@ pub struct Shot {
     pub meta: Value,
     pub png: String,
     boxes: Vec<Value>,
+    // CDP identities are private. Public refs stay local to each shot.
+    epoch: u64,
+    nodes: Vec<u64>,
     styles: Vec<Value>,
     pub(super) object: String,
     pub(super) rows: Vec<Option<usize>>,
@@ -31,6 +34,42 @@ pub struct Shot {
 }
 
 impl Shot {
+    pub fn bind_headings(&mut self, measurement: &crate::measurement::Measurement) {
+        for (row, lines) in measurement.heading_lines() {
+            if let Some(&Some(el)) = self.rows.get(row) {
+                self.boxes[el]["headingLines"] = json!(lines);
+            }
+        }
+    }
+
+    pub fn same_document(&self, other: &Self) -> bool {
+        self.epoch != 0 && self.epoch == other.epoch
+    }
+
+    pub fn counterpart(&self, index: usize, other: &Self) -> Option<usize> {
+        let node = self.nodes.get(index)?;
+        if !self.same_document(other) {
+            return None;
+        }
+        other.nodes.iter().position(|v| v == node)
+    }
+
+    pub fn headings(&self) -> impl Iterator<Item = usize> + '_ {
+        self.boxes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| b.get("headingLines").map(|_| i))
+    }
+
+    pub fn heading(&self, index: usize) -> Value {
+        let b = &self.boxes[index];
+        let size = b["styleId"]
+            .as_u64()
+            .and_then(|i| self.styles.get(i as usize))
+            .map(|s| &s["typography"]["font-size"]);
+        json!({"tag":b["tag"],"fontSize":size,"lines":b["headingLines"],"width":b["rect"]["width"]})
+    }
+
     pub fn row_element(&self, row: &Value) -> Option<usize> {
         self.rows
             .get(usize::try_from(row.as_u64()?).ok()?)
@@ -255,6 +294,52 @@ impl Browser {
         }
         result
     }
+    // Keep a single private WeakMap in the renderer, outside the per-shot
+    // object groups. A fresh execution context starts a new identity epoch.
+    fn indexed_frame(&mut self, frame: &str) -> Result<(u64, Value), String> {
+        for attempt in 0..2 {
+            if self.node_registry.is_none() {
+                let r = self.call(
+                    "Runtime.evaluate",
+                    json!({
+                        "expression":"({ids:new WeakMap(),next:0,doc:new WeakRef(document)})",
+                        "objectGroup":"diometra-identities"
+                    }),
+                )?;
+                let id = r["result"]["objectId"]
+                    .as_str()
+                    .ok_or("missing node registry")?;
+                self.node_registry = Some((self.id, id.to_owned()));
+            }
+            let (epoch, registry) = self.node_registry.as_ref().unwrap();
+            let epoch = *epoch;
+            let response = self.call(
+                "Runtime.callFunctionOn",
+                json!({
+                    "objectId":frame, "arguments":[{"objectId":registry}],
+                    "functionDeclaration":include_str!("identify.js"),
+                    "returnByValue":true, "timeout":5000
+                }),
+            );
+            match response {
+                Ok(mut r) if r["result"]["value"].is_object() => {
+                    return Ok((epoch, r["result"]["value"].take()));
+                }
+                Ok(r) if r["exceptionDetails"].is_object() => {
+                    return Err("geometry changed during screenshot identification".into());
+                }
+                Err(e) if attempt == 1 || e != "CDP failed at Runtime.callFunctionOn" => {
+                    return Err(e);
+                }
+                _ => {
+                    // Navigation can invalidate the old handle between captures.
+                    self.node_registry = None;
+                }
+            }
+        }
+        Err("could not identify screenshot document".into())
+    }
+
     fn take_shot(&mut self, options: &Value, indexed: bool, group: &str) -> Result<Shot, String> {
         let js = format!(
             "{}({options},{},{})",
@@ -272,7 +357,19 @@ impl Browser {
             .filter(|_| reply.get("exceptionDetails").is_none())
             .ok_or("frame failed, check selector and pinch zoom")?
             .to_owned();
-        let mut data = self.on_array(&object, "function(){return this.data}", Value::Null)?;
+        let (epoch, mut data) = if indexed {
+            self.indexed_frame(&object)?
+        } else {
+            (
+                0,
+                self.on_array(&object, "function(){return this.data}", Value::Null)?,
+            )
+        };
+        let nodes: Vec<u64> = if indexed {
+            serde_json::from_value(data["nodes"].take()).map_err(|_| "invalid node index")?
+        } else {
+            vec![]
+        };
         let mut clip: Rect =
             serde_json::from_value(data["clip"].clone()).map_err(|_| "missing image clip")?;
         let dpr = data["dpr"].as_f64().ok_or("missing device scale")?;
@@ -343,7 +440,12 @@ impl Browser {
         };
         let meta = json!({"observedAtMs":observed_at,"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
             "viewport":data["viewport"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
+        if nodes.len() != boxes.len() {
+            return Err("inconsistent node index".into());
+        }
         Ok(Shot {
+            epoch,
+            nodes,
             meta,
             png,
             boxes,
@@ -603,6 +705,8 @@ mod tests {
             png: String::new(),
             object: String::new(),
             rows: vec![],
+            epoch: 0,
+            nodes: vec![],
             group: String::new(),
             styles: vec![],
             boxes: vec![
@@ -633,6 +737,8 @@ mod tests {
             png: String::new(),
             object: String::new(),
             rows: vec![],
+            epoch: 0,
+            nodes: vec![],
             group: String::new(),
             styles: vec![
                 json!({"typography":{"font-size":"32px","font-weight":"400"},

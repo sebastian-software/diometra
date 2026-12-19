@@ -7,7 +7,7 @@ use serde::Deserialize;
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Options {
-    size: Option<[u32; 2]>,
+    pub size: Option<[u32; 2]>,
     #[serde(default)]
     hierarchy: bool,
     pub tab_steps: Option<usize>,

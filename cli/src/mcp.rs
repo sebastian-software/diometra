@@ -1,3 +1,4 @@
+mod compare;
 mod store;
 use crate::browser::visual::{self, Target};
 use crate::{browser::Browser, capture, snapshot::Snapshot};
@@ -50,6 +51,7 @@ fn tools() -> Value {
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
         tool("inspect","Prefer ref from overview. With ref or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50, no trace, labels or accessibility). Request only needed fields. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
         tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
+        tool("compare","Compare the same DOM node across two frozen images. Give a ref from the first shot and the other shotId. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|css:[-_a-zA-Z0-9]+)$"}}}),json!(["ref","shotId"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
         tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. IDs are never reused in this session.",json!({"id":rev}),json!(["id"])),
         tool("capture","Add a snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
@@ -227,6 +229,7 @@ impl State {
                 self.store
                     .reserve(2 + usize::from(opts.tab_steps.is_some()))?;
                 let mut result = self.connect()?.overview(&opts)?;
+                result.shot.bind_headings(&result.measurement);
                 let mid = self
                     .store
                     .insert(Record::Measurement(Box::new(result.measurement)))?;
@@ -240,6 +243,12 @@ impl State {
                 }
                 let shot = self.store.shot(&result.digest["shotId"])?;
                 let marks = crate::browser::overview::link(&mut result.digest, shot, sid, &opts);
+                if opts.size.is_some()
+                    && let Some((id, previous)) = self.store.previous_view(sid)
+                    && let Some(summary) = compare::headings(id, previous, sid, shot)
+                {
+                    result.digest["responsive"] = summary;
+                }
                 if !marks.is_empty() {
                     match shot.marked(&marks) {
                         Ok(png) => result.digest["pngBase64"] = Value::String(png),
@@ -278,12 +287,27 @@ impl State {
                         return Err(e);
                     }
                 };
+                let mut first = None;
                 for ((mut shot, _), m) in pairs.into_iter().zip(measurements) {
+                    shot.bind_headings(&m);
                     let summary = m.summary();
                     shot.meta["measurementId"] =
                         json!(self.store.insert(Record::Measurement(Box::new(m)))?);
                     let mut view = shot.meta.clone();
-                    view["shotId"] = json!(self.store.insert(Record::Screenshot(shot))?);
+                    let sid = self.store.insert(Record::Screenshot(shot))?;
+                    view["shotId"] = json!(sid);
+                    let baseline = match first {
+                        Some(id) => Some((id, self.store.shot(&json!(id))?)),
+                        None if opts.sizes.len() == 1 => self.store.previous_view(sid),
+                        None => None,
+                    };
+                    if let Some((id, previous)) = baseline
+                        && let Some(summary) =
+                            compare::headings(id, previous, sid, self.store.shot(&view["shotId"])?)
+                    {
+                        view["responsive"] = summary;
+                    }
+                    first.get_or_insert(sid);
                     view["summary"] = summary;
                     views.push(view)
                 }
@@ -461,6 +485,7 @@ impl State {
                     _ => Err("use report, show, trace, tokens or impact for that record".into()),
                 };
             }
+            "compare" => return compare::element(&self.store, a),
             "diff" => {
                 let before = self.store.inspection(&a["before"])?;
                 let after = self.store.inspection(&a["after"])?;

@@ -49,6 +49,13 @@ impl Store {
             _ => Err("expected shotId".into()),
         }
     }
+    pub fn previous_view(&self, id: u64) -> Option<(u64, &Shot)> {
+        self.entries.range(..id).rev().find_map(|(&k, r)| match r {
+            Record::Screenshot(s) if s.meta["measurementId"].is_number() => Some((k, s)),
+            _ => None,
+        })
+    }
+
     pub fn inspection(&self, id: &Value) -> Result<&Value, String> {
         match self.get(id)? {
             Record::Inspection(v) => Ok(v),
