@@ -216,17 +216,27 @@ pub(super) fn mark(encoded: &str, rects: &[Rect], dpr: f64) -> Result<String, St
     let (width, height) = (info.width as i32, info.height as i32);
     let channels = info.color_type.samples();
     let mut centers = Vec::new();
-    let mut paint = |x: i32, y: i32, white: bool| {
-        if (0..width).contains(&x) && (0..height).contains(&y) {
-            let i = y as usize * info.line_size + x as usize * channels;
-            let color = if white {
-                [255, 255, 255, 255]
-            } else {
-                [20, 55, 176, 255]
-            };
-            pixels[i..i + channels].copy_from_slice(&color[..channels]);
+    // Prefer flat areas. A badge on a glyph can look like clipped text.
+    // Score the original raster before drawing any outlines or connectors.
+    let detail = |x: i32, y: i32| {
+        let mut edges = 0;
+        for py in (y - radius).max(0)..=(y + radius).min(height - 1) {
+            for px in (x - radius).max(1)..=(x + radius).min(width - 1) {
+                if (px - x).pow(2) + (py - y).pow(2) > radius * radius {
+                    continue;
+                }
+                let i = py as usize * info.line_size + px as usize * channels;
+                if (0..3).any(|c| {
+                    pixels[i + c].abs_diff(pixels[i + c - channels]) > 20
+                        || (py > 0 && pixels[i + c].abs_diff(pixels[i + c - info.line_size]) > 20)
+                }) {
+                    edges += 1;
+                }
+            }
         }
+        edges
     };
+    let mut outlines = Vec::new();
     for r in rects {
         let (left, top, right, bottom) = (
             r.x.floor() as i32,
@@ -271,10 +281,24 @@ pub(super) fn mark(encoded: &str, rects: &[Rect], dpr: f64) -> Result<String, St
                             && ((b - radius) as f64) < r.y + r.height
                     })
                     .count();
-                (collisions, overlaps)
+                (collisions, overlaps, detail(a, b))
             })
             .unwrap();
         centers.push((cx, cy));
+        outlines.push((left, top, right, bottom));
+    }
+    let mut paint = |x: i32, y: i32, white: bool| {
+        if (0..width).contains(&x) && (0..height).contains(&y) {
+            let i = y as usize * info.line_size + x as usize * channels;
+            let color = if white {
+                [255, 255, 255, 255]
+            } else {
+                [20, 55, 176, 255]
+            };
+            pixels[i..i + channels].copy_from_slice(&color[..channels]);
+        }
+    };
+    for (&(cx, cy), (left, top, right, bottom)) in centers.iter().zip(outlines) {
         let dx = cx.clamp(left, right) - cx;
         let dy = cy.clamp(top, bottom) - cy;
         let len = dx.abs().max(dy.abs()).max(1);
@@ -369,6 +393,40 @@ mod tests {
             assert_eq!(pixel(x + 8, y), [20, 55, 176, 255]);
         }
         assert_eq!(pixel(0, 0), [246; 4]);
+    }
+
+    #[test]
+    fn badge_avoids_text_in_the_row_above() {
+        let mut bytes = Vec::new();
+        let mut pixels = vec![255; 100 * 100 * 3];
+        for y in 23..33 {
+            for x in (43..57).step_by(2) {
+                let i = (y * 100 + x) * 3;
+                pixels[i..i + 3].fill(0);
+            }
+        }
+        let mut encoder = png::Encoder::new(&mut bytes, 100, 100);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&pixels)
+            .unwrap();
+        let png = base64_simd::STANDARD.encode_to_string(bytes);
+        let result = mark(
+            &png,
+            &[Rect {
+                x: 45.,
+                y: 48.,
+                width: 10.,
+                height: 10.,
+            }],
+            1.,
+        )
+        .unwrap();
+        let (_, marked) = decode(&result).unwrap();
+        assert_eq!(marked[..40 * 300], pixels[..40 * 300]);
+        assert_ne!(marked[66 * 300..], pixels[66 * 300..]);
     }
 
     #[test]
