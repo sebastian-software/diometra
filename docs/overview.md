@@ -13,13 +13,37 @@ Start a dedicated MCP process and call `page_review {}` once. The server configu
 
 The first MCP content block contains JSON with schema `diometra.page-review/1`. Each entry in `views` has a corresponding PNG block in the same order. For clients that show only the first image, call `read` with the other shot ID to see the clean screenshot. The alternate view starts at the top at 390 × 844 CSS pixels, or 1280 × 800 if the current width is at most 600. Chrome uses DPR 1 for that view. It still runs the desktop browser.
 
-Each view includes up to two hints from distinct topics and two sampled fields. Marker numbers belong to that view. Check total counts, omitted fields and coverage. Use `crop` with an actual ref, `locate` for unmarked coordinates and `inspect` for measured fields. Use `compare` with `exampleCompare` or any other ref and the opposite shot ID. Read `responsive.headings` when available. `attention` and `report` provide more rows from each measurement. Use `release` for unused IDs. These eight follow-ups and `page_review` are the entire profile.
+Each view includes up to two hints from distinct topics and two sampled fields. Marker numbers belong to that view. Check total counts, omitted fields and coverage. Use `crop` with an actual ref, `locate` for unmarked coordinates and `inspect` for measured fields. Use `compare` with `exampleCompare` or any other ref and the opposite shot ID. Read `responsive.headings` when available. `attention` and `report` provide more rows from each measurement. Use `release` for unused IDs. Use `observe` after a state change. Only responsive profiles also offer `boundary`.
 
 Images and measurements precede keyboard sampling. A failed second capture or restoration returns the first view and `resizeFailure`, skips keys and may leave the tab resized. A changed document also skips keys. Check `keyboard.coverage`, `attempted`, `stop` and the individual stops. Use `read` with the path ID for details. Traversal can change focus, scroll and application state. Calling the tool again starts another review from that state. Never automatically retry a keyboard review.
+
+## Inspect responsive boundaries
+
+Each overview lists up to six candidate boundaries in `breakpoints.at`. For the recorded rules and both widths request `report` with the view's measurement ID. For example, with ID 2:
+
+```json
+{"measurementId":2,"instrument":"document","group":"breakpoints"}
+```
+
+A boundary is the **first integer CSS pixel on the other side** of a width condition. Both `(max-width: 767.98px)` and `(min-width: 48rem)` at a 16 px initial font size suggest 767 and 768. An exact-width condition can produce two pairs. Chrome supplies the original media expression, which preserves chained ranges and fractional thresholds. Diometra checks the initial em size with `matchMedia`. The page's root font size can differ.
+
+Pass an item's `capture` directly to `boundary`, for example `{"measurementId":2,"at":768}`. This requires permission to resize a dedicated tab and a retained source shot. It takes two fresh indexed PNGs at the top of the document, DPR 1 and the source height capped at 960 CSS px. It restores the original size and scroll. Page handlers may still change application state. The first content block contains `diometra.boundary/1` with two new shot IDs, followed by both PNG blocks in order. Compare `overflowXPx` (root scroll width minus client width, in CSS pixels), then locate a ref in the first shot and compare against the second. A zero value cannot rule out clipping inside a component. Use `read` for clean images and release both IDs when done.
+
+Check `mediaMatches` per view against `conditions` in order. `mediaChanged` describes those conditions only. Additional height or input constraints can leave the rule inactive. The cascade, selectors and viewport crop determine what actually looks different. Discovery covers literal px, em and rem viewport widths, including ranges. It skips container queries, script logic and calculated thresholds. Up to 2,048 unique width expressions of at most 512 bytes, 128 pairs between 1 and 8192 px and four conditions per pair are retained. Check `queriesOmitted`, `complexQueries`, `truncated` and `conditionsOmitted`. Reacquire after stylesheet or document changes.
+
+## Inspect component states
+
+Read `components.kinds` and list `report` with `instrument: "document"`, `group: "components"` and the measurement ID. The first 128 rendered signals can include open shadow roots. Signals include summary controls, ARIA expansion, popup and dialog triggers, popovers, dialogs and tooltips associated through `aria-describedby`. Each row describes a signal, so a trigger and an open panel can both appear. Hidden or dynamically created content without a declarative relationship can escape detection. A rendered panel may be covered or outside the viewport.
+
+1. Save a trigger's ref. Read `inspect` with `fields: ["component"]` for its frozen state. A null value means no recognized signal.
+2. Let the user open the component or perform a separately authorized interaction. Keep the same tab and viewport.
+3. Call `observe` with the old ref. This captures a fresh viewport PNG without sending input. Check `observation.status`, the source and current viewports and the new ref. Only `sameNode` confirms identity. A collapsed, offscreen or replaced node may yield `notIndexed`. Compare the old ref with the new shot ID and `fields: ["geometry","component"]` for the recorded changes. The first snapshot remains unchanged.
 
 ## Follow an observation
 
 Pass `layout.items[].report` or `attention.items[].report` directly to `report`. The combination of measurement ID, instrument and row reads the original evidence with its group names, even outside the image. A row is local to a measurement. Omit group, offset and limit for this lookup. For pixels beyond the original screenshot, use the item's `recapture` arguments when present.
+
+The `presentation` sample highlights the smallest font size and lowest available solid-fill CSS contrast among sampled direct text owners with a positive hit. Use `inspect` with `typography`, `contrast` and `visibility` to verify the refs. These are sample extrema. The heading outline also reports upward jumps of more than one level in the first 128 AX headings under `document.headingJumps`. Check the surrounding sections before interpreting a jump.
 
 ### Document coverage and follow-up images
 

@@ -32,7 +32,7 @@ def call(name, expect_error=False, **args):
         return None
     content = result["content"]
     value = json.loads(content[0]["text"])
-    if value.get("schema") == "diometra.page-review/1":
+    if value.get("schema") in ("diometra.page-review/1", "diometra.boundary/1"):
         assert len(value["views"]) == len(content) - 1
         for view, block in zip(value["views"], content[1:]):
             assert block["type"] == "image" and block["mimeType"] == "image/png"

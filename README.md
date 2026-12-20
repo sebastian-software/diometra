@@ -15,7 +15,7 @@ cargo install --locked --path cli
 agent-browser --session demo --engine chrome --headed open http://localhost:3000
 ```
 
-For a page review, set your agent’s stdio MCP command to `diometra` and its arguments to `["mcp", "--review", "demo"]`. Ask the agent to review the page. [The review profile](docs/overview.md) offers nine tools. Start with `page_review {}` for a marked screenshot and measured hints. Pass a returned `ref` to `crop` for a close-up or to `inspect` for the exact element.
+For a page review, set your agent’s stdio MCP command to `diometra` and its arguments to `["mcp", "--review", "demo"]`. Ask the agent to review the page. [The review profile](docs/overview.md) includes state observations and optional breakpoint comparisons. Start with `page_review {}` for a marked screenshot and measured hints. Pass a returned `ref` to `crop` for a close-up or to `inspect` for the exact element.
 
 In a disposable test tab where resizing and keyboard traversal are authorized, use `["mcp", "--review=responsive-keyboard", "demo"]`. The same call then returns both PNGs, a comparison of headings when available and up to five real Tab steps at the original width. Keys can trigger application handlers.
 

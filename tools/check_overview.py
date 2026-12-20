@@ -409,6 +409,94 @@ def contrast():
             assert all(i["contrast"]["status"] == "unknown" and "ratio" not in i["contrast"] for i in batch)
 
 
+def discovery():
+    with tempfile.TemporaryDirectory() as directory:
+        page = Path(directory) / "states.html"
+        page.write_text("""<!doctype html><meta charset="utf-8">
+        <style>
+        html{font:20px system-ui;background:white}
+        body{padding:1em} small{color:#aaa;font-size:11px}
+        @media(min-width:48rem){h1{color:teal}body{min-width:800px}}
+        @media(max-width:767.98px){h1{font-size:26px}}
+        @media(400px <= width < 64em){h3{color:navy}}
+        @media print and (min-width:540px){h3{color:red}}
+        @media (min-width:600px) and (min-height:3000px){h3{color:lime}}
+        </style>
+        <h1>Delivery options</h1><h3>Shipping</h3><small>Delivery in 3 days</small>
+        <details><summary>Returns</summary>Within 30 days</details>
+        <button aria-haspopup="dialog" aria-controls="delivery">Edit</button>
+        <dialog id="delivery">Edit options</dialog>
+        <button aria-describedby="hint">Help</button><span hidden role="tooltip" id="hint">More info</span>
+        <button id="swap" aria-expanded="false">Details</button>
+        <button popovertarget="info">More</button><aside popover id="info">Info</aside>
+        <button commandfor="delivery" command="show-modal">Options</button>
+        <div id="widget"></div>
+        <script>
+        widget.attachShadow({mode:'open'}).innerHTML='<details><summary>Extras</summary>Gift</details>'
+        document.addEventListener('keydown',()=>{
+          document.querySelector('details').open=true
+          hint.hidden=false
+          swap.replaceWith(swap.cloneNode(true))
+          delivery.showModal()
+        },{once:true})
+        </script>""")
+        with session(page.as_uri(), width=900, review="--review=responsive"):
+            desktop, mobile = m.tool("page_review")["views"]
+            for view in (desktop, mobile):
+                assert view["breakpoints"]["at"] == [400, 600, 768, 1024], view.get("breakpoints")
+                assert view["presentation"]["smallestText"]["px"] == 11, view["presentation"]
+                assert 2.3 < view["presentation"]["lowestCssContrast"]["ratio"] < 2.4
+                assert view["document"]["headingJumps"]["first"]["to"] == 3
+            mid = desktop["measurementId"]
+            args = dict(measurementId=mid, instrument="document", group="breakpoints")
+            edges = m.tool("report", **args)["items"]
+            edge = edges[2]
+            assert edge["widths"] == [767, 768] and len(edge["conditions"]) == 2, edges
+            m.call("boundary", measurementId=mid, at=770, expect_error=True)
+            result = m.tool("boundary", **edge["capture"])
+            assert result["mediaChanged"]
+            assert result["views"][0]["overflowXPx"] == 0 < result["views"][1]["overflowXPx"]
+            assert len(result["views"]) == 2
+            for width, v in zip(edge["widths"], result["views"]):
+                assert struct.unpack(">I", v["png"][16:20])[0] == width
+                assert m.tool("read", id=v["shotId"])["png"] == v["png"]
+            assert not m.tool("boundary", **edges[1]["capture"])["mediaChanged"]
+            assert m.tool("inspect", selector="h1", fields=["geometry"])["viewport"]["width"] == 900
+            m.tool("release", id=desktop["shotId"])
+            assert "capture" not in m.tool("report", **args)["items"][2]
+            m.call("boundary", **edge["capture"], expect_error=True)
+        for mode in ("--review", "--review=keyboard"):
+            with session(page.as_uri(), width=900, review=mode):
+                view, = m.tool("page_review")["views"]
+                assert "capture" not in view["breakpoints"]
+                m.call("boundary", measurementId=view["measurementId"], at=768, expect_error=True)
+                def components():
+                    return m.tool("report", measurementId=view["measurementId"],
+                                  instrument="document", group="components")["items"]
+                items = components()
+                assert [i["kind"] for i in items] == [
+                    "disclosure","popup-trigger","tooltip-trigger","disclosure","popover-trigger","dialog-trigger","disclosure"
+                ], items
+                assert not items[1]["panels"][0]["rendered"] and not items[2]["panel"]["rendered"]
+                ref = items[0]["ref"]
+                after = m.tool("observe", ref=ref)
+                changed = mode == "--review=keyboard"
+                state = after["observation"]
+                assert state["status"] == "sameNode" and state["after"]["expanded"] == changed, state
+                assert not state["before"]["expanded"] and items == components()
+                assert not m.tool("inspect", ref=ref, fields=["component"])["data"]["component"]["expanded"]
+                assert m.tool("inspect", ref=ref, source="live", fields=["component"])["data"]["component"]["expanded"] == changed
+                comparison = m.tool("compare", ref=ref, shotId=after["shotId"], fields=["component"])
+                assert comparison["status"] == "sameNode"
+                assert bool(comparison["changes"]) == changed
+                if changed:
+                    assert m.tool("observe", ref=items[5]["ref"])["observation"]["after"]["panel"]["rendered"]
+                    assert m.tool("observe", ref=items[3]["ref"])["observation"]["status"] == "notIndexed"
+                    assert m.tool("observe", ref=items[2]["ref"])["observation"]["after"]["panel"]["rendered"]
+                    assert m.tool("inspect", selector="dialog", fields=["component"])["data"]["component"]["modal"]
+
+
+
 def document_groups():
     with tempfile.TemporaryDirectory() as directory:
         page = Path(directory) / "groups.html"
@@ -564,5 +652,6 @@ if __name__ == "__main__":
     document_evidence()
     content_edges()
     document_groups()
+    discovery()
     contrast()
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))

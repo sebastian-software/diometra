@@ -30,6 +30,7 @@ def trial(folder, skill, url):
     keyboard = False
     comparisons = set()
     batches = releases = released = recaptures = 0
+    boundaries = component_reads = observations = 0
     for event in events:
         if event["error"]:
             continue
@@ -46,6 +47,22 @@ def trial(folder, skill, url):
         tool = event["name"]
         if data.get("keyboard", {}).get("attempted", 0) or (tool == "tab_order" and data.get("attempted", 0)):
             keyboard = True
+        if tool == "boundary":
+            at = event["args"]["at"]
+            views = data["views"]
+            images = event.get("images", [])
+            expected = [at - 1, at]
+            if (data["at"] != at or [v["viewport"]["width"] for v in views] != expected
+                    or len({v["shotId"] for v in views}) != 2 or len(images) != 2
+                    or [struct.unpack(">I", (folder / i["file"]).read_bytes()[16:20])[0]
+                        for i in images] != expected):
+                raise ValueError(f"Invalid boundary pair in {folder}")
+            boundaries += int(all(not i.get("oversize") for i in images))
+        if tool == "observe":
+            observations += int(data["observation"]["status"] == "sameNode")
+        if ((tool == "report" and event["args"].get("group") == "components")
+                or (tool in ("inspect", "compare") and "component" in event["args"].get("fields", []))):
+            component_reads += 1
         if tool == "compare":
             for item in data.get("items", [data]):
                 if item["status"] == "sameNode":
@@ -70,6 +87,9 @@ def trial(folder, skill, url):
         "matchedPairs": len(comparisons),
         "batchCalls": batches,
         "recaptures": recaptures,
+        "boundaryPairs": boundaries,
+        "componentQueries": component_reads,
+        "matchedObservations": observations,
         "releaseCalls": releases,
         "releasedRecords": released,
         "atLimit": len(events) == int(budget[1]),

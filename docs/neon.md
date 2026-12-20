@@ -15,7 +15,7 @@ python3 -B tools/neon_review.py --output target/neon-20
 
 By default this runs both catalogs on Hacker News, the GOV.UK passport search, Wikipedia’s Web accessibility article and Python’s argparse reference. For one trial use `wiki-review` or `wiki-full` as a positional argument. The other site names are `news`, `gov` and `docs`. Use a fresh output directory for comparisons. To isolate the budget on the same build and skill, repeat with `--calls 10 --rounds 8 --output target/neon-10`.
 
-The model receives “Review this page.” with a fixed session policy and the repository skill. The full catalog excludes the local comment channel. The nine-tool profile enables responsive and keyboard checks. Both allow viewport changes and keyboard focus traversal in a disposable tab. The default budget allows 20 tool calls over 12 tool rounds, followed by a final answer. Each response can deliver 6,800 characters of text and eight megapixels per PNG. The runner requests temperature zero and seed 42. A mismatched provider model version stops the trial.
+The model receives “Review this page.” with a fixed session policy and the repository skill. The full catalog excludes the local comment channel. The eleven-tool profile enables responsive and keyboard checks. Both allow viewport changes and keyboard focus traversal in a disposable tab. The default budget allows 20 tool calls over 12 tool rounds, followed by a final answer. Each response can deliver 6,800 characters of text and eight megapixels per PNG. The runner requests temperature zero and seed 42. A mismatched provider model version stops the trial.
 
 ## Ask Neon about the workflow
 
@@ -61,3 +61,9 @@ We repeated all eight reviews at the same 20-call budget after adding fragment g
 | Runs with a direct report row | 0 | 0 | 2 | 3 |
 
 In the full Wikipedia run, the responsive heading summary supplied the same-node match without an explicit compare call. In both runs the title had hit samples, but its blocker lacked frozen visibility and text runs. Missing fields are separate from transport failures. Both Hacker News runs returned browser names for all 30 upvote links in one call each. On GOV.UK, the profile retrieved the mobile footer hint's row on call 4, previously call 14. These examples show different evidence coverage. Individual call numbers also depend on the order in which the agent investigates issues.
+
+## Breakpoint and component trial
+
+The four paired reviews used the same 20-call budget. The focused profile requested three boundary pairs (Hacker News at 751, GOV.UK at 641 and Python at 1024). The full catalog requested one (Python at 1024). The eight trials completed 146 calls with no tool errors or client truncations. The summary now checks both image widths and counts component queries separately from successful same-node observations.
+
+On Hacker News, Neon located the table and the login link at 750 px, then compared both refs against the 751 px shot. The table grew from 750 to 796 CSS px and moved 8 px right. The login link disappeared from the viewport. This prompted adding root horizontal overflow to subsequent captures. That field was verified separately. The trials did not authorize opening real controls. A controlled browser fixture exercises the state transition and distinguishes replaced triggers.

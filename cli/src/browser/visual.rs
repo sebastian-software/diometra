@@ -33,6 +33,10 @@ pub struct Shot {
     group: String,
 }
 
+fn inspector() -> String {
+    include_str!("inspect.js").replace("/*component*/", include_str!("component.js"))
+}
+
 fn finish_contrast(item: &mut Value) {
     if item["contrast"]["status"] != "css-estimate" {
         return;
@@ -174,15 +178,50 @@ impl Shot {
         }
     }
 
+    pub fn component(&self, index: usize) -> Option<&Value> {
+        self.boxes.get(index)?.get("component")
+    }
+
     pub fn overview_evidence(&self, sid: u64) -> Value {
         let mut hints = vec![];
         let mut sampled = 0;
+        let mut smallest = f64::INFINITY;
+        let mut lowest = f64::INFINITY;
+        let mut summary = json!({});
         for (i, b) in self.boxes.iter().enumerate() {
             let v = &b["visibility"];
             if !v.is_object() {
                 continue;
             }
             sampled += 1;
+            // Grouped runs can pool hits across descendants. Use only a
+            // direct owner's own hit sample for the two extrema.
+            for run in b["textRuns"]["styles"].as_array().into_iter().flatten() {
+                if run["firstElement"] != i || run["ownerHit"] != true {
+                    continue;
+                }
+                let Some(size) = run["fontSize"]
+                    .as_str()
+                    .and_then(|s| s.strip_suffix("px"))
+                    .and_then(|s| s.parse::<f64>().ok())
+                else {
+                    continue;
+                };
+                if size < smallest {
+                    smallest = size;
+                    summary["smallestText"] = json!({"ref":format!("s{sid}e{i}"),"px":size});
+                }
+                if let Some(style) = b["styleId"]
+                    .as_u64()
+                    .and_then(|n| self.styles.get(n as usize))
+                    && let Some(ratio) = style["contrast"]["ratio"].as_f64()
+                    && ratio < lowest
+                {
+                    lowest = ratio;
+                    summary["lowestCssContrast"] =
+                        json!({"ref":format!("s{sid}e{i}"),"ratio":(ratio*100.).round()/100.});
+                }
+            }
             let heading = b.get("headingLines").is_some();
             let solid = v["solid"].as_u64().unwrap_or(0);
             let other = v["other"].as_u64().unwrap_or(0);
@@ -221,7 +260,10 @@ impl Shot {
             hints.push((!heading, row));
         }
         hints.sort_by_key(|r| r.0);
-        json!({"sampled":sampled,"total":hints.len(),"items":hints.iter().take(3).map(|p|&p.1).collect::<Vec<_>>()})
+        summary["sampled"] = json!(sampled);
+        summary["total"] = json!(hints.len());
+        summary["items"] = json!(hints.iter().take(3).map(|p| &p.1).collect::<Vec<_>>());
+        summary
     }
 
     pub fn row_element(&self, row: &Value) -> Option<usize> {
@@ -387,8 +429,9 @@ impl Shot {
                 // The spatial index uses document CSS pixels. Match live inspect's
                 // viewport coordinates, including when a region has its own origin.
                 data["geometry"] = json!(self.geometry(index)?);
-            } else if matches!(field.as_str(), "visibility" | "textRuns" | "accessibility")
-                && b.get(field).is_some()
+            } else if field == "component"
+                || (matches!(field.as_str(), "visibility" | "textRuns" | "accessibility")
+                    && b.get(field).is_some())
             {
                 data[field] = b[field].clone();
             } else if field == "layout"
@@ -531,7 +574,7 @@ impl Browser {
             "{}({options},{},{})",
             include_str!("frame.js").trim(),
             include_str!("../../../probes/select.js").trim(),
-            include_str!("inspect.js")
+            inspector()
         );
         let observed_at = observed_at_ms();
         let reply = self.call(
@@ -633,7 +676,7 @@ impl Browser {
             finish_contrast(style);
         }
         let meta = json!({"observedAtMs":observed_at,"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
-            "viewport":data["viewport"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
+            "viewport":data["viewport"],"overflowXPx":data["overflowX"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
         if nodes.len() != boxes.len() {
             return Err("inconsistent node index".into());
         }
@@ -735,7 +778,7 @@ impl Browser {
     fn measure_many(&mut self, object: &str, fields: &[String]) -> Answer {
         let code = format!(
             "function(fields){{const read={};return {{matched:this.matched,items:this.map(el=>el && read.call(el,fields))}}}}",
-            include_str!("inspect.js")
+            inspector()
         );
         let mut data = self.on_array(object, &code, json!(fields))?;
         let items = data["items"].as_array_mut().ok_or("missing measurements")?;
@@ -804,7 +847,7 @@ impl Browser {
     }
 
     fn measure(&mut self, object: &str, fields: &[String]) -> Answer {
-        let mut measured = self.on_array(object, include_str!("inspect.js"), json!(fields))?;
+        let mut measured = self.on_array(object, &inspector(), json!(fields))?;
         if !measured.is_object() {
             return Err("detached element, take a new screenshot".into());
         }
@@ -906,6 +949,7 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
                 | "layout"
                 | "contrast"
                 | "visibility"
+                | "component"
                 | "textRuns"
                 | "typography"
                 | "lines"

@@ -186,10 +186,11 @@ impl Browser {
             }
         };
         shot.freeze_blockers(self);
-        let (document, document_groups) = self
+        let (document, mut document_groups) = self
             .document_summary(&mut shot)
             .unwrap_or_else(|_| (json!({"status":"unavailable"}), Value::Null));
         digest["document"] = document;
+        self.discover(&shot, &mut document_groups);
         digest["fields"] = self.field_overview(&shot, if opts.compact { 2 } else { 6 });
         let mut path = None;
         if let Some(steps) = opts.tab_steps {
@@ -244,6 +245,7 @@ impl Browser {
 // measurement are never accepted as image element IDs.
 pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<usize> {
     digest["attempts"] = shot.meta["attempts"].clone();
+    digest["overflowXPx"] = shot.meta["overflowXPx"].clone();
     digest["presentation"] = shot.overview_evidence(sid);
     link_stops(&mut digest["keyboard"], sid);
     let mid = digest["measurementId"].clone();

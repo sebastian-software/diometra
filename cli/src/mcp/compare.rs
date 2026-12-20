@@ -85,11 +85,11 @@ pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
     if fields.iter().any(|f| {
         !matches!(
             f.as_str(),
-            "geometry" | "typography" | "textRuns" | "visibility"
+            "geometry" | "typography" | "component" | "textRuns" | "visibility"
         ) && !f.starts_with("css:")
     }) {
         return Err(
-            "compare supports geometry, typography, visibility, textRuns and css:property".into(),
+            "compare supports geometry, typography, visibility, component, textRuns and css:property".into(),
         );
     }
     let read = |shot: &Shot, id: u64, index: usize| -> Result<Value, String> {

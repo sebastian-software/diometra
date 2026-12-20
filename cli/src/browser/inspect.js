@@ -4,6 +4,7 @@ function (fields) {
   const rect = r => ({x:r.x,y:r.y,width:r.width,height:r.height})
   const describe = e => e && ({tag:e.localName,rect:rect(e.getBoundingClientRect())})
   const data = {tag:el.localName}
+  if (fields.includes('component')) data.component=(/*component*/)(el)
   const read = (e,names) => {
     const css = getComputedStyle(e)
     return Object.fromEntries(names.map(k => [k,css.getPropertyValue(k)]))
@@ -142,7 +143,11 @@ function (fields) {
             }
             const group=groups.get(key)
             group.fragments++
-            for (const fx of [1/6,1/2,5/6]) group[sample(owner,r.x+fx*r.width,r.y+r.height/2).state]++
+            for (const fx of [1/6,1/2,5/6]) {
+              const state=sample(owner,r.x+fx*r.width,r.y+r.height/2).state
+              group[state]++
+              if (state==='self' && owner===el && index) group.ownerHit=true
+            }
           }
           return
         }

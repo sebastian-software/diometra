@@ -4,6 +4,7 @@ use crate::browser::{overview, tab_order};
 use serde_json::{Value, json};
 
 pub(super) const FOLLOW_UP: &[&str] = &[
+    "observe",
     "crop",
     "locate",
     "inspect",
@@ -27,6 +28,10 @@ impl Review {
         matches!(self, Self::Responsive | Self::ResponsiveKeyboard)
     }
 
+    pub(super) fn permits(self, name: &str) -> bool {
+        FOLLOW_UP.contains(&name) || (self.allows_resize() && name == "boundary")
+    }
+
     pub fn from_flag(flag: &str) -> Option<Self> {
         match flag {
             "--review" => Some(Self::Observe),
@@ -39,7 +44,7 @@ impl Review {
 
     pub(super) fn catalog(self, list: &mut Value) {
         let entries = list["tools"].as_array_mut().expect("tool array");
-        entries.retain(|t| FOLLOW_UP.contains(&t["name"].as_str().unwrap_or_default()));
+        entries.retain(|t| self.permits(t["name"].as_str().unwrap_or_default()));
         // Review snapshots never run the optional hierarchy probe.
         for tool in entries.iter_mut() {
             let path = match tool["name"].as_str() {
@@ -100,6 +105,19 @@ impl State {
         for key in ["schema", "keyboard", "guide", "examples"] {
             obj.remove(key);
         }
+        if let Some(layout) = v["layout"].as_object_mut() {
+            for key in ["schema", "profile", "targetsProfile"] {
+                layout.remove(key);
+            }
+        }
+        for item in v["fields"]["items"].as_array_mut().into_iter().flatten() {
+            if item["status"] == item["labelComparison"] {
+                item.as_object_mut().unwrap().remove("status");
+            }
+            if item["ref"].is_string() {
+                item.as_object_mut().unwrap().remove("element");
+            }
+        }
         if !v["pngBase64"].is_string() {
             v["pngBase64"] = Value::String(self.store.shot(&v["shotId"])?.png.clone());
         }
@@ -138,7 +156,7 @@ impl State {
         let width = first["viewport"]["width"].as_f64().unwrap_or_default();
         let mut views = vec![first];
         let mut result = json!({"schema":"diometra.page-review/1","keyboard":{"coverage":"not-run"},
-          "guide":"PNGs follow views order. Numbers are local to each shot. Check pixels for occlusion. Spacing circles do not prove hit area overlap. Verify with a ref or locate. Keyboard sampled at the original width only when requested."});
+          "guide":"PNGs follow views order. Verify numbered hints with refs. Keyboard at original width."});
         if resize {
             let size = if width <= 600. {
                 [1280, 800]

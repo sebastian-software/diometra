@@ -43,6 +43,7 @@
           if (css.visibility === 'visible' && css.opacity !== '0') {
             boxes.push({tag:el.localName, host:el.getRootNode().host?.localName, part:el.getAttribute('part')||undefined,
               field:el.matches('input,textarea,select,[role="textbox"],[role="combobox"]') || undefined,
+              component:inspect.call(el,['component']).component || undefined,
               depth, rect, pointerEvents:css.pointerEvents, styleId:styleId(el)})
             refs.push(new WeakRef(el))
           }
@@ -83,10 +84,19 @@
       }
     }
     extra.forEach(sampleElement)
-    return {refs, data:{clip,viewport,dpr:devicePixelRatio,boxes,styles}}
+    const root=document.scrollingElement || document.documentElement
+    const overflowX=Math.max(0,root.scrollWidth-root.clientWidth)
+    return {refs, data:{clip,viewport,dpr:devicePixelRatio,overflowX,boxes,styles}}
   }
   const first = sample()
-  return {refs:first.refs,data:first.data,check() {
+  // Indexed component signals travel with the exact boxes checked at capture.
+  // Keep weak keys so a retained shot cannot pin detached controls.
+  const components=new WeakMap()
+  first.refs.forEach((weak,i)=>{
+    const el=weak.deref()
+    if (el) components.set(el,first.data.boxes[i].component || null)
+  })
+  return {refs:first.refs,components,data:first.data,check() {
     const last = sample()
     const stable = first.refs.length === last.refs.length &&
       first.refs.every((r,i) => r.deref() === last.refs[i].deref()) &&
