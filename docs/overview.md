@@ -41,12 +41,20 @@ A heading can inherit 32 px while a nested label renders at 48 px. Look at `pres
 - `visibility` samples nine points per nonempty CSS box, up to eight boxes. Check the grid basis, fragment count and truncation for wrapped links. A computed clip path of `inset(50%)` skips this grid. A hit within the target subtree counts as `self`. A foreign branch with an apparently opaque CSS background counts as `solid`. Other foreign hits count as `other`. Inspect the blocker and crop the original pixels. Clipping, transparency, hit testing, masks and pointer-transparent overlays can all affect the result. Nine hits cannot establish a percentage of painted or hidden pixels.
 - Indexed shots sample up to 160 viewport elements, prioritizing headings and controls, plus up to 12 additional blockers one level deep. Overview captures also try to save accessibility data for up to 12 blockers with matching geometry. Inspect `blockerRef` with `accessibility`, `textRuns`, `visibility`, `css:position` and `css:z-index`. `presentation` lists at most three leads. Check its `total`, `sampled`, `skipped` on individual grids and `unavailable` on inspection. An empty list of sampled sizes can mean that other elements received all the hits. An explicit live inspection measures the current state.
 
+## Read document groups
+
+For an overview measurement, call `report` with its `measurementId`, `instrument: "document"` and one of `group: "headings"`, `"landmarks"` or `"unnamedControls"`. The main-frame AX tree is traversed in child order. It may include offscreen and visually hidden headings. Use this outline separately from the optional hierarchy comparison of rendered titles. The review profile exposes only available topics.
+
+Each group stores the first 128 entries. Compare `observed` with `total` and check `truncated`. Names longer than 128 characters carry `nameTruncated`. A row link requires an identity match with the measurement. Indexed rows get a ref, other mapped rows can get recapture arguments on authorized profiles. After releasing the paired shot only the recorded semantics and row numbers remain. An unmapped AX node can still contribute its role, name and level.
+
+Overview also saves basic accessibility data for matched indexed entries in these groups, up to 64 named controls and a sample of fields, labels and blockers. Check `unavailable`. Live label readings can include `segments` when some text is clipped or its visibility is uncertain. A CSS clipping signal cannot establish which words a person saw. The overall comparison remains conservative.
+
 ## Follow an element
 
 - `document.unnamedExamples` provides up to three examples from the accessibility tree. Inspect an indexed `ref` or follow `recapture` with resize permission. A count can exceed the number of examples when Chrome exposes no corresponding measurement row.
 - `inspect` with `fields: ["layout"]` on a frozen ref gives a partial layout with `scope: "parent"` if the composed parent was indexed. Read `parent.ref` for the parent in this shot. Overview saves its display, float and position. Live layout adds details about siblings and alignment.
 - `beforeContentGap` measures from the bottom of the previous flow subtree’s lowest content box to the heading. A content box owns text or represents media or a control. A descendant takes precedence over its enclosing box. Check `previousContent` in the rhythm report and `headingBottomRule` for a visible border style. Missing data or a lack of horizontal overlap yields null. The value describes boxes, including any padding, and cannot prove that text is visible through clipping or overlays. `beforeGroup` retains its container meaning.
-- `compare` accepts `refs` for 1–20 elements of a single source shot and one destination `shotId`. Follow `page.nextOffset` as `offset` with unchanged arguments. Check each item's status independently.
+- `compare` accepts `refs` for 1–20 elements of a single source shot and one destination `shotId`. Follow `page.nextOffset` as `offset` with unchanged arguments. Check each item's status independently. Batches share the viewport metadata and return only changed values, refs and unavailable fields. A single ref returns both full readings.
 - `release` accepts one `id` or a list of 1–64 distinct `ids`. An invalid ID rejects the entire list.
 
 ## Continue a list

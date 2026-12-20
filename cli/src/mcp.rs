@@ -56,12 +56,12 @@ fn tools() -> Value {
         tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Read optional numbered shot IDs separately.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set targets for pointer spacing and hit samples. Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"}}),json!([])),
-        tool("report","Pass a hint's report object directly for its exact row. Otherwise list groups or page a group's evidence. Target lists summarize samples and show one peer per item. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
+        tool("report","Pass a hint's report object directly for its exact row. Otherwise list groups or page a group's evidence. Overview document groups: headings, landmarks or unnamedControls with refs and recapture. Target lists summarize samples and show one peer per item. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
         tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Both batch forms support live accessibility (no trace or labels). Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|visibility|textRuns|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
         tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
-        tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. For batches repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|css:[-_a-zA-Z0-9]+)$"}}}),json!(["shotId"])),
+        tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|css:[-_a-zA-Z0-9]+)$"}}}),json!(["shotId"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
         tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. Use id or ids to free several together. IDs are never reused.",json!({"id":rev,"ids":{"type":"array","items":rev,"minItems":1,"maxItems":64,"uniqueItems":true}}),json!([])),
         tool("capture","Add a snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
@@ -292,6 +292,57 @@ impl State {
         Ok(response)
     }
 
+    fn document_report(&self, a: &Value, groups: &Value) -> Result<Value, String> {
+        let mid = &a["measurementId"];
+        if groups.is_null() {
+            return Err("document groups require an overview with accessibility data".into());
+        }
+        if a.get("row").is_some() {
+            return Err("use a document group, offset and limit".into());
+        }
+        let mut reply = json!({"measurementId":mid,"instrument":"document"});
+        let Some(key) = a.get("group") else {
+            reply["groups"] = json!(["headings", "landmarks", "unnamedControls"]);
+            return Ok(reply);
+        };
+        let group = &groups[key.as_str().ok_or("invalid group")?];
+        let rows = group["items"]
+            .as_array()
+            .ok_or("choose headings, landmarks or unnamedControls")?;
+        let limit = a
+            .get("limit")
+            .map_or(Some(25), Value::as_u64)
+            .filter(|n| (1..=100).contains(n))
+            .ok_or("invalid limit")?;
+        let offset = a
+            .get("offset")
+            .map_or(Some(0), Value::as_u64)
+            .ok_or("invalid offset")?;
+        let mut items = rows
+            .iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect::<Vec<_>>();
+        if let Some((sid, shot)) = self.store.paired(mid) {
+            for item in &mut items {
+                if let Some(el) = shot.row_element(&item["row"]) {
+                    item["ref"] = json!(format!("s{sid}e{el}"));
+                } else if item["row"].is_number()
+                    && self.review_profile.is_none_or(Review::allows_resize)
+                {
+                    item["recapture"] = json!({"shotId":sid,"liveRow":item["row"]});
+                }
+            }
+        }
+        reply["items"] = json!(items);
+        reply["group"] = key.clone();
+        reply["total"] = json!(rows.len());
+        reply["observed"] = group["observed"].clone();
+        reply["truncated"] = json!(group["observed"] != rows.len());
+        Ok(reply)
+    }
+
     fn overview(&mut self, opts: crate::browser::overview::Options) -> Result<Value, String> {
         opts.validate()?;
         self.store
@@ -301,9 +352,10 @@ impl State {
             page_review::limit(&mut result.digest);
         }
         result.shot.bind_headings(&result.measurement);
-        let mid = self
-            .store
-            .insert(Record::Measurement(Box::new(result.measurement)))?;
+        let mid = self.store.insert(Record::Measurement(
+            Box::new(result.measurement),
+            result.document_groups,
+        ))?;
         result.shot.meta["measurementId"] = json!(mid);
         let sid = self.store.insert(Record::Screenshot(result.shot))?;
         result.digest["measurementId"] = json!(mid);
@@ -392,7 +444,7 @@ impl State {
                 let summary = measurement.summary();
                 let id = self
                     .store
-                    .insert(Record::Measurement(Box::new(measurement)))?;
+                    .insert(Record::Measurement(Box::new(measurement), Value::Null))?;
                 return Ok(json!({"measurementId":id,"summary":summary}));
             }
             if !OFFLINE.contains(&name) {
@@ -443,8 +495,10 @@ impl State {
                 for ((mut shot, _), m) in pairs.into_iter().zip(measurements) {
                     shot.bind_headings(&m);
                     let summary = m.summary();
-                    shot.meta["measurementId"] =
-                        json!(self.store.insert(Record::Measurement(Box::new(m)))?);
+                    shot.meta["measurementId"] = json!(
+                        self.store
+                            .insert(Record::Measurement(Box::new(m), Value::Null))?
+                    );
                     let mut view = shot.meta.clone();
                     let sid = self.store.insert(Record::Screenshot(shot))?;
                     view["shotId"] = json!(sid);
@@ -507,7 +561,7 @@ impl State {
                 return Ok(result);
             }
             "attention" => {
-                let Record::Measurement(m) = self.store.get(&a["measurementId"])? else {
+                let Record::Measurement(m, _) = self.store.get(&a["measurementId"])? else {
                     return Err("expected measurementId".into());
                 };
                 let topics: Vec<String> =
@@ -613,13 +667,18 @@ impl State {
                     self.connect()?.measure_with(scope, hierarchy, targets)?,
                 )?;
                 let summary = m.summary();
-                let id = self.store.insert(Record::Measurement(Box::new(m)))?;
+                let id = self
+                    .store
+                    .insert(Record::Measurement(Box::new(m), Value::Null))?;
                 return Ok(json!({"measurementId":id,"summary":summary}));
             }
             "report" => {
-                let Record::Measurement(m) = self.store.get(&a["measurementId"])? else {
+                let Record::Measurement(m, groups) = self.store.get(&a["measurementId"])? else {
                     return Err("expected measurementId".into());
                 };
+                if a["instrument"] == "document" {
+                    return self.document_report(a, groups);
+                }
                 let mut args = a.clone();
                 let query = args.as_object_mut().ok_or("expected report arguments")?;
                 query.remove("full");

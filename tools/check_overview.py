@@ -236,7 +236,7 @@ def review_profile():
             assert stops[0]["role"] == "button" and stops[0]["focusVisible"]
             fields = ["geometry", "accessibility"]
             frozen = m.tool("inspect", refs=refs, fields=fields)
-            assert all(i["unavailable"] == ["accessibility"] for i in frozen["data"]["items"])
+            assert [i["accessibility"]["name"] for i in frozen["data"]["items"]] == ["First", "Second", "Third"]
             live = m.tool("inspect", refs=refs[::-1], fields=fields, source="live")
             assert live["matchesShotViewport"] and [i["ref"] for i in live["data"]["items"]] == refs[::-1]
             assert [i["accessibility"]["name"] for i in live["data"]["items"]] == ["Third", "Second", "First"]
@@ -324,7 +324,12 @@ def presentation_and_pages():
             assert m.tool("inspect", **query)["data"] == comparison["before"]["data"]
             group = m.tool("compare", refs=[title["ref"], title["blockerRef"]],
                            shotId=mobile["shotId"], fields=query["fields"])
-            assert group["items"][0] == comparison
+            assert group["before"]["shotId"] == desktop["shotId"]
+            assert group["items"][0]["before"]["ref"] == title["ref"]
+            assert group["items"][0]["changes"] == [
+                {k: v for k, v in delta.items() if not k.startswith("captured")}
+                for delta in comparison["changes"]
+            ]
             assert group["items"][1]["status"] == "sameNode"
             m.call("compare", refs=[title["ref"], comparison["after"]["ref"]],
                    shotId=mobile["shotId"], expect_error=True)
@@ -373,6 +378,44 @@ def presentation_and_pages():
                 assert len(compact["facts"]["examples"]) == 1
                 assert len(json.dumps(compact)) < len(json.dumps(exact))
 
+
+
+def document_groups():
+    with tempfile.TemporaryDirectory() as directory:
+        page = Path(directory) / "groups.html"
+        page.write_text("""<!doctype html><meta charset="utf-8">
+        <div><div><h1>Title</h1></div></div><h2>Second</h2>
+        <label for="q">Find <span style="clip-path:inset(50%);position:absolute">in site</span> now</label>
+        <input id="q">
+        <script>
+        for (let i=0;i<130;i++) document.body.insertAdjacentHTML("beforeend", "<button></button>")
+        document.addEventListener("keydown", () => document.querySelector("h1").textContent="New title")
+        </script>""")
+        with session(page.as_uri(), width=900, review="--review=keyboard"):
+            view, = m.tool("page_review")["views"]
+            args = dict(measurementId=view["measurementId"], instrument="document")
+            report = m.tool("report", group="headings", **args)
+            assert [i["name"] for i in report["items"]] == ["Title", "Second"]
+            heading = report["items"][0]
+            assert heading["name"] == "Title"
+            assert m.tool("inspect", ref=heading["ref"], fields=["accessibility"])["data"]["accessibility"]["name"] == "Title"
+            assert m.tool("inspect", selector="h1", fields=["accessibility"])["data"]["accessibility"]["name"] == "New title"
+            batch = m.tool("report", group="unnamedControls", limit=3, **args)
+            assert batch["page"]["nextOffset"] == 3 and batch["truncated"]
+            assert batch["total"] == 128 and batch["observed"] == 130
+            assert all("ref" in item for item in batch["items"])
+            more = m.tool("report", group="unnamedControls", offset=127, **args)
+            assert len(more["items"]) == 1 and "recapture" not in more["items"][0]
+            m.call("report", group="headings", row=1, **args, expect_error=True)
+            labels = m.tool("inspect", selector="input", fields=["labels"])["data"]["labels"]
+            candidate, = labels["candidates"]
+            assert candidate["visibility"] == "uncertain" and labels["comparison"]["status"] == "unknown"
+            parts = candidate["segments"]
+            assert [s["visibility"] for s in parts] == ["rendered", "clipped", "rendered"]
+            assert parts[1]["text"] == "in site"
+            m.tool("release", id=view["shotId"])
+            saved = m.tool("report", group="headings", **args)["items"][0]
+            assert saved["name"] == "Title" and "ref" not in saved and "recapture" not in saved
 
 
 def content_edges():
@@ -427,6 +470,14 @@ def document_evidence():
             assert info["role"] == "searchbox" and info["nameStatus"] == "empty"
             offscreen = next(x for x in doc["unnamedExamples"] if x["tag"] == "input")
             assert offscreen["recapture"] == info["recapture"]
+            options = dict(instrument="document", measurementId=mobile["measurementId"])
+            headings = m.tool("report", group="headings", **options)
+            assert headings["items"][0]["name"] == "Heading"
+            assert headings["items"][0]["level"] == 1
+            assert m.tool("report", group="landmarks", **options)["total"] == 2
+            unnamed = m.tool("report", group="unnamedControls", **options)
+            assert unnamed["observed"] == unnamed["total"] == 2
+            assert any(row.get("recapture") == info["recapture"] for row in unnamed["items"])
             hint = mobile["presentation"]["items"][0]
             assert hint["blockerRole"] == "dialog"
             evidence = m.tool("inspect", ref=hint["blockerRef"],
@@ -479,4 +530,5 @@ if __name__ == "__main__":
     wrapped_target()
     document_evidence()
     content_edges()
+    document_groups()
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))

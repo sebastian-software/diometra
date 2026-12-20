@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 pub enum Record {
     Capture(Snapshot),
     Graph(Graph),
-    Measurement(Box<crate::measurement::Measurement>),
+    Measurement(Box<crate::measurement::Measurement>, Value),
     Screenshot(Shot),
     Inspection(Value),
     TabOrder(Value),
@@ -49,6 +49,13 @@ impl Store {
             _ => Err("expected shotId".into()),
         }
     }
+    pub fn paired(&self, mid: &Value) -> Option<(u64, &Shot)> {
+        self.entries.iter().find_map(|(&k, r)| match r {
+            Record::Screenshot(s) if &s.meta["measurementId"] == mid => Some((k, s)),
+            _ => None,
+        })
+    }
+
     pub fn previous_view(&self, id: u64) -> Option<(u64, &Shot)> {
         self.entries.range(..id).rev().find_map(|(&k, r)| match r {
             Record::Screenshot(s) if s.meta["measurementId"].is_number() => Some((k, s)),

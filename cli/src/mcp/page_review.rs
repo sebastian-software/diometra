@@ -40,6 +40,17 @@ impl Review {
     pub(super) fn catalog(self, list: &mut Value) {
         let entries = list["tools"].as_array_mut().expect("tool array");
         entries.retain(|t| FOLLOW_UP.contains(&t["name"].as_str().unwrap_or_default()));
+        // Review snapshots never run the optional hierarchy probe.
+        for tool in entries.iter_mut() {
+            let path = match tool["name"].as_str() {
+                Some("attention") => "/inputSchema/properties/topics/items/enum",
+                Some("report") => "/inputSchema/properties/instrument/enum",
+                _ => continue,
+            };
+            if let Some(values) = tool.pointer_mut(path).and_then(Value::as_array_mut) {
+                values.retain(|v| v != "hierarchy");
+            }
+        }
         if !self.allows_resize()
             && let Some(crop) = entries.iter_mut().find(|t| t["name"] == "crop")
         {

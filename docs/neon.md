@@ -27,6 +27,8 @@ A single trial waits for its counterpart. To retry an incomplete interview from 
 
 Each trial saves `run.json`, the catalog, raw tool responses and PNGs. Check the returned version on every turn, image hashes, omitted images, truncated responses and errors. Check whether both widths and real keyboard steps reached the agent. Count successful `sameNode` comparisons separately from attempts. Verify each claim against the images and actual tool arguments. In particular, check nested title sizes, overlay evidence and whether the agent distinguishes an offscreen measurement from a visual observation.
 
+To compare completed directories offline, run `python3 -B tools/neon_summary.py target/baseline target/round1 target/round2`. Each directory needs both catalogs and interviews for the same sites. The script checks model, skill and image hashes, task, policy, seed and tool budget. It counts distinct confirmed ref pairs per trial, including paged batch replies. Missing or truncated tool responses earn no JSON evidence. `atLimit` counts trials that reached the call limit. A release call is counted separately from the records it freed. No new browser sessions or API calls are needed.
+
 A live trial is a smoke test. Content, timings and model responses vary. Reviewing four pages once cannot establish a model ranking or isolate the impact of simultaneous changes to the skill, server and budget.
 
 ## First field comparison

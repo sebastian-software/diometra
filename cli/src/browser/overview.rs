@@ -45,6 +45,7 @@ pub struct Overview {
     pub measurement: Measurement,
     pub path: Option<Value>,
     pub digest: Value,
+    pub document_groups: Value,
 }
 
 fn short(value: &Value) -> Value {
@@ -182,9 +183,10 @@ impl Browser {
             }
         };
         shot.freeze_blockers(self);
-        digest["document"] = self
-            .document_summary(&shot)
-            .unwrap_or_else(|_| json!({"status":"unavailable"}));
+        let (document, document_groups) = self
+            .document_summary(&mut shot)
+            .unwrap_or_else(|_| (json!({"status":"unavailable"}), Value::Null));
+        digest["document"] = document;
         digest["fields"] = self.field_overview(&shot, if opts.compact { 2 } else { 6 });
         let mut path = None;
         if let Some(steps) = opts.tab_steps {
@@ -208,6 +210,7 @@ impl Browser {
             measurement,
             path,
             digest,
+            document_groups,
         })
     }
 

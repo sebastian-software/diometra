@@ -42,9 +42,30 @@ pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
             query["ref"] = r.clone();
             items.push(element(store, &query)?);
         }
-        return Ok(
-            json!({"schema":"diometra.comparisons/1","total":items.len(),"items":&items[offset as usize..]}),
-        );
+        let meta = |side: &str| {
+            let view = &items[0][side];
+            json!({"shotId":view["shotId"],"viewport":view["viewport"],"dpr":view["dpr"],"observedAtMs":view["observedAtMs"]})
+        };
+        let mut result = json!({"schema":"diometra.comparisons/1","before":meta("before"),"after":meta("after"),"total":items.len()});
+        for item in &mut items {
+            for side in ["before", "after"] {
+                item[side]
+                    .as_object_mut()
+                    .unwrap()
+                    .retain(|k, _| matches!(k.as_str(), "ref" | "unavailable"));
+            }
+            item.as_object_mut().unwrap().remove("schema");
+            if let Some(changes) = item.get_mut("changes").and_then(Value::as_array_mut) {
+                for change in changes {
+                    change
+                        .as_object_mut()
+                        .unwrap()
+                        .retain(|k, _| !k.starts_with("captured"));
+                }
+            }
+        }
+        result["items"] = json!(&items[offset as usize..]);
+        return Ok(result);
     }
     let q: Query = serde_json::from_value(args.clone()).map_err(|e| e.to_string())?;
     let (a, i) = parse_ref(&json!(q.reference))?;

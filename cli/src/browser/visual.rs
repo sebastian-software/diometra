@@ -94,6 +94,12 @@ impl Shot {
         row
     }
 
+    pub(super) fn freeze_accessibility(&mut self, index: usize, data: Value) {
+        if let Some(b) = self.boxes.get_mut(index) {
+            b["accessibility"] = data;
+        }
+    }
+
     pub(super) fn freeze_blockers(&mut self, browser: &mut Browser) {
         let mut ids = Vec::new();
         for b in &self.boxes {
@@ -108,6 +114,17 @@ impl Shot {
                 }
             }
         }
+        // Preserve labels and fields even when their AX role is generic or ignored.
+        ids.extend(
+            self.boxes
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| b["field"] == true || b["tag"] == "label")
+                .take(24)
+                .map(|(i, _)| i),
+        );
+        ids.sort_unstable();
+        ids.dedup();
         if ids.is_empty() {
             return;
         }
