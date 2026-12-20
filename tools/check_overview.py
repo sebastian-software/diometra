@@ -322,6 +322,24 @@ def presentation_and_pages():
                 assert style["fontSize"] == size and style[state] == 3
                 assert data["visibility"][state] == 9
             assert m.tool("inspect", **query)["data"] == comparison["before"]["data"]
+            group = m.tool("compare", refs=[title["ref"], title["blockerRef"]],
+                           shotId=mobile["shotId"], fields=query["fields"])
+            assert group["items"][0] == comparison
+            assert group["items"][1]["status"] == "sameNode"
+            m.call("compare", refs=[title["ref"], comparison["after"]["ref"]],
+                   shotId=mobile["shotId"], expect_error=True)
+            refs = [title["ref"], title["blockerRef"]] * 10
+            comparisons = []
+            while len(comparisons) < len(refs):
+                page = m.tool("compare", refs=refs, shotId=mobile["shotId"], offset=len(comparisons))
+                assert page["items"] and page["total"] == len(refs)
+                comparisons.extend(page["items"])
+                if len(comparisons) < len(refs):
+                    assert page["page"]["nextOffset"] == len(comparisons)
+            assert [i["before"]["ref"] for i in comparisons] == refs
+            parent = m.tool("inspect", ref=title["ref"], fields=["layout"])["data"]["layout"]["parent"]
+            assert parent["style"]["float"] == "none"
+            assert m.tool("inspect", ref=parent["ref"], fields=["geometry"])["data"]["tag"] == "body"
             live = m.tool("inspect", selector="x-test", fields=["textRuns"])
             assert [r["fontSize"] for r in live["data"]["textRuns"]["styles"]] == ["21px", "17px"]
             batch = m.tool("inspect", selector="button", limit=40, fields=["typography", "geometry"])
@@ -357,6 +375,29 @@ def presentation_and_pages():
 
 
 
+def content_edges():
+    with tempfile.TemporaryDirectory() as directory:
+        page = Path(directory) / "footer.html"
+        page.write_text("""<!doctype html><meta charset="utf-8">
+        <style>
+        body,h2,p {margin:0}
+        a {display:block;height:23px}
+        div {padding-bottom:41px}
+        h2 {height:35px;border-bottom:1px solid black;margin-bottom:30px}
+        </style>
+        <main><div><a href="#x">Last link</a><p style="position:absolute;top:50px">Overlay</p>
+        <p style="visibility:hidden;height:0">Hidden</p></div>
+        <h2>Next group</h2><p>First entry</p></main>""")
+        with session(page.as_uri(), ready="h2", width=580):
+            view = m.tool("overview", size=[390,844])
+            item = next(i for i in view["layout"]["items"] if i["topic"] == "rhythm")
+            facts = item["evidence"]["facts"]
+            assert (facts["beforeGroup"], facts["beforeContentGap"], facts["headingToBody"]) == (0, 41, 30)
+            assert facts["headingBottomRule"]
+            full = m.tool("report", **item["report"])["items"][0]["facts"]
+            assert full["previousContent"]["rect"][1:] == [0, 390, 23]
+
+
 def document_evidence():
     with tempfile.TemporaryDirectory() as directory:
         page = Path(directory) / "document.html"
@@ -384,6 +425,8 @@ def document_evidence():
             assert fields["total"] == fields["outside"] == 1
             info, = fields["examples"]
             assert info["role"] == "searchbox" and info["nameStatus"] == "empty"
+            offscreen = next(x for x in doc["unnamedExamples"] if x["tag"] == "input")
+            assert offscreen["recapture"] == info["recapture"]
             hint = mobile["presentation"]["items"][0]
             assert hint["blockerRole"] == "dialog"
             evidence = m.tool("inspect", ref=hint["blockerRef"],
@@ -402,6 +445,12 @@ def document_evidence():
             assert m.tool("inspect", ref=shot["ref"], fields=["geometry"])["data"]["tag"] == "input"
             assert m.tool("inspect", selector="main", fields=["geometry"])["viewport"]["width"] == 900
             m.call("crop", **info["recapture"], ref=shot["ref"], expect_error=True)
+            ids = [shot["shotId"], desktop["shotId"]]
+            for bad in (ids + [9999], ids + ids, [], ["1"]):
+                m.call("release", ids=bad, expect_error=True)
+            assert m.tool("release", ids=ids)["released"] == ids
+            for sid in ids:
+                m.call("read", id=sid, expect_error=True)
         with session(page.as_uri(), width=900, review="--review"):
             view, = m.tool("page_review")["views"]
             field, = view["document"]["fieldBoxes"]["examples"]
@@ -429,4 +478,5 @@ if __name__ == "__main__":
     presentation_and_pages()
     wrapped_target()
     document_evidence()
+    content_edges()
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))

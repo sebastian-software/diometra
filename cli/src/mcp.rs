@@ -30,7 +30,7 @@ fn tools() -> Value {
         if matches!(name, "report" | "attention" | "read" | "inspect") {
             props["full"] = json!({"type":"boolean","description":"For exports only. Omit in reviews to avoid truncation. Follow page.nextOffset with page.tool."});
         }
-        if matches!(name, "attention" | "read") {
+        if matches!(name, "attention" | "read" | "compare") {
             props["offset"] = json!({"type":"integer","minimum":0});
         }
         json!({
@@ -61,9 +61,9 @@ fn tools() -> Value {
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
         tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Both batch forms support live accessibility (no trace or labels). Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|visibility|textRuns|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
         tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
-        tool("compare","Compare the same DOM node across two frozen images. Give a ref from the first shot and the other shotId. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|css:[-_a-zA-Z0-9]+)$"}}}),json!(["ref","shotId"])),
+        tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. For batches repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|css:[-_a-zA-Z0-9]+)$"}}}),json!(["shotId"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
-        tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. IDs are never reused in this session.",json!({"id":rev}),json!(["id"])),
+        tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. Use id or ids to free several together. IDs are never reused.",json!({"id":rev,"ids":{"type":"array","items":rev,"minItems":1,"maxItems":64,"uniqueItems":true}}),json!([])),
         tool("capture","Add a snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
         tool("scan","Index CSS variable dependencies in the document including open shadow roots. Returns scanId independent of capture revisions.",json!({}),json!([])),
         tool("tokens","List observed tokens and edge counts by prefix.",json!({"scanId":rev,"prefix":string,"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":500}}),json!(["scanId"])),
@@ -90,6 +90,14 @@ fn parse_ref(v: &Value) -> Result<(u64, usize), String> {
         return Err(bad.into());
     }
     Ok((id, index))
+}
+
+fn link_parent(data: &mut Value, sid: u64) {
+    if let Some(parent) = data.pointer_mut("/layout/parent")
+        && let Some(i) = parent["element"].as_u64()
+    {
+        parent["ref"] = json!(format!("s{sid}e{i}"));
+    }
 }
 
 impl State {
@@ -179,6 +187,7 @@ impl State {
             .iter_mut()
             .zip(refs)
         {
+            link_parent(row, sid);
             row["ref"] = r.clone();
         }
         Ok(result)
@@ -240,7 +249,9 @@ impl State {
                     .and_then(|n| usize::try_from(n).ok())
                     .ok_or("invalid element")?;
                 if snapshot {
-                    return shot.frozen(index, &fields);
+                    let mut frozen = shot.frozen(index, &fields)?;
+                    link_parent(&mut frozen["data"], id.as_u64().ok_or("invalid shotId")?);
+                    return Ok(frozen);
                 }
                 original = Some((shot.meta["viewport"].clone(), shot.meta["dpr"].clone()));
                 shot.reference(index)?
@@ -302,6 +313,19 @@ impl State {
         }
         let shot = self.store.shot(&result.digest["shotId"])?;
         let marks = crate::browser::overview::link(&mut result.digest, shot, sid, &opts);
+        if let Some(examples) = result
+            .digest
+            .pointer_mut("/document/unnamedExamples")
+            .and_then(Value::as_array_mut)
+        {
+            for item in examples {
+                if let Some(el) = shot.row_element(&item["row"]) {
+                    item["ref"] = json!(format!("s{sid}e{el}"));
+                } else if self.review_profile.is_none_or(Review::allows_resize) {
+                    item["recapture"] = json!({"shotId":sid,"liveRow":item["row"]});
+                }
+            }
+        }
         if self.review_profile.is_none_or(Review::allows_resize) {
             for item in result.digest["layout"]["items"].as_array_mut().unwrap() {
                 if item.get("ref").is_none() {
@@ -665,12 +689,28 @@ impl State {
                     "changes":store::diff(&before["data"],&after["data"])}));
             }
             "release" => {
-                if let Record::Screenshot(shot) = self.store.remove(&a["id"])?
-                    && let Some(b) = &mut self.browser
-                {
-                    shot.release(b)
+                let ids = match (a.get("id"), a.get("ids")) {
+                    (Some(id), None) => std::slice::from_ref(id),
+                    (None, Some(Value::Array(ids))) if (1..=64).contains(&ids.len()) => {
+                        ids.as_slice()
+                    }
+                    _ => return Err("supply id or 1..64 distinct ids".into()),
+                };
+                // Validate the entire request before dropping even one handle.
+                for (i, id) in ids.iter().enumerate() {
+                    self.store.get(id)?;
+                    if ids[..i].contains(id) {
+                        return Err("duplicate id".into());
+                    }
                 }
-                return Ok(json!({"released":a["id"]}));
+                for id in ids {
+                    if let Record::Screenshot(shot) = self.store.remove(id)?
+                        && let Some(b) = &mut self.browser
+                    {
+                        shot.release(b)
+                    }
+                }
+                return Ok(json!({"released":a.get("ids").unwrap_or(&a["id"])}));
             }
             _ => (),
         }

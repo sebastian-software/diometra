@@ -27,7 +27,7 @@ fn compact_target(row: &mut Value) {
 
 pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
     let inspection = matches!(name, "inspect" | "read");
-    if !inspection && !matches!(name, "attention" | "report") {
+    if !inspection && !matches!(name, "attention" | "report" | "compare") {
         return;
     }
     let path = if inspection { "/data/items" } else { "/items" };

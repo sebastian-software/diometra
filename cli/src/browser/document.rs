@@ -35,7 +35,8 @@ const ROW_CONTEXT: &str = r#"function(row){
   return {region:{x:left-scrollX,y:top-scrollY,width:w,height:h},rect:[x,y,r.width,r.height]}
 }"#;
 
-fn ax_counts(nodes: &[Value]) -> Value {
+fn ax_summary(nodes: &[Value]) -> (Value, Vec<(u64, &str)>) {
+    let mut examples = Vec::new();
     let (mut headings, mut landmarks, mut controls, mut unnamed, mut unknown) = (0, 0, 0, 0, 0);
     for n in nodes {
         if n["ignored"] != false {
@@ -51,7 +52,15 @@ fn ax_counts(nodes: &[Value]) -> Value {
             | "toggleButton" => {
                 controls += 1;
                 match n["name"]["value"].as_str() {
-                    Some(s) if s.trim().is_empty() => unnamed += 1,
+                    Some(s) if s.trim().is_empty() => {
+                        unnamed += 1;
+                        if let Some(backend) = n["backendDOMNodeId"].as_u64()
+                            && examples.len() < 3
+                        {
+                            examples
+                                .push((backend, n["role"]["value"].as_str().unwrap_or_default()));
+                        }
+                    }
                     None => unknown += 1,
                     _ => {}
                 }
@@ -59,18 +68,55 @@ fn ax_counts(nodes: &[Value]) -> Value {
             _ => {}
         }
     }
-    json!({"headings":headings,"landmarks":landmarks,"controls":controls,
-           "unnamedControls":unnamed,"unknownNames":unknown})
+    (
+        json!({"headings":headings,"landmarks":landmarks,"controls":controls,
+           "unnamedControls":unnamed,"unknownNames":unknown}),
+        examples,
+    )
 }
 
 impl Browser {
+    // Resolve only the bounded examples and compare actual node identities.
+    // Backend IDs and temporary remote handles never become public references.
+    fn ax_location(&mut self, shot: &Shot, backend: u64) -> Answer {
+        let handle = self.call("DOM.resolveNode", json!({"backendNodeId":backend}))?;
+        let id = handle["object"]["objectId"]
+            .as_str()
+            .ok_or("missing AX node")?;
+        let reply = self.call(
+            "Runtime.callFunctionOn",
+            json!({
+                "objectId":shot.object, "arguments":[{"objectId":id}], "returnByValue":true,
+                "functionDeclaration":r#"function(el){
+                if(!el.isConnected || el.ownerDocument!==document)return null
+                const row=this.rowRefs.findIndex(r=>r.deref()===el)
+                return row<0 ? null : {row,tag:el.localName}
+            }"#
+            }),
+        );
+        let _ = self.call("Runtime.releaseObject", json!({"objectId":id}));
+        Ok(reply?["result"]["value"].take())
+    }
+
     pub(super) fn document_summary(&mut self, shot: &Shot) -> Answer {
         let tree = self.call("Accessibility.getFullAXTree", json!({}))?;
         let nodes = tree["nodes"]
             .as_array()
             .filter(|v| !v.is_empty())
             .ok_or("missing accessibility tree")?;
-        let mut summary = ax_counts(nodes);
+        let (mut summary, examples) = ax_summary(nodes);
+        let mut mapped = vec![];
+        for (backend, role) in examples {
+            if let Ok(mut item) = self.ax_location(shot, backend)
+                && item.is_object()
+            {
+                item["role"] = json!(role);
+                mapped.push(item);
+            }
+        }
+        if !mapped.is_empty() {
+            summary["unnamedExamples"] = json!(mapped);
+        }
         summary["scope"] = json!("main-document");
         // DOM box coverage differs from AX exposure. Join by row node identity.
         let mut fields = self.on_array(&shot.object, FIELD_BOXES, Value::Null)?;
@@ -119,15 +165,27 @@ impl Browser {
                 v["height"].as_f64().ok_or("height")? as u32,
                 source.meta["dpr"].as_f64().ok_or("device scale")?,
             )?;
-            let info = browser.on_array(&source.object, ROW_CONTEXT, json!(row))?;
-            if !info.is_object() {
-                return Err("original row detached, hidden or outside document".into());
-            }
+            let mut attempts = 0;
+            let (info, shot) = loop {
+                attempts += 1;
+                let info = browser.on_array(&source.object, ROW_CONTEXT, json!(row))?;
+                if !info.is_object() {
+                    return Err("original row detached, hidden or outside document".into());
+                }
+                match browser.screenshot(&json!({
+                    "region": info["region"],
+                    "freezeCss": ["position","z-index","float","display"]
+                })) {
+                    Ok(shot) => break (info, shot),
+                    Err(e) if attempts < 3 && e.starts_with("geometry changed") => {
+                        browser.settle()?;
+                    }
+                    Err(e) => return Err(e),
+                }
+            };
             // Keep the new shot reachable for cleanup if validation or restoration fails.
-            let fresh = output.insert(browser.screenshot(&json!({
-                "region": info["region"],
-                "freezeCss": ["position","z-index","float","display"]
-            }))?);
+            let fresh = output.insert(shot);
+            fresh.meta["attempts"] = json!(attempts);
             let found = browser.call(
                 "Runtime.callFunctionOn",
                 json!({
@@ -178,7 +236,7 @@ mod tests {
             json!({"ignored":false,"role":{"value":"button"},"name":{"value":"Save"}}),
         ];
         assert_eq!(
-            ax_counts(&nodes),
+            ax_summary(&nodes).0,
             json!({
                 "headings":1,"landmarks":1,"controls":3,"unnamedControls":1,"unknownNames":1
             })

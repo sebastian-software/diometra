@@ -25,6 +25,8 @@ struct Row {
     control: bool,
     #[serde(rename = "box")]
     has_box: bool,
+    #[serde(default)]
+    content_box: bool,
     rect: [f64; 4],
     fill: String,
     image: bool,

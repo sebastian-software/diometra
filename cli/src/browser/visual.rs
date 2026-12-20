@@ -294,7 +294,13 @@ impl Shot {
                 .map_err(|_| "invalid indexed rectangle")?;
             if (r.x..r.x + r.width).contains(&px) && (r.y..r.y + r.height).contains(&py) {
                 let mut hit = b.clone();
-                for field in ["styleId", "visibility", "textRuns", "accessibility"] {
+                for field in [
+                    "styleId",
+                    "visibility",
+                    "textRuns",
+                    "accessibility",
+                    "parentIndex",
+                ] {
                     hit.as_object_mut().unwrap().remove(field);
                 }
                 hit["element"] = json!(i);
@@ -341,6 +347,21 @@ impl Shot {
                 && b.get(field).is_some()
             {
                 data[field] = b[field].clone();
+            } else if field == "layout"
+                && let Some(p) = b["parentIndex"].as_u64()
+            {
+                let parent = &self.boxes[p as usize];
+                let css = parent["styleId"]
+                    .as_u64()
+                    .and_then(|id| self.styles.get(id as usize))
+                    .map(|style| &style["css"]);
+                let mut layout = json!({"scope":"parent","parent":{"element":p,"tag":parent["tag"],"rect":self.geometry(p as usize)?}});
+                for key in ["display", "float", "position"] {
+                    if let Some(value) = css.and_then(|c| c.get(key)) {
+                        layout["parent"]["style"][key] = value.clone();
+                    }
+                }
+                data["layout"] = layout;
             } else if field == "typography"
                 && let Some(s) = style
             {
@@ -522,6 +543,11 @@ impl Browser {
                 capture(b)
             })?
         };
+        // Chrome may acknowledge an offscreen raster before restoring its
+        // temporary surface size. Validate the index after the next paint.
+        if !within && self.in_views {
+            self.settle()?;
+        }
         if self.on_array(&object, "function(){return this.check()}", Value::Null)? != true {
             return Err("geometry changed during screenshot, retry when stable".into());
         }

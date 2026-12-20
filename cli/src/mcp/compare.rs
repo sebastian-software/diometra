@@ -16,6 +16,36 @@ struct Query {
 }
 
 pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
+    if let Some(refs) = args.get("refs") {
+        let refs = refs
+            .as_array()
+            .filter(|v| (1..=20).contains(&v.len()))
+            .ok_or("need 1..20 refs")?;
+        if args.get("ref").is_some() {
+            return Err("use ref or refs".into());
+        }
+        let mut query = args.clone();
+        let obj = query.as_object_mut().unwrap();
+        obj.remove("refs");
+        let offset = obj
+            .remove("offset")
+            .unwrap_or(json!(0))
+            .as_u64()
+            .filter(|n| *n < refs.len() as u64)
+            .ok_or("invalid batch offset")?;
+        let source = parse_ref(&refs[0])?.0;
+        let mut items = Vec::new();
+        for r in refs {
+            if parse_ref(r)?.0 != source {
+                return Err("all refs must belong to one shot".into());
+            }
+            query["ref"] = r.clone();
+            items.push(element(store, &query)?);
+        }
+        return Ok(
+            json!({"schema":"diometra.comparisons/1","total":items.len(),"items":&items[offset as usize..]}),
+        );
+    }
     let q: Query = serde_json::from_value(args.clone()).map_err(|e| e.to_string())?;
     let (a, i) = parse_ref(&json!(q.reference))?;
     let b = q.shot_id;

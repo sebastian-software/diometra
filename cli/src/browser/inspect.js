@@ -15,7 +15,7 @@ function (fields) {
     const previous=siblings ? siblings[siblings.indexOf(el)-1] : el.previousElementSibling
     const next=siblings ? siblings[siblings.indexOf(el)+1] : el.nextElementSibling
     data.layout={self:read(el,['display','position','box-sizing','margin','border-width','padding','align-self','flex','grid-area']),
-      parent:parent && {...describe(parent),style:read(parent,['display','gap','flex-direction','align-items','justify-content','grid-template-columns','padding'])},
+      parent:parent && {...describe(parent),style:read(parent,['display','float','gap','flex-direction','align-items','justify-content','grid-template-columns','padding'])},
       previous:describe(previous),next:describe(next)}
   }
   if (fields.includes('typography')) {

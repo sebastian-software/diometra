@@ -105,6 +105,11 @@
           sampling:excluded ? 'excluded' : !visible ? 'outside' : sample ? 'attempted' : 'limit',
           samples:sample ? (extra.focus?.samples || samplesFor(el,parts)) : []}
       }
+      // A box that owns text or replaced content can supply an inner edge.
+      const content = el.shadowRoot || el
+      if (box && (el.matches('img,svg,video,canvas,iframe,input,select,textarea,button') ||
+          Array.prototype.some.call(content.childNodes,n=>n.nodeType===3 && n.data.trim())))
+        extra.contentBox=true
       if (hierarchy) elements.push(el)
       options?.row?.(el)
       rows.push({

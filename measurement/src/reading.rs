@@ -50,6 +50,7 @@ pub(super) fn analyze(rows: &[Row]) -> Result<Reading, String> {
         .map(|r| {
             Ok(Node {
                 parent: r.parent,
+                content_box: r.content_box,
                 rect: r.input()?.rect,
                 flow: r.has_box && !matches!(r.position.as_str(), "absolute" | "fixed"),
                 section: r.section,
@@ -100,6 +101,8 @@ impl Measurement {
                 let r=&self.reading.links[id];
                 json!({"relation":r.relation,"section":r.section.map(|p|self.reference(p)),
                     "previous":r.previous.map(|p|self.reference(p)),"following":r.following.map(|p|self.reference(p)),
+                    "beforeContentGap":r.content_gap,"previousContent":r.previous_content.map(|p|self.reference(p)),
+                    "headingBottomRule":row.heading.as_ref().map(|_|edge(&row.edges[2])),
                     "boxGap":r.box_gap,"beforeGroup":r.outer,"headingToBody":row.heading.as_ref().and(r.inner),"insideGroup":r.inner,
                     "outerMinusInner":r.outer.zip(r.inner).map(|(a,b)|a-b),
                     "labelsSection":row.heading.as_ref().is_some_and(|h|h.labels_section),

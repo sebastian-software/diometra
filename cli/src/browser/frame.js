@@ -57,6 +57,8 @@
     const index=new Map(refs.map((ref,i)=>[ref.deref(),i]))
     const priority=[[],[],[]]
     for (const [el,i] of index) {
+      const parent=el.assignedSlot || el.parentElement || el.getRootNode().host
+      if(index.has(parent)) boxes[i].parentIndex=index.get(parent)
       const r=boxes[i].rect
       if (r.x>=viewport.x+viewport.width || r.y>=viewport.y+viewport.height ||
           r.x+r.width<=viewport.x || r.y+r.height<=viewport.y) continue

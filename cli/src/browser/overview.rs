@@ -66,7 +66,7 @@ fn layout(m: &Measurement) -> Answer {
         let f = &row["facts"];
         let facts = match item["topic"].as_str() {
             Some("rhythm") => {
-                json!({"beforeGroup":f["beforeGroup"],"headingToBody":f["headingToBody"],"relation":f["relation"]})
+                json!({"beforeGroup":f["beforeGroup"],"beforeContentGap":f["beforeContentGap"],"headingBottomRule":f["headingBottomRule"],"headingToBody":f["headingToBody"],"relation":f["relation"]})
             }
             Some("wrapping") => {
                 json!({"lines":f["lines"],"fontSize":f["fontSize"],"width":f["width"]})
