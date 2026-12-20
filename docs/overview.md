@@ -19,7 +19,17 @@ Images and measurements precede keyboard sampling. A failed second capture or re
 
 ## Follow an observation
 
-Pass `layout.items[].report` or `attention.items[].report` directly to `report`. The combination of measurement ID, instrument and row reads the original evidence with its group names, even outside the image. A row is local to a measurement. Omit group, offset and limit for this lookup. Use a separate capture for pixels beyond the original screenshot.
+Pass `layout.items[].report` or `attention.items[].report` directly to `report`. The combination of measurement ID, instrument and row reads the original evidence with its group names, even outside the image. A row is local to a measurement. Omit group, offset and limit for this lookup. For pixels beyond the original screenshot, use the item's `recapture` arguments when present.
+
+### Document coverage and follow-up images
+
+`document` summarizes Chrome’s main-frame accessibility tree at this width, including offscreen nodes. Counts exclude ignored nodes. `controls` covers common interactive roles, including links. `unnamedControls` counts empty accessible names and `unknownNames` counts missing name data. These are leads for inspection. Check for `status: "unavailable"` if Chrome could not supply the summary.
+
+`document.fieldBoxes` is a separate count of measured input, textarea, select, textbox, searchbox and combobox elements with visible CSS visibility and nonempty boxes, including open shadow roots. `outside` counts boxes wholly beyond the viewport. It says nothing about clipping, overlap or keyboard access. Up to two examples include their measurement row and, when available, Chrome’s role and name status.
+
+Pass `recapture` from an example or hint to `crop` only with permission to resize a disposable tab. For example, `{"shotId":5,"liveRow":216}` requests a **new** image around row 216 in the measurement paired with shot 5. The tool temporarily restores that view’s dimensions and device scale, captures up to 1280 × 720 CSS pixels and restores the current viewport and scroll. It can trigger application handlers. Only the full catalog and responsive profiles allow this. The node must still exist in the same document. A replacement at the same selector or location fails.
+
+Use the new `shotId`, `ref`, `observedAtMs` and `documentRect` (x, y, width, height in document CSS pixels). `contextOf` identifies the earlier observation. The node may have moved. No historical pixels are reconstructed. For frozen crops use a ref alone or a shot ID with a region.
 
 `keyboard.stops` gives the role and focus-visible state where available. A stop has a `ref` only if its actual node was indexed in the original shot. The ref describes the element before focus traversal. The live layout may have changed.
 
@@ -29,7 +39,7 @@ A heading can inherit 32 px while a nested label renders at 48 px. Look at `pres
 
 - `textRuns` collects viewport text fragments with DOM Ranges, traversing open roots and slots. It groups by the text owner's computed family, size, weight, style and line height. The family string can be truncated at 256 characters. Use live `fonts` for actual font faces. Generated content and input values are outside this traversal. Each fragment has three horizontal hit samples. A group can have multiple fragments on one line. The limits are 256 visited nodes, 48 fragments and eight styles per target. Check `truncated`.
 - `visibility` samples nine points per nonempty CSS box, up to eight boxes. Check the grid basis, fragment count and truncation for wrapped links. A computed clip path of `inset(50%)` skips this grid. A hit within the target subtree counts as `self`. A foreign branch with an apparently opaque CSS background counts as `solid`. Other foreign hits count as `other`. Inspect the blocker and crop the original pixels. Clipping, transparency, hit testing, masks and pointer-transparent overlays can all affect the result. Nine hits cannot establish a percentage of painted or hidden pixels.
-- Indexed shots sample at most 160 elements intersecting the viewport, with headings and controls first. `presentation` lists at most three leads. Check its `total`, `sampled`, `skipped` on individual grids and `unavailable` on inspection. An empty list of sampled sizes can mean that other elements received all the hits. An explicit live inspection measures the current state.
+- Indexed shots sample up to 160 viewport elements, prioritizing headings and controls, plus up to 12 additional blockers one level deep. Overview captures also try to save accessibility data for up to 12 blockers with matching geometry. Inspect `blockerRef` with `accessibility`, `textRuns`, `visibility`, `css:position` and `css:z-index`. `presentation` lists at most three leads. Check its `total`, `sampled`, `skipped` on individual grids and `unavailable` on inspection. An empty list of sampled sizes can mean that other elements received all the hits. An explicit live inspection measures the current state.
 
 ## Continue a list
 

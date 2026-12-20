@@ -156,7 +156,8 @@ impl Browser {
     }
 
     fn overview_at(&mut self, opts: &Options, size: [u32; 2]) -> Result<Overview, String> {
-        let (shot, raw) = self.paired_view(size, ":root", opts.hierarchy, true, &json!({}))?;
+        let (mut shot, raw) = self.paired_view(size, ":root", opts.hierarchy, true,
+            &json!({"freezeCss":["position","z-index","display","float","overflow","clip-path","background-color"]}))?;
         let prepare = || -> Result<_, String> {
             let measurement = Measurement::decode(raw)?;
             let hints = layout(&measurement)?;
@@ -180,6 +181,10 @@ impl Browser {
                 return Err(e);
             }
         };
+        shot.freeze_blockers(self);
+        digest["document"] = self
+            .document_summary(&shot)
+            .unwrap_or_else(|_| json!({"status":"unavailable"}));
         digest["fields"] = self.field_overview(&shot, if opts.compact { 2 } else { 6 });
         let mut path = None;
         if let Some(steps) = opts.tab_steps {

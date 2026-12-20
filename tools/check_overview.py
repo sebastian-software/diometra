@@ -44,7 +44,7 @@ def verify(case, variant, image):
         (OUTPUT / (prefix + ".png")).write_bytes(png)
         print(prefix, round(elapsed), "ms", len(json.dumps(result)), "JSON characters", flush=True)
         layout = result["layout"]
-        hints = m.tool("attention", **ids)
+        hints = m.tool("attention", full=True, **ids)
         assert [h["reason"] for h in layout["items"]] == [h["reason"] for h in hints["items"]]
         for hint, compact in zip(hints["items"], layout["items"]):
             assert m.tool("crop", **hint["crop"])["png"]
@@ -276,7 +276,7 @@ def wrapped_target():
             assert link["self"] == 18 and not link["blockers"]
             args = dict(measurementId=view["measurementId"], instrument="targets")
             assert m.tool("report", group="intersection", **args)["total"] == 0
-            rows = m.tool("report", group="all", **args)["items"]
+            rows = m.tool("report", group="all", full=True, **args)["items"]
             first = rows[0]
             assert len(first["facts"]["target"]["boxes"]) == 2
             exact = m.tool("report", row=first["id"], **args)
@@ -341,8 +341,78 @@ def presentation_and_pages():
                 first = m.tool(name, **args)
                 assert first["page"]["nextOffset"] == len(first["items"]) < len(complete)
                 second = m.tool(name, offset=len(first["items"]), **args)
-                assert second["items"][0] == complete[len(first["items"])]
+                assert first["compactTargets"] and second["compactTargets"]
+                item = second["items"][0]
+                compact = item.get("evidence", item)
+                full = complete[len(first["items"])]
+                exact = full.get("evidence", full)
+                assert m.tool("report", **item["report"])["items"] == [exact]
+                assert compact["id"] == exact["id"]
+                target = compact["facts"]["target"]
+                samples = exact["facts"]["target"]["samples"]
+                assert "samples" not in target and target["sampleCount"] == len(samples)
+                assert target["insideCount"] == sum(s["inside"] for s in samples)
+                assert len(compact["facts"]["examples"]) == 1
+                assert len(json.dumps(compact)) < len(json.dumps(exact))
 
+
+
+def document_evidence():
+    with tempfile.TemporaryDirectory() as directory:
+        page = Path(directory) / "document.html"
+        page.write_text("""<!doctype html><meta charset="utf-8">
+        <style>
+        body,h1 {margin:0} h1 {width:260px;height:60px}
+        main {min-height:1800px}
+        #cover {position:absolute;top:0;left:0;width:260px;height:60px;background:white;z-index:4}
+        @media(min-width:500px){#cover{display:none}}
+        </style>
+        <main><h1>Heading</h1><a href="#x"></a><button aria-label="Select"></button></main>
+        <footer><x-search></x-search></footer>
+        <script>
+        const root = document.querySelector("x-search").attachShadow({mode:"open"})
+        root.innerHTML = '<input type="search">'
+        for(let i=0;i<180;i++) document.body.insertAdjacentHTML("beforeend",'<span style="position:absolute;left:280px;top:150px">.</span>')
+        document.body.insertAdjacentHTML("beforeend",'<aside role="dialog" aria-label="Notice" id="cover">Details</aside>')
+        document.addEventListener("keydown",()=>root.querySelector('input').replaceWith(document.createElement('input')))
+        </script>""")
+        with session(page.as_uri(),width=900,review="--review=responsive"):
+            desktop, mobile = m.tool("page_review")["views"]
+            doc = mobile["document"]
+            assert doc["headings"] == 1 and doc["controls"] == 3 and doc["unnamedControls"] == 2
+            fields = doc["fieldBoxes"]
+            assert fields["total"] == fields["outside"] == 1
+            info, = fields["examples"]
+            assert info["role"] == "searchbox" and info["nameStatus"] == "empty"
+            hint = mobile["presentation"]["items"][0]
+            assert hint["blockerRole"] == "dialog"
+            evidence = m.tool("inspect", ref=hint["blockerRef"],
+                              fields=["accessibility", "textRuns", "visibility", "css:z-index"])
+            assert not evidence["unavailable"]
+            assert evidence["data"]["accessibility"]["name"] == "Notice"
+            assert evidence["data"]["css"]["z-index"] == "4"
+            original = m.tool("read", id=mobile["shotId"])["png"]
+            shot = m.tool("crop", **info["recapture"])
+            assert shot["shotId"] != mobile["shotId"] and shot["source"] == "liveRow"
+            assert shot["contextOf"]["shotId"] == mobile["shotId"] and shot["contextOf"]["row"] == info["row"]
+            assert shot["clip"]["y"] > 0 and shot["documentRect"][1] == 1800
+            assert struct.unpack(">II", shot["png"][16:24]) == (390, 720) and shot["dpr"] == 1
+            assert m.tool("read", id=shot["shotId"])["png"] == shot["png"]
+            assert m.tool("read", id=mobile["shotId"])["png"] == original
+            assert m.tool("inspect", ref=shot["ref"], fields=["geometry"])["data"]["tag"] == "input"
+            assert m.tool("inspect", selector="main", fields=["geometry"])["viewport"]["width"] == 900
+            m.call("crop", **info["recapture"], ref=shot["ref"], expect_error=True)
+        with session(page.as_uri(), width=900, review="--review"):
+            view, = m.tool("page_review")["views"]
+            field, = view["document"]["fieldBoxes"]["examples"]
+            assert "recapture" not in field
+            m.call("crop", shotId=view["shotId"], liveRow=field["row"], expect_error=True)
+        with session(page.as_uri(), width=900, review="--review=responsive-keyboard"):
+            # The Tab handler replaces the control at the exact same position.
+            _, view = m.tool("page_review")["views"]
+            field, = view["document"]["fieldBoxes"]["examples"]
+            m.call("crop", **field["recapture"], expect_error=True)
+            assert m.tool("inspect", selector="main", fields=["geometry"])["viewport"]["width"] == 900
 
 
 if __name__ == "__main__":
@@ -358,4 +428,5 @@ if __name__ == "__main__":
     review_profile()
     presentation_and_pages()
     wrapped_target()
+    document_evidence()
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))

@@ -50,13 +50,13 @@ fn tools() -> Value {
             "hierarchy":{"type":"boolean","description":"Include heading comparisons, up to 128 title candidates."}
         }),json!([])),
         tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. Read images separately. Restores dimensions and scroll.",json!({"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"},"scope":string,"freezeCss":freeze_css}),json!(["sizes"])),
-        tool("crop","Use ref alone for a marked close-up, or shotId and region for an unmarked frozen crop in PNG pixels. Add sourcePixels offsets for locate.",json!({"ref":reference,"shotId":rev,"region":rect}),json!([])),
+        tool("crop","Frozen pixels: use ref alone, or shotId and region. Add sourcePixels offsets for locate. Only when resizing is authorized, shotId plus liveRow takes a NEW screenshot at that width, restores the viewport and returns a new shotId. Use the original measurement row number.",json!({"ref":reference,"shotId":rev,"region":rect,"liveRow":{"type":"integer","minimum":0}}),json!([])),
         tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus","hierarchy","targets"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("wrap_trial","Experiment on one heading in a disposable tab. Temporarily varies font size and max-width and restores inline style. Can trigger app observers.",json!({"selector":string,"attention":{"type":"boolean"}}),json!(["selector"])),
         tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Read optional numbered shot IDs separately.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set targets for pointer spacing and hit samples. Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"}}),json!([])),
-        tool("report","Pass a hint's report object directly for its exact row. Otherwise list groups or page a group's evidence. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
+        tool("report","Pass a hint's report object directly for its exact row. Otherwise list groups or page a group's evidence. Target lists summarize samples and show one peer per item. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
         tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Both batch forms support live accessibility (no trace or labels). Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|visibility|textRuns|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
@@ -302,6 +302,22 @@ impl State {
         }
         let shot = self.store.shot(&result.digest["shotId"])?;
         let marks = crate::browser::overview::link(&mut result.digest, shot, sid, &opts);
+        if self.review_profile.is_none_or(Review::allows_resize) {
+            for item in result.digest["layout"]["items"].as_array_mut().unwrap() {
+                if item.get("ref").is_none() {
+                    item["recapture"] = json!({"shotId":sid,"liveRow":item["evidence"]["id"]});
+                }
+            }
+            if let Some(fields) = result
+                .digest
+                .pointer_mut("/document/fieldBoxes/examples")
+                .and_then(Value::as_array_mut)
+            {
+                for field in fields {
+                    field["recapture"] = json!({"shotId":sid,"liveRow":field["row"]});
+                }
+            }
+        }
         if opts.size.is_some()
             && let Some((id, previous)) = self.store.previous_view(sid)
             && let Some(summary) = compare::headings(id, previous, sid, shot)
@@ -426,6 +442,32 @@ impl State {
                 return Ok(json!({"schema":"diometra.views/1","views":views}));
             }
             "crop" => {
+                if let Some(row) = a.get("liveRow") {
+                    if !self.review_profile.is_none_or(Review::allows_resize) {
+                        return Err("liveRow needs a responsive review session".into());
+                    }
+                    if a.as_object().is_none_or(|o| o.len() != 2) {
+                        return Err("use only shotId and liveRow for a new capture".into());
+                    }
+                    let row = row
+                        .as_u64()
+                        .and_then(|i| usize::try_from(i).ok())
+                        .ok_or("invalid liveRow")?;
+                    self.store.room()?;
+                    let source = self.store.shot(&a["shotId"])?;
+                    let mut shot = self
+                        .browser
+                        .as_mut()
+                        .ok_or("browser missing")?
+                        .recapture_row(source, row)?;
+                    shot.meta["contextOf"] = json!({"shotId":a["shotId"],"measurementId":source.meta["measurementId"],
+                        "row":row,"observedAtMs":source.meta["observedAtMs"]});
+                    let mut reply = shot.meta.clone();
+                    let sid = self.store.insert(Record::Screenshot(shot))?;
+                    reply["shotId"] = json!(sid);
+                    reply["ref"] = json!(format!("s{sid}e{}", reply["element"]));
+                    return Ok(reply);
+                }
                 if let Some(reference) = a.get("ref") {
                     if a.as_object().is_none_or(|args| args.len() != 1) {
                         return Err("use ref alone for an element crop".into());
@@ -477,6 +519,11 @@ impl State {
                                 item["topic"].as_str().unwrap_or_default(),
                             )
                             .map_or(Value::Null, |region| json!({"shotId":id,"region":region}));
+                        if item["crop"].is_null()
+                            && self.review_profile.is_none_or(Review::allows_resize)
+                        {
+                            item["recapture"] = json!({"shotId":id,"liveRow":row});
+                        }
                     }
                 }
                 v["measurementId"] = a["measurementId"].clone();

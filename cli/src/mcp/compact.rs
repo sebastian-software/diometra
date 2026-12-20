@@ -1,6 +1,30 @@
 //! Bound list replies at row boundaries. Never shorten the stored record.
 use serde_json::{Value, json};
 
+fn compact_target(row: &mut Value) {
+    if row["selector"].as_str().is_some_and(|s| s.len() > 80) {
+        row.as_object_mut().unwrap().remove("selector");
+    }
+    let facts = &mut row["facts"];
+    if let Some(target) = facts["target"].as_object_mut() {
+        target.remove("boxes");
+        if let Some(Value::Array(samples)) = target.remove("samples") {
+            target.insert("sampleCount".into(), json!(samples.len()));
+            target.insert(
+                "insideCount".into(),
+                json!(samples.iter().filter(|s| s["inside"] == true).count()),
+            );
+        }
+    }
+    if let Some(examples) = facts["examples"].as_array_mut() {
+        examples.truncate(1);
+        if let Some(first) = examples.first_mut() {
+            first.as_object_mut().unwrap().remove("peerTarget");
+            first["peer"].as_object_mut().unwrap().remove("selector");
+        }
+    }
+}
+
 pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
     let inspection = matches!(name, "inspect" | "read");
     if !inspection && !matches!(name, "attention" | "report") {
@@ -23,17 +47,30 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
     let id = v["inspectionId"].clone();
     // Count just the envelope and the rows we will actually return.
     let mut records = v.pointer_mut(path).unwrap().take();
-    let mut bytes = v.to_string().len();
+
     let rows = records.as_array_mut().unwrap();
     // Measurement queries already apply their offset. Batch inspection
     // continuations slice a copy of the complete original observation.
     if inspection && offset > 0 {
         rows.drain(..offset.min(rows.len()));
     }
+    let target_list =
+        name == "report" && args["instrument"] == "targets" && args.get("group").is_some();
+    let mut bytes = v.to_string().len();
     const BUDGET: usize = 5900;
     if args["full"] != true {
         let mut count = 0;
-        for row in rows.iter() {
+        for row in rows.iter_mut() {
+            let hint = name == "attention" && row["topic"] == "targets";
+            if target_list || hint {
+                if hint {
+                    compact_target(&mut row["evidence"]);
+                } else {
+                    compact_target(row);
+                    row["report"] = json!({"measurementId":args["measurementId"],"instrument":"targets","row":row["id"]});
+                }
+                v["compactTargets"] = json!(true);
+            }
             let size = row.to_string().len() + 1;
             if count > 0 && bytes + size > BUDGET {
                 break;

@@ -23,6 +23,10 @@ pub enum Review {
 }
 
 impl Review {
+    pub(super) fn allows_resize(self) -> bool {
+        matches!(self, Self::Responsive | Self::ResponsiveKeyboard)
+    }
+
     pub fn from_flag(flag: &str) -> Option<Self> {
         match flag {
             "--review" => Some(Self::Observe),
@@ -36,6 +40,17 @@ impl Review {
     pub(super) fn catalog(self, list: &mut Value) {
         let entries = list["tools"].as_array_mut().expect("tool array");
         entries.retain(|t| FOLLOW_UP.contains(&t["name"].as_str().unwrap_or_default()));
+        if !self.allows_resize()
+            && let Some(crop) = entries.iter_mut().find(|t| t["name"] == "crop")
+        {
+            crop["inputSchema"]["properties"]
+                .as_object_mut()
+                .unwrap()
+                .remove("liveRow");
+            crop["description"] = json!(
+                "Frozen pixels only. Use ref alone or shotId with region in original PNG pixels."
+            );
+        }
         let action = match self {
             Self::Observe => "Current view only. No resize or keys.",
             Self::Responsive => "Temporarily resize for a second view. No keys.",
@@ -104,7 +119,7 @@ impl State {
         if args != &json!({}) {
             return Err("page_review takes no arguments. The server configures the checks.".into());
         }
-        let resize = matches!(mode, Review::Responsive | Review::ResponsiveKeyboard);
+        let resize = mode.allows_resize();
         let keys = matches!(mode, Review::Keyboard | Review::ResponsiveKeyboard);
         self.store
             .reserve(2 + 2 * usize::from(resize) + usize::from(keys))?;

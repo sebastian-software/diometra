@@ -64,12 +64,23 @@
         el.matches('a,button,input,select,textarea,[tabindex],[role="button"],label') ? 1 : 2
       priority[level].push(i)
     }
-    for (const i of priority.flat().slice(0,160)) {
+    const sampleElement = i => {
       const el=refs[i].deref()
       const {visibility,textRuns}=inspect.call(el,['visibility','textRuns'],index)
       boxes[i].visibility=visibility
       boxes[i].textRuns=textRuns
     }
+    const primary=priority.flat().slice(0,160)
+    primary.forEach(sampleElement)
+    // Keep a separate bounded allowance for hit elements such as a tooltip
+    // appended after a long article. Do not follow blocker chains recursively.
+    const extra=new Set()
+    for (const i of primary) {
+      for (const {element} of boxes[i].visibility.blockers) {
+        if (element!==undefined && !boxes[element].visibility && extra.size<12) extra.add(element)
+      }
+    }
+    extra.forEach(sampleElement)
     return {refs, data:{clip,viewport,dpr:devicePixelRatio,boxes,styles}}
   }
   const first = sample()

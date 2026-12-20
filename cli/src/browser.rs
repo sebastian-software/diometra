@@ -1,4 +1,5 @@
 //! A single attached tab. No navigation or process management.
+mod document;
 mod hierarchy;
 mod interaction;
 mod labels;
@@ -208,7 +209,7 @@ impl Browser {
             },
             targets,
             if frame.is_some() {
-                "{row:el=>links.push(index.get(el)??null)}"
+                "{row:el=>{links.push(index.get(el)??null);rows.push(new WeakRef(el))}}"
             } else {
                 "null"
             }
@@ -217,9 +218,9 @@ impl Browser {
         // selectors or overlapping rectangles. The probe walks composed DOM.
         let probe = if frame.is_some() {
             format!(
-                "(()=>{{const links=[], index=new WeakMap();
+                "(()=>{{const links=[], rows=[], index=new WeakMap();
                 this.refs.forEach((ref,i)=>{{const el=ref.deref();if(el)index.set(el,i)}});
-                const result={probe}; (result.data??result).shotElements=links;return result}})()"
+                const result={probe}; this.rowRefs=rows; (result.data??result).shotElements=links;return result}})()"
             )
         } else {
             probe

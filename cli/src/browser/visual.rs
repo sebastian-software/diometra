@@ -94,6 +94,42 @@ impl Shot {
         row
     }
 
+    pub(super) fn freeze_blockers(&mut self, browser: &mut Browser) {
+        let mut ids = Vec::new();
+        for b in &self.boxes {
+            if let Some(blockers) = b["visibility"]["blockers"].as_array() {
+                for blocker in blockers {
+                    if let Some(i) = blocker["element"].as_u64()
+                        && !ids.contains(&(i as usize))
+                        && ids.len() < 12
+                    {
+                        ids.push(i as usize);
+                    }
+                }
+            }
+        }
+        if ids.is_empty() {
+            return;
+        }
+        let Ok(data) = browser.inspect_refs(
+            &self.object,
+            &ids,
+            &["geometry".into(), "accessibility".into()],
+        ) else {
+            return;
+        };
+        for (i, item) in ids
+            .into_iter()
+            .zip(data["items"].as_array().into_iter().flatten())
+        {
+            if let Ok(r) = self.geometry(i)
+                && serde_json::from_value::<Rect>(item["geometry"].clone()).ok() == Some(r)
+            {
+                self.boxes[i]["accessibility"] = item["accessibility"].clone();
+            }
+        }
+    }
+
     pub fn overview_evidence(&self, sid: u64) -> Value {
         let mut hints = vec![];
         let mut sampled = 0;
@@ -129,6 +165,13 @@ impl Shot {
                 row["selfHits"] = v["self"].clone();
                 if let Some(id) = v["blockers"][0]["element"].as_u64() {
                     row["blockerRef"] = json!(format!("s{sid}e{id}"));
+                    if let Some(ax) = self
+                        .boxes
+                        .get(id as usize)
+                        .and_then(|b| b.get("accessibility"))
+                    {
+                        row["blockerRole"] = ax["role"].clone();
+                    }
                 }
             }
             hints.push((!heading, row));
@@ -251,7 +294,7 @@ impl Shot {
                 .map_err(|_| "invalid indexed rectangle")?;
             if (r.x..r.x + r.width).contains(&px) && (r.y..r.y + r.height).contains(&py) {
                 let mut hit = b.clone();
-                for field in ["styleId", "visibility", "textRuns"] {
+                for field in ["styleId", "visibility", "textRuns", "accessibility"] {
                     hit.as_object_mut().unwrap().remove(field);
                 }
                 hit["element"] = json!(i);
@@ -294,7 +337,8 @@ impl Shot {
                 // The spatial index uses document CSS pixels. Match live inspect's
                 // viewport coordinates, including when a region has its own origin.
                 data["geometry"] = json!(self.geometry(index)?);
-            } else if matches!(field.as_str(), "visibility" | "textRuns") && b.get(field).is_some()
+            } else if matches!(field.as_str(), "visibility" | "textRuns" | "accessibility")
+                && b.get(field).is_some()
             {
                 data[field] = b[field].clone();
             } else if field == "typography"
@@ -340,6 +384,7 @@ pub enum Target {
     Active,
     Selector(String),
     Shot(String, usize),
+    Row(String, usize),
     Note(u64),
 }
 
@@ -543,6 +588,10 @@ impl Browser {
                 );
                 self.call("Runtime.evaluate", json!({"expression":js,"timeout":4000}))?
             }
+            Target::Row(object,index) => self.call("Runtime.callFunctionOn",json!({
+                "objectId":object,"functionDeclaration":"function(i){return this.rowRefs[i]?.deref()}",
+                "arguments":[{"value":index}]
+            }))?,
             Target::Shot(object, index) => {
                 let params = json!({
                     "objectId":object,
