@@ -28,6 +28,7 @@ On the [test header](../examples/header.js) the target is an h1. The browser rep
 | Field | Observation | Work |
 | --- | --- | --- |
 | geometry | Bounding rectangle in viewport CSS pixels | DOM geometry |
+| contrast | sRGB contrast estimate for opaque text on a solid CSS fill | Frozen and live single or batch inspections |
 | layout | Box spacing, parent layout, adjacent element boxes | Selected contextual reads |
 | typography | Computed font stack, size, weight, spacing, line height, alignment and wrapping | Selected style reads |
 | lines | Rectangles for descendant text fragments in viewport CSS pixels | DOM ranges, no text returned |
@@ -97,3 +98,9 @@ Build with `cargo build --locked --release` and run `python3 tools/bench_header.
 | Entire screenshot → locate → inspect workflow | 30.21 ms | 43.83 ms |
 
 Local macOS run, Chrome 151.0.7922.71, 1280 × 577 viewport, DPR 1. The full workflow transferred about 38.8 kB of JSON-RPC responses including the PNG. The single font-size request returned about 236 bytes, the typography request 889 bytes and the three-element request about 2.2 kB. Results vary with fonts, content, compositor scheduling and machine load.
+
+## Text contrast
+
+Use `inspect` with `fields: ["contrast"]` on the element that owns the text. A `css-estimate` includes the foreground and background as 8-bit RGB triples, the ancestor depth of the fill and the unrounded relative luminance ratio. A depth of zero means the element has its own solid fill. The probe follows composed parents through transparent backgrounds, including slots and open shadow roots.
+
+The calculation requires an explicit solid fill and opaque sRGB text. Unsupported color spaces, gradients, translucent fills, filters, opacity and missing fills can yield `status: "unknown"` with a reason. The estimate does not sample painted pixels or account for overlapping siblings, pseudo-elements or text rendered by descendants. Check actual text runs and the screenshot before judging readability.

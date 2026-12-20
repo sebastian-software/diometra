@@ -6,7 +6,9 @@ pub fn proximity(gaps: &Rhythm, separator: bool) -> Option<&'static str> {
     if a < 0. || b < 0. {
         return Some("overlapping-flow-boxes");
     }
-    if separator {
+    // A flush wrapper can include generous space after its last content.
+    // Preserve the measured container gap, suppress only this review hint.
+    if separator || (a <= b && gaps.content_gap.is_some_and(|gap| gap > b)) {
         return None;
     }
     if a < b {
@@ -92,6 +94,22 @@ mod tests {
         assert!(visual_backtrack(first, [90., 0., 40., 10.], true));
         assert!(!visual_backtrack(first, [0.; 4], false));
     }
+    #[test]
+    fn content_edge_only_suppresses_non_overlapping_container_hints() {
+        let mut r = Rhythm {
+            outer: Some(0.),
+            inner: Some(30.),
+            content_gap: Some(41.),
+            ..Default::default()
+        };
+        assert_eq!(proximity(&r, false), None);
+        r.outer = Some(-2.);
+        assert_eq!(proximity(&r, false), Some("overlapping-flow-boxes"));
+        r.outer = Some(0.);
+        r.content_gap = Some(4.);
+        assert_eq!(proximity(&r, false), Some("group-gap-inversion"));
+    }
+
     #[test]
     fn explicit_breaks_and_separators() {
         let r = Rhythm {

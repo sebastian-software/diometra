@@ -16,7 +16,7 @@ function (makePath) {
       if (n.nodeType === Node.TEXT_NODE) {
         const p = n.parentElement
         if (!p || !n.data.trim()) {
-          if (parts.length && n.data) parts.push(' ')
+          if (parts.length && n.data) { parts.push(' '); segments.push({text:' ',visibility:'rendered'}) }
           return
         }
         range.selectNodeContents(n)
@@ -53,7 +53,7 @@ function (makePath) {
       if (n.nodeType !== Node.ELEMENT_NODE) return
       if (n !== el && (n === owner || n === target || n.matches('input,textarea,select,button,output,[contenteditable]'))) return
       if (n.matches('script,style,template,textarea,select,output,[contenteditable]')) return
-      if (n.matches('br')) { parts.push(' '); return }
+      if (n.matches('br')) { parts.push(' '); segments.push({text:' ',visibility:'rendered'}); return }
       const assigned = n instanceof HTMLSlotElement ? n.assignedNodes({flatten:true}) : []
       for (const child of assigned.length ? assigned : (n.shadowRoot || n).childNodes) {
         visit(child)
@@ -63,6 +63,8 @@ function (makePath) {
     visit(el)
     const text = parts.join('').replace(/\s+/gu,' ').trim()
     candidates.push({kind,owner:path(owner),selector:path(el),text,fragments,...(uncertain ? {segments} : {}),
+      ...(uncertain && !hidden && !truncated && segments.every(s=>s.visibility!=='uncertain')
+        ? {renderedText:segments.filter(s=>s.visibility==='rendered').map(s=>s.text).join('').replace(/\s+/gu,' ').trim()} : {}),
       visibility:uncertain || (text && hidden) ? 'uncertain' : text ? 'rendered' : hidden ? 'hidden' : 'empty'})
   }
   function collect(owner, isHost) {

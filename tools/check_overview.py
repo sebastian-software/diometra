@@ -375,9 +375,38 @@ def presentation_and_pages():
                 samples = exact["facts"]["target"]["samples"]
                 assert "samples" not in target and target["sampleCount"] == len(samples)
                 assert target["insideCount"] == sum(s["inside"] for s in samples)
+                if name == "report":
+                    assert first["order"] == "viewport-first"
+                    assert first["items"][0]["ref"] and first["items"][0]["peerRef"]
+                    assert first["items"][0]["name"] == "0"
                 assert len(compact["facts"]["examples"]) == 1
                 assert len(json.dumps(compact)) < len(json.dumps(exact))
 
+
+
+def contrast():
+    with tempfile.TemporaryDirectory() as directory:
+        page = Path(directory) / "contrast.html"
+        page.write_text("""<!doctype html><meta charset="utf-8">
+        <style>
+        body {background:white;color:#777}
+        @media(max-width:500px){body {color:black}}
+        </style>
+        <h1>Title</h1>
+        <p style="background:linear-gradient(white,gray)">Gradient</p>
+        <p style="opacity:.5">Transparent</p>
+        <p style="background:rgba(255,0,0,.4)">Tint</p>""")
+        with session(page.as_uri(), width=900, review="--review=responsive"):
+            result = m.tool("page_review")
+            refs = result["responsive"]["headings"][0]
+            options = dict(fields=["contrast"])
+            desktop = m.tool("inspect", ref=refs["ref"], **options)["data"]["contrast"]
+            mobile = m.tool("inspect", ref=refs["afterRef"], **options)["data"]["contrast"]
+            assert desktop["status"] == "css-estimate" and desktop["ancestorDepth"] == 1
+            assert abs(desktop["ratio"] - 4.47809) < .00001 and mobile["ratio"] == 21
+            assert m.tool("inspect", selector="h1", **options)["data"]["contrast"] == desktop
+            batch = m.tool("inspect", selector="p", limit=3, **options)["data"]["items"]
+            assert all(i["contrast"]["status"] == "unknown" and "ratio" not in i["contrast"] for i in batch)
 
 
 def document_groups():
@@ -409,7 +438,9 @@ def document_groups():
             m.call("report", group="headings", row=1, **args, expect_error=True)
             labels = m.tool("inspect", selector="input", fields=["labels"])["data"]["labels"]
             candidate, = labels["candidates"]
-            assert candidate["visibility"] == "uncertain" and labels["comparison"]["status"] == "unknown"
+            assert candidate["visibility"] == "uncertain" and labels["comparison"]["status"] == "mismatch"
+            assert labels["comparison"]["text"] == "Find now"
+            assert labels["comparison"]["basis"] == "rendered-segments"
             parts = candidate["segments"]
             assert [s["visibility"] for s in parts] == ["rendered", "clipped", "rendered"]
             assert parts[1]["text"] == "in site"
@@ -433,12 +464,13 @@ def content_edges():
         <h2>Next group</h2><p>First entry</p></main>""")
         with session(page.as_uri(), ready="h2", width=580):
             view = m.tool("overview", size=[390,844])
-            item = next(i for i in view["layout"]["items"] if i["topic"] == "rhythm")
-            facts = item["evidence"]["facts"]
+            assert not any(i["topic"] == "rhythm" for i in view["layout"]["items"])
+            item, = m.tool("report", measurementId=view["measurementId"], instrument="rhythm", group="heading")["items"]
+            facts = item["facts"]
+            assert item["name"] == "Next group" and item["ref"]
             assert (facts["beforeGroup"], facts["beforeContentGap"], facts["headingToBody"]) == (0, 41, 30)
             assert facts["headingBottomRule"]
-            full = m.tool("report", **item["report"])["items"][0]["facts"]
-            assert full["previousContent"]["rect"][1:] == [0, 390, 23]
+            assert facts["previousContent"]["rect"][1:] == [0, 390, 23]
 
 
 def document_evidence():
@@ -493,7 +525,8 @@ def document_evidence():
             assert struct.unpack(">II", shot["png"][16:24]) == (390, 720) and shot["dpr"] == 1
             assert m.tool("read", id=shot["shotId"])["png"] == shot["png"]
             assert m.tool("read", id=mobile["shotId"])["png"] == original
-            assert m.tool("inspect", ref=shot["ref"], fields=["geometry"])["data"]["tag"] == "input"
+            captured = m.tool("inspect", ref=shot["ref"], fields=["geometry", "accessibility"])["data"]
+            assert captured["tag"] == "input" and captured["accessibility"]["role"] == "searchbox"
             assert m.tool("inspect", selector="main", fields=["geometry"])["viewport"]["width"] == 900
             m.call("crop", **info["recapture"], ref=shot["ref"], expect_error=True)
             ids = [shot["shotId"], desktop["shotId"]]
@@ -531,4 +564,5 @@ if __name__ == "__main__":
     document_evidence()
     content_edges()
     document_groups()
+    contrast()
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))

@@ -209,6 +209,10 @@ impl Measurement {
     }
 
     pub fn query(&self, q: Query) -> Result<Value, String> {
+        self.query_ordered(q, false)
+    }
+
+    pub fn query_ordered(&self, q: Query, viewport_first: bool) -> Result<Value, String> {
         let Some(name) = q.instrument else {
             if q.row.is_some() || q.group.is_some() || q.limit.is_some() || q.offset.is_some() {
                 return Err("choose an instrument".into());
@@ -280,9 +284,18 @@ impl Measurement {
             v["observed"] = json!(!g.elements.is_empty());
             v["group"] = json!(key);
             v["total"] = json!(g.elements.len());
+            let mut ids = std::borrow::Cow::Borrowed(g.elements.as_slice());
+            if viewport_first && name == "targets" {
+                v["order"] = json!("viewport-first");
+                ids.to_mut().sort_by_key(|&id| {
+                    self.snapshot.rows[id]
+                        .target
+                        .as_ref()
+                        .is_none_or(|t| !t.in_view())
+                });
+            }
             v["items"] = json!(
-                g.elements
-                    .iter()
+                ids.iter()
                     .skip(offset)
                     .take(limit)
                     .map(|&id| if name == "hierarchy" && key == "outline" {

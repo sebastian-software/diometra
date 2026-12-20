@@ -33,6 +33,18 @@ pub struct Shot {
     group: String,
 }
 
+fn finish_contrast(item: &mut Value) {
+    if item["contrast"]["status"] != "css-estimate" {
+        return;
+    }
+    let rgb = |k: &str| serde_json::from_value::<[u8; 3]>(item["contrast"][k].clone());
+    if let (Ok(fg), Ok(bg)) = (rgb("foreground"), rgb("background")) {
+        item["contrast"]["ratio"] = json!(diometra_core::contrast::ratio(fg, bg));
+    } else {
+        item["contrast"] = json!({"status":"unknown","reason":"unsupported-rgb"});
+    }
+}
+
 impl Shot {
     pub fn bind_headings(&mut self, measurement: &crate::measurement::Measurement) {
         for (row, lines) in measurement.heading_lines() {
@@ -94,6 +106,10 @@ impl Shot {
         row
     }
 
+    pub fn accessible_name(&self, index: usize) -> Option<&str> {
+        self.boxes.get(index)?["accessibility"]["name"].as_str()
+    }
+
     pub(super) fn freeze_accessibility(&mut self, index: usize, data: Value) {
         if let Some(b) = self.boxes.get_mut(index) {
             b["accessibility"] = data;
@@ -121,6 +137,17 @@ impl Shot {
                 .enumerate()
                 .filter(|(_, b)| b["field"] == true || b["tag"] == "label")
                 .take(24)
+                .map(|(i, _)| i),
+        );
+        ids.extend(
+            self.boxes
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| {
+                    b.get("visibility").is_some()
+                        && matches!(b["tag"].as_str(), Some("button" | "a"))
+                })
+                .take(32)
                 .map(|(i, _)| i),
         );
         ids.sort_unstable();
@@ -379,6 +406,10 @@ impl Shot {
                     }
                 }
                 data["layout"] = layout;
+            } else if field == "contrast"
+                && let Some(v) = style.and_then(|s| s.get("contrast"))
+            {
+                data["contrast"] = v.clone();
             } else if field == "typography"
                 && let Some(s) = style
             {
@@ -595,9 +626,12 @@ impl Browser {
         let Value::Array(boxes) = data["boxes"].take() else {
             return Err("invalid spatial index".into());
         };
-        let Value::Array(styles) = data["styles"].take() else {
+        let Value::Array(mut styles) = data["styles"].take() else {
             return Err("invalid snapshot styles".into());
         };
+        for style in &mut styles {
+            finish_contrast(style);
+        }
         let meta = json!({"observedAtMs":observed_at,"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
             "viewport":data["viewport"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
         if nodes.len() != boxes.len() {
@@ -705,6 +739,9 @@ impl Browser {
         );
         let mut data = self.on_array(object, &code, json!(fields))?;
         let items = data["items"].as_array_mut().ok_or("missing measurements")?;
+        for item in &mut *items {
+            finish_contrast(item);
+        }
         let count = items.len();
         if items.iter().any(|i| !i.is_object()) {
             return Err("element detached while measuring".into());
@@ -831,6 +868,7 @@ impl Browser {
                 return Err("detached during inspection".into());
             }
         }
+        finish_contrast(&mut measured);
         Ok(measured)
     }
 }
@@ -866,6 +904,7 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
             f.as_str(),
             "geometry"
                 | "layout"
+                | "contrast"
                 | "visibility"
                 | "textRuns"
                 | "typography"

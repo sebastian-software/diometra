@@ -21,6 +21,7 @@ pub(super) fn finish(mut data: Value, ax: &Value, attention: bool) -> Value {
     let mut visible = Vec::new();
     let mut uncertain =
         data["truncated"] == true || data["unresolved"] != json!([]) || ax["ignored"] != false;
+    let mut segmented = false;
     let mut host_only = false;
     if let Some(items) = data["candidates"].as_array() {
         // Prefer visible native labels or button contents over competing ARIA references.
@@ -37,14 +38,18 @@ pub(super) fn finish(mut data: Value, ax: &Value, attention: bool) -> Value {
             if group.is_empty() {
                 continue;
             }
-            uncertain |= group
-                .iter()
-                .any(|v| matches!(v["visibility"].as_str(), Some("uncertain" | "hidden")));
-            visible = group
-                .iter()
-                .filter(|v| v["visibility"] == "rendered")
-                .filter_map(|v| v["text"].as_str())
-                .collect();
+            for item in group {
+                if let Some(text) = item["renderedText"].as_str().filter(|v| !v.is_empty()) {
+                    visible.push(text);
+                    segmented = true;
+                } else if item["visibility"] == "rendered" {
+                    if let Some(text) = item["text"].as_str() {
+                        visible.push(text);
+                    }
+                } else if matches!(item["visibility"].as_str(), Some("uncertain" | "hidden")) {
+                    uncertain = true;
+                }
+            }
             host_only = kinds[0].starts_with("host-");
             if !visible.is_empty() || uncertain {
                 break;
@@ -87,7 +92,10 @@ pub(super) fn finish(mut data: Value, ax: &Value, attention: bool) -> Value {
         .collect::<Vec<_>>();
     data["accessible"] =
         json!({"name":name,"role":ax["role"]["value"],"ignored":ax["ignored"],"sources":sources});
-    data["comparison"] = json!({"status":status,"text":visible,"hostContext":host_only});
+    data["comparison"] = json!({"status":status,"text":visible.split_whitespace().collect::<Vec<_>>().join(" "),"hostContext":host_only});
+    if segmented {
+        data["comparison"]["basis"] = json!("rendered-segments");
+    }
     data
 }
 

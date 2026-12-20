@@ -12,6 +12,12 @@ pub(super) struct Target {
     samples: Vec<Sample>,
 }
 
+impl Target {
+    pub(super) fn in_view(&self) -> bool {
+        matches!(self.sampling.as_str(), "attempted" | "limit")
+    }
+}
+
 #[derive(Deserialize, serde::Serialize)]
 struct Sample {
     x: f64,

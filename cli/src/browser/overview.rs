@@ -141,6 +141,9 @@ impl Browser {
                         "role":l["accessible"]["role"],"visibleLabel":short(&l["comparison"]["text"]),
                         "nameStatus":match name.as_str() {Some(s) if s.trim().is_empty()=>"empty",Some(_)=>"present",None=>"unknown"},
                         "labelComparison":l["comparison"]["status"],"status":l["comparison"]["status"],"attention":l["attention"]["items"]});
+                    if let Some(basis) = l["comparison"].get("basis") {
+                        field["labelBasis"] = basis.clone();
+                    }
                     if let Some(label) = l["candidates"]
                         .as_array()
                         .and_then(|list| list.iter().find(|c| c["kind"] == "label"))

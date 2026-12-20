@@ -1,7 +1,7 @@
 // The returned object stays in a CDP object group. Only the frozen
 // projection crosses the wire. Retaining a shot must not pin detached nodes.
 ((options, select, inspect) => {
-  const fields = ['typography', ...(options.freezeCss || []).map(name => 'css:' + name)]
+  const fields = ['typography','contrast', ...(options.freezeCss || []).map(name => 'css:' + name)]
   function sample() {
     const view = visualViewport
     if (view.scale !== 1) throw Error('pinch zoom unsupported')
@@ -22,8 +22,8 @@
     // values (e.g. data URLs) into every frame or leaking them through locate.
     let remaining = 4_000_000
     function styleId(el) {
-      const {typography, css} = inspect.call(el, fields)
-      const style = {typography, css}
+      const {typography, css, contrast} = inspect.call(el, fields)
+      const style = {typography, css, contrast}
       if (css) for (const [name, value] of Object.entries(css)) {
         if (value.length > 4096) delete css[name]
       }

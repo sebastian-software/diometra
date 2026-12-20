@@ -56,10 +56,10 @@ fn tools() -> Value {
         tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Read optional numbered shot IDs separately.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set targets for pointer spacing and hit samples. Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"}}),json!([])),
-        tool("report","Pass a hint's report object directly for its exact row. Otherwise list groups or page a group's evidence. Overview document groups: headings, landmarks or unnamedControls with refs and recapture. Target lists summarize samples and show one peer per item. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
+        tool("report","Pass a hint's report object directly for its exact row. Otherwise list groups or page a group's evidence. Overview document groups: headings, landmarks or unnamedControls with refs and recapture. Overview target lists prioritize viewport rows, summarize samples and link one peer. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
-        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Both batch forms support live accessibility (no trace or labels). Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|typography|visibility|textRuns|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
+        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Both batch forms support live accessibility (no trace or labels). Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Contrast estimates plain sRGB text over a solid ancestor fill. Check status. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|typography|visibility|textRuns|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
         tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
         tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|css:[-_a-zA-Z0-9]+)$"}}}),json!(["shotId"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
@@ -683,8 +683,35 @@ impl State {
                 let query = args.as_object_mut().ok_or("expected report arguments")?;
                 query.remove("full");
                 query.remove("measurementId");
-                let mut result =
-                    m.query(serde_json::from_value(args).map_err(|e| e.to_string())?)?;
+                let mut result = m.query_ordered(
+                    serde_json::from_value(args).map_err(|e| e.to_string())?,
+                    !groups.is_null(),
+                )?;
+                if matches!(a["instrument"].as_str(), Some("targets" | "rhythm"))
+                    && a.get("group").is_some()
+                    && a["full"] != true
+                    && let Some((sid, shot)) = self.store.paired(&a["measurementId"])
+                    && let Some(items) = result["items"].as_array_mut()
+                {
+                    for row in items {
+                        if let Some(i) = shot.row_element(&row["id"]) {
+                            row["ref"] = json!(format!("s{sid}e{i}"));
+                            if let Some(name) = shot.accessible_name(i) {
+                                row["name"] = json!(name.chars().take(80).collect::<String>());
+                                if name.chars().nth(80).is_some() {
+                                    row["nameTruncated"] = json!(true);
+                                }
+                            }
+                        } else if self.review_profile.is_none_or(Review::allows_resize) {
+                            row["recapture"] = json!({"shotId":sid,"liveRow":row["id"]});
+                        }
+                        if let Some(i) =
+                            shot.row_element(&row["facts"]["examples"][0]["peer"]["id"])
+                        {
+                            row["peerRef"] = json!(format!("s{sid}e{i}"));
+                        }
+                    }
+                }
                 result["measurementId"] = a["measurementId"].clone();
                 return Ok(result);
             }

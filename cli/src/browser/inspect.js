@@ -9,6 +9,31 @@ function (fields) {
     return Object.fromEntries(names.map(k => [k,css.getPropertyValue(k)]))
   }
   if (fields.includes('geometry')) data.geometry=rect(el.getBoundingClientRect())
+  if (fields.includes('contrast')) {
+    // Only claim an estimate for opaque sRGB text over an explicit solid fill.
+    const rgb = color => {
+      const match = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color)
+      return match && match.slice(1).map(Number)
+    }
+    const parent = n => n.assignedSlot || n.parentElement || n.getRootNode().host
+    const style = getComputedStyle(el)
+    const foreground = rgb(style.webkitTextFillColor || style.color)
+    let background, depth = 0, reason
+    if (!foreground || style.textShadow !== 'none' || parseFloat(style.webkitTextStrokeWidth))
+      reason='unsupported-text-paint'
+    for (let n=el; n && !reason; n=parent(n)) {
+      const s=getComputedStyle(n)
+      if (s.opacity!=='1' || s.filter!=='none' || s.backdropFilter!=='none' ||
+          s.mixBlendMode!=='normal' || s.maskImage!=='none') reason='paint-effect'
+      if (background || s.display==='contents') continue
+      if (s.backgroundImage!=='none' || s.backgroundClip==='text' || s.boxShadow.includes('inset'))
+        reason='complex-background'
+      else if (/^rgba\(.*?, 0\)$/.test(s.backgroundColor)) depth++
+      else if (!(background=rgb(s.backgroundColor))) reason='unsupported-fill'
+    }
+    data.contrast = reason || !background ? {status:'unknown',reason:reason || 'no-solid-fill'}
+      : {status:'css-estimate',foreground,background,ancestorDepth:depth}
+  }
   if (fields.includes('layout')) {
     const parent=el.assignedSlot || el.parentElement || el.getRootNode().host
     const siblings=el.assignedSlot?.assignedElements()

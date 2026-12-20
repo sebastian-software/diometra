@@ -32,6 +32,8 @@ report     {"measurementId":1,"instrument":"targets","group":"intersection","lim
 attention  {"measurementId":1,"shotId":2,"topics":["targets"]}
 ```
 
+In overview measurements, target groups put viewport candidates first before applying the offset. Within each set they preserve the original order. Compact lists link the target and first peer by shot-local `ref` and `peerRef` when indexed, with a sampled accessible name if available. An offscreen row can offer `recapture` with resize permission.
+
 MCP target group lists and target hints with `compactTargets: true` return counts of sampled points and inside hits, the total intersections and at most one peer. Pass an item's `report` arguments to `report` for the original row, including fragment boxes, individual samples and all recorded peers. Use `full: true` to export full rows up to the query limit. CLI reports are unchanged.
 
 For a paired view pass each available `crop` to the crop tool. It includes the first intersecting peer. The crop is null if the pair extends outside the image. When available, [recapture](overview.md#document-coverage-and-follow-up-images) requests a new image of the target. It may omit the peer. Existing captures without `targetsVersion: 1` remain readable for other instruments. A targets query on those captures returns unavailable.

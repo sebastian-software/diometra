@@ -298,6 +298,12 @@ impl Browser {
             {
                 return Err("row moved during follow-up capture".into());
             }
+            if let Ok(data) = browser.inspect(
+                Target::Shot(fresh.object.clone(), element as usize),
+                &["accessibility".into()],
+            ) {
+                fresh.freeze_accessibility(element as usize, data["accessibility"].clone());
+            }
             fresh.meta["source"] = json!("liveRow");
             fresh.meta["element"] = json!(element);
             fresh.meta["documentRect"] = info["rect"].clone();
