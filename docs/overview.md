@@ -36,7 +36,11 @@ When the response grows, `compact` indicates that details have been dropped. `ma
 
 ## Inspect responsive boundaries
 
-Each overview lists up to six candidate boundaries in `breakpoints.at`. For the recorded rules and both widths request `report` with the view's measurement ID. For example, with ID 2:
+Start with `breakpoints.suggested`. When resizing is permitted, pass `breakpoints.capture` directly to `boundary`. Each overview also previews up to six recorded boundaries in ascending order in `breakpoints.at`. The suggestion can fall outside this preview.
+
+The ranking favors boundaries between the standard review widths (390 and 1280 CSS px). Within each band it compares layout-related style rules, all style rules, then distinct media queries. Ties favor the midpoint of the review interval and then the lower width. Diometra retains the top 128 and returns them in width order. Discovery never resizes the page.
+
+`signals` counts rule associations in readable CSS, including rules with layout properties such as display, grid and width. A nested rule can contribute to multiple conditions. Selectors may be unused and declarations may be overridden. Chrome can report a condition even when stylesheet access fails. See `cssCoverage.unreadable` and `limited` for gaps in the scan of document and open shadow stylesheets (25,000 rules, 24 nesting levels). For the recorded rules and both widths request `report` with the view's measurement ID. For example, with ID 2:
 
 ```json
 {"measurementId":2,"instrument":"document","group":"breakpoints"}
@@ -94,7 +98,9 @@ A heading can inherit 32 px while a nested label renders at 48 px. Look at `pres
 
 For an overview measurement, call `report` with its `measurementId`, `instrument: "document"` and one of `group: "headings"`, `"landmarks"` or `"unnamedControls"`. The main-frame AX tree is traversed in child order. It may include offscreen and visually hidden headings. Use this outline separately from the optional hierarchy comparison of rendered titles. The review profile exposes only available topics.
 
-Each group stores the first 128 entries. Compare `observed` with `total` and check `truncated`. Names longer than 128 characters carry `nameTruncated`. A row link requires an identity match with the measurement. Indexed rows get a ref, other mapped rows can get recapture arguments on authorized profiles. After releasing the paired shot only the recorded semantics and row numbers remain. An unmapped AX node can still contribute its role, name and level.
+For repeated unnamed controls use `group: "patterns"`. Each entry includes a count, a representative and zero-based `offsets` into `unnamedControls`. Groups share an AX role and DOM shape (parent or host, tag and classes, type attribute and up to four immediate child tags and classes). Missing or oversized shapes remain singletons. IDs, URLs and text play no part. Compare `sampled` with the total number of unnamed controls. Group counts describe just that sample. Verify function and scope on the page before proposing a shared fix.
+
+Each source group stores the first 128 entries. Compare `observed` with `total` and check `truncated`. Names longer than 128 characters carry `nameTruncated`. A row link requires an identity match with the measurement. Indexed rows get a ref, other mapped rows can get recapture arguments on authorized profiles. After releasing the paired shot only the recorded semantics and row numbers remain. An unmapped AX node can still contribute its role, name and level.
 
 Overview also saves basic accessibility data for matched indexed entries in these groups, up to 128 named controls with priority for non-links and a sample of fields, labels and blockers. Check `unavailable`. Live label readings can include `segments` when some text is clipped or its visibility is uncertain. When all runs are classified and a nonempty label remains, the comparison uses the rendered runs and reports `labelBasis: "rendered-segments"` in the overview. Supported clipping cases are `inset(50%)` and an empty legacy clip rectangle on absolute or fixed elements. Other uncertain clips, incomplete references and truncated readings remain unknown. A mismatch is a review prompt. Confirm which words were visible in the screenshot.
 
@@ -104,7 +110,7 @@ The sample also reports unnamed landmarks and repeated combinations of role and 
 
 ## Follow an element
 
-- `document.unnamedExamples` provides up to three examples from the accessibility tree. Inspect an indexed `ref` or follow `recapture` with resize permission. A count can exceed the number of examples when Chrome exposes no corresponding measurement row.
+- `document.unnamedExamples` provides up to three distinct mapped patterns, largest first. Inspect an indexed `ref` or follow `recapture` with resize permission. A count can exceed the number of examples when Chrome exposes no corresponding measurement row.
 - `inspect` with `fields: ["layout"]` on a frozen ref gives a partial layout with `scope: "parent"` if the composed parent was indexed. Read `parent.ref` for the parent in this shot. Overview saves its display, float and position. Live layout adds details about siblings and alignment.
 - `beforeContentGap` measures from the bottom of the previous flow subtree’s lowest content box to the heading. A content box owns text or represents media or a control. A descendant takes precedence over its enclosing box. Check `previousContent` in the rhythm report and `headingBottomRule` for a visible border style. Missing data or a lack of horizontal overlap yields null. The value describes boxes, including any padding, and cannot prove that text is visible through clipping or overlays. The optional proximity hint skips a nonnegative container-gap inversion or tie when the measured content gap exceeds the inner gap. Negative gaps remain visible as overlap leads. `beforeGroup` retains its container meaning.
 - `compare` accepts `refs` for 1–20 elements of a single source shot and one destination `shotId`. Follow `page.nextOffset` as `offset` with unchanged arguments. Check each item's status independently. Batches share the viewport metadata and return only changed values, refs and unavailable fields. A single ref returns both full readings.

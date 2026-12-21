@@ -103,6 +103,36 @@ impl Browser {
         result
     }
 
+    pub fn at_shot_viewport<T>(
+        &mut self,
+        shot: &Shot,
+        inspect: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if !shot.is_current_document(self) {
+            return Err("document changed, capture a new shot".into());
+        }
+        let v = &shot.meta["viewport"];
+        let dpr = shot.meta["dpr"].as_f64().ok_or("missing DPR")?;
+        let width = v["width"].as_u64().ok_or("missing width")? as u32;
+        let height = v["height"].as_u64().ok_or("missing height")? as u32;
+        let matches = |view: &Value| view["viewport"] == *v && view["dpr"].as_f64() == Some(dpr);
+        if matches(&self.inspection_view()?) {
+            return inspect(self);
+        }
+        self.with_viewports(|b| {
+            b.resize(width, height, dpr)?;
+            b.eval(&format!(
+                "scrollTo({{left:{},top:{},behavior:'instant'}});true",
+                v["x"], v["y"]
+            ))?;
+            b.settle()?;
+            if !shot.is_current_document(b) || !matches(&b.inspection_view()?) {
+                return Err("could not reproduce shot viewport and scroll".into());
+            }
+            inspect(b)
+        })
+    }
+
     pub(super) fn paired_view(
         &mut self,
         [w, h]: [u32; 2],

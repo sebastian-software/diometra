@@ -26,6 +26,8 @@ def trial(folder, skill, url):
     if not budget or len(run["events"]) > int(budget[1]):
         raise ValueError(f"Unknown or exceeded tool budget in {folder}")
     events = run["events"]
+    suggested = {}
+    pattern_reports = replays = chosen = relations = 0
     widths = set()
     keyboard = False
     comparisons = set()
@@ -64,6 +66,21 @@ def trial(folder, skill, url):
         if tool == "screenshot" and event["args"].get("fullPage") and any(
                 not i.get("oversize") for i in event.get("images", [])):
             full_images += 1
+        if tool in ("overview", "page_review"):
+            for view in data.get("views", [data]):
+                hint = view.get("breakpoints", {}).get("capture")
+                if hint:
+                    suggested[hint["measurementId"]] = hint["at"]
+                examples = view.get("layout", {}).get("targetsCoverage", {}).get("hitMismatchExamples", [])
+                relations += sum(bool(e.get("hitRelations")) for e in examples)
+        if tool == "inspect" and event["args"].get("atShotViewport"):
+            if (data.get("source") != "live" or data.get("matchesShotViewport") is not True
+                    or data["viewport"] != data["shotViewport"] or data["dpr"] != data["shotDpr"]):
+                raise ValueError(f"Incorrect viewport replay in {folder}")
+            replays += 1
+        if tool == "report" and event["args"].get("instrument") == "document":
+            pattern_reports += int(event["args"].get("group") == "patterns"
+                                   or "patterns" in event["args"].get("groups", []))
         if tool == "boundary":
             at = event["args"]["at"]
             views = data["views"]
@@ -74,7 +91,9 @@ def trial(folder, skill, url):
                     or [struct.unpack(">I", (folder / i["file"]).read_bytes()[16:20])[0]
                         for i in images] != expected):
                 raise ValueError(f"Invalid boundary pair in {folder}")
-            boundaries += int(all(not i.get("oversize") for i in images))
+            if all(not i.get("oversize") for i in images):
+                boundaries += 1
+                chosen += int(suggested.get(event["args"]["measurementId"]) == at)
         if tool == "observe":
             observations += int(data["observation"]["status"] == "sameNode")
         if ((tool == "report" and (event["args"].get("group") == "components"
@@ -111,6 +130,10 @@ def trial(folder, skill, url):
         "changedSamples": changed,
         "fullImages": full_images,
         "boundaryPairs": boundaries,
+        "suggestedPairs": chosen,
+        "patternReports": pattern_reports,
+        "matchedViewportReads": replays,
+        "hitRelationExamples": relations,
         "componentQueries": component_reads,
         "matchedObservations": observations,
         "releaseCalls": releases,

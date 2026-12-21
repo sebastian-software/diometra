@@ -5,6 +5,32 @@ use crate::measurement::Measurement;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+// Prioritize the mobile-to-desktop review interval. CSS counts describe
+// candidate impact only. The boundary tool measures the actual transition.
+fn prioritize(edges: &mut Value) {
+    let Some(items) = edges["items"].as_array_mut() else {
+        return;
+    };
+    let rank = |item: &Value| {
+        let at = item["at"].as_u64().unwrap_or_default();
+        let s = &item["signals"];
+        (
+            (391..=1280).contains(&at),
+            s["layoutRules"].as_u64(),
+            s["styleRules"].as_u64(),
+            s["queries"].as_u64(),
+            std::cmp::Reverse(at.abs_diff(835)),
+            std::cmp::Reverse(at),
+        )
+    };
+    items.sort_by_key(|item| std::cmp::Reverse(rank(item)));
+    items.truncate(128);
+    let Some(top) = items.first() else { return };
+    let suggested = top["at"].clone();
+    items.sort_by_key(|item| item["at"].as_u64());
+    edges["suggested"] = suggested;
+}
+
 impl Browser {
     fn media_edges(&mut self, shot: &Shot) -> Result<Value, String> {
         let media = self.call("CSS.getMediaQueries", json!({}))?;
@@ -25,6 +51,7 @@ impl Browser {
             include_str!("breakpoints.js"),
             json!(selected),
         )?;
+        prioritize(&mut edges);
         edges["queriesOmitted"] = json!(queries.len() - selected.len());
         Ok(edges)
     }
@@ -111,5 +138,29 @@ impl Browser {
             return Err(e);
         }
         Ok(shots)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranks_before_capping_and_preserves_numeric_order() {
+        let mut items = (2..=400)
+            .map(|w| json!({"at":w,"signals":{"layoutRules":1}}))
+            .collect::<Vec<_>>();
+        items.push(json!({"at":1111,"signals":{"layoutRules":12}}));
+        items.push(json!({"at":1500,"signals":{"layoutRules":15}}));
+        let mut edges = json!({"items":items});
+        prioritize(&mut edges);
+        assert_eq!(edges["suggested"], 1111);
+        let rows = edges["items"].as_array().unwrap();
+        assert_eq!(rows.len(), 128);
+        assert!(
+            rows.windows(2)
+                .all(|p| p[0]["at"].as_u64() < p[1]["at"].as_u64())
+        );
+        assert!(rows.iter().any(|r| r["at"] == 1111));
     }
 }

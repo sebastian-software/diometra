@@ -85,3 +85,18 @@ The same four URLs ran in both catalogs with 20 calls and 12 tool rounds. The fi
 All eight reviews in the last run used the separate keyboard target and both viewports. Neon requested eight multi-group reports and five multi-point lookups. The Wikipedia desktop sample changed after resizing. A subsequent direct Chrome check with the new AX reason field found that the banner controls declared a tab role while Chrome ignored them under an aria-hidden ancestor.
 
 These are observations from individual runs on changing pages. Browser versions, skill text and available tools also changed. The numbers describe tool usage and coverage. They do not measure review quality or isolate the effect of a single change.
+
+## Pattern and boundary trial
+
+We repeated the same four URLs in both catalogs, keeping the 20-call and 12-round budgets. Neon requested the suggested pair in all eight reviews. In the previous run four of seven pairs matched the suggestion. Overall usage rose from 132 calls to 136, with no tool errors or cut-off replies in either run.
+
+| Site | Suggested widths | What the agent checked |
+| --- | --- | --- |
+| Hacker News | 750 and 751 | Both runs found 53 px of horizontal overflow at 751 px. Both earlier reviews already found this transition independently. |
+| GOV.UK passport search | 640 and 641 | Both runs went directly to the new suggestion. Previously both tried 319 and 320 first and only one continued to 641. |
+| Python argparse | 1023 and 1024 | Both runs also used live inspection at the recorded viewport. |
+| Wikipedia Web accessibility | 1119 and 1120 | Both runs captured the pair. Neither earlier review took a boundary pair. |
+
+Each Hacker News review requested the patterns group once instead of paging the unnamed controls twice. The sample contained 30 links with a vote-arrow child, a logo link and a search field. The latter was last in AX order. The short catalog exposed a changed desktop sample again on Wikipedia. Replaying a viewport cannot reconstruct an earlier DOM.
+
+The offline summary counts successfully delivered pairs that match a previously offered capture for that measurement, pattern group requests, verified live viewport reads and examples with missed-point relations. These counters describe evidence delivered to the agent. Inspect its final answer separately.

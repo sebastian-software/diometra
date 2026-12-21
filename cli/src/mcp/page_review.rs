@@ -71,6 +71,14 @@ impl Review {
             }
         }
         if !self.allows_resize()
+            && let Some(tool) = entries.iter_mut().find(|t| t["name"] == "inspect")
+        {
+            tool["inputSchema"]["properties"]
+                .as_object_mut()
+                .unwrap()
+                .remove("atShotViewport");
+        }
+        if !self.allows_resize()
             && let Some(crop) = entries.iter_mut().find(|t| t["name"] == "crop")
         {
             crop["inputSchema"]["properties"]
@@ -243,11 +251,10 @@ pub(super) fn response(v: &mut Value) -> Value {
         }
         let views = v["views"].as_array_mut().unwrap();
         if views.len() == 2
-            && views[0]["breakpoints"]["firstCondition"]
-                == views[1]["breakpoints"]["firstCondition"]
+            && views[0]["breakpoints"]["condition"] == views[1]["breakpoints"]["condition"]
             && let Some(b) = views[1]["breakpoints"].as_object_mut()
         {
-            b.remove("firstCondition");
+            b.remove("condition");
         }
         for view in views {
             compact_repeated(view);

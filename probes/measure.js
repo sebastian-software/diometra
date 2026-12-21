@@ -29,9 +29,17 @@
         if (!child || child===hit || child.getRootNode()!==hit.shadowRoot) break
         hit=child
       }
-      let inside=false
-      for (let node=hit;node;node=composedParent(node)) if (node===el) {inside=true;break}
-      samples.push({x,y,inside,hit:hit && path(hit)})
+      let relation=hit ? 'other-branch' : 'no-hit'
+      for (let node=hit;node;node=composedParent(node)) {
+        if (node===el) { relation='inside'; break }
+        if (node.localName==='label' && node.control===el) relation='associated-label'
+      }
+      if (relation==='other-branch') {
+        for (let node=composedParent(el);node;node=composedParent(node)) {
+          if (node===hit) { relation='ancestor'; break }
+        }
+      }
+      samples.push({x,y,inside:relation==='inside',relation,hit:hit && path(hit)})
     }
     return samples
   }
@@ -100,7 +108,7 @@
         const visible = parts.some(p=>p.right>0 && p.bottom>0 && p.left<innerWidth && p.top<innerHeight)
         const sample = !excluded && visible && sampled < 512
         if (sample) sampled++
-        extra.target = {excluded, inline:c.display==='inline', fragments:parts.length,
+        extra.target = {excluded, clipped:c.clipPath!=='none' || c.clip!=='auto', inline:c.display==='inline', fragments:parts.length,
           boxes:parts.length>1 && parts.length<=32 ? parts.map(p=>[p.x,p.y,p.width,p.height]) : undefined,
           sampling:excluded ? 'excluded' : !visible ? 'outside' : sample ? 'attempted' : 'limit',
           samples:sample ? (extra.focus?.samples || samplesFor(el,parts)) : []}

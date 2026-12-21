@@ -60,10 +60,10 @@ fn tools() -> Value {
         tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Read optional numbered shot IDs separately.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set targets for pointer spacing and hit samples. Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"}}),json!([])),
-        tool("report","Pass a hint's report object directly for its exact row. Use groups for several lists at once. Follow groups[name].next with report. Otherwise list groups or page a group's evidence. Overview document groups: headings, landmarks, unnamedControls, components, breakpoints. Overview target lists prioritize viewport rows, summarize samples and link one peer. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"groups":{"type":"array","minItems":1,"maxItems":6,"uniqueItems":true,"items":string},"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
+        tool("report","Pass a hint's report object directly for its exact row. Use groups for several lists at once. Follow groups[name].next with report. Otherwise list groups or page a group's evidence. Overview document groups: headings, landmarks, unnamedControls, patterns (groups with offsets into unnamedControls), components, breakpoints. Overview target lists prioritize viewport rows, summarize samples and link one peer. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"groups":{"type":"array","minItems":1,"maxItems":6,"uniqueItems":true,"items":string},"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass x and y for all hits or points for up to 12 coordinates with three deepest refs each.",json!({"shotId":rev,"x":coord,"y":coord,"points":{"type":"array","minItems":1,"maxItems":12,"items":{"type":"object","properties":{"x":coord,"y":coord},"required":["x","y"],"additionalProperties":false}}}),json!(["shotId"])),
-        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Live batches support accessibility and labels (up to 5 elements for labels). Trace requires one target. Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Contrast estimates plain sRGB text over a solid ancestor fill. Check status. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
+        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Live batches support accessibility and labels (up to 5 elements for labels). Trace requires one target. Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Contrast estimates plain sRGB text over a solid ancestor fill. Check status. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"atShotViewport":{"type":"boolean","description":"With source=live and shot refs, temporarily restore shot dimensions, DPR and scroll. May trigger responsive handlers."},"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
         tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
         tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|component|css:[-_a-zA-Z0-9]+)$"}}}),json!(["shotId"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
@@ -178,10 +178,11 @@ impl State {
                 let Target::Shot(object, _) = shot.reference(indices[0])? else {
                     unreachable!()
                 };
-                let original = (shot.meta["viewport"].clone(), shot.meta["dpr"].clone());
-                self.live_inspection(Some(original), |browser| {
-                    browser.inspect_refs(&object, &indices, fields)
-                })?
+                self.live_inspection(
+                    Some(&json!(sid)),
+                    args["atShotViewport"] == true,
+                    |browser| browser.inspect_refs(&object, &indices, fields),
+                )?
             }
             _ => return Err("source must be snapshot or live".into()),
         };
@@ -208,6 +209,16 @@ impl State {
             query["shotId"] = json!(sid);
             query["element"] = json!(index);
             return self.inspect(&query);
+        }
+        if let Some(replay) = args.get("atShotViewport")
+            && (!replay.is_boolean()
+                || !self.review_profile.is_none_or(Review::allows_resize)
+                || args["source"] != "live"
+                || (args.get("shotId").is_none() && args.get("refs").is_none()))
+        {
+            return Err(
+                "atShotViewport requires resize permission, source=live and shot refs".into(),
+            );
         }
         let fields: Vec<String> =
             serde_json::from_value(args["fields"].clone()).map_err(|_| "supply fields")?;
@@ -237,7 +248,6 @@ impl State {
         if limit.is_some() && args.get("selector").is_none() {
             return Err("limit needs a selector".into());
         }
-        let mut original = None;
         let target = match (
             args.get("selector"),
             args.get("shotId"),
@@ -255,7 +265,6 @@ impl State {
                     link_parent(&mut frozen["data"], id.as_u64().ok_or("invalid shotId")?);
                     return Ok(frozen);
                 }
-                original = Some((shot.meta["viewport"].clone(), shot.meta["dpr"].clone()));
                 shot.reference(index)?
             }
             _ if snapshot => return Err("snapshot requires shotId and element".into()),
@@ -263,35 +272,57 @@ impl State {
             (None, None, None, Some(note)) => Target::Note(note.as_u64().ok_or("invalid noteId")?),
             _ => return Err("select by selector, shotId and element, or noteId".into()),
         };
-        self.live_inspection(original, |browser| match (target, limit) {
-            (Target::Selector(selector), Some(n)) => browser.inspect_many(&selector, &fields, n),
-            (target, _) => browser.inspect(target, &fields),
-        })
+        self.live_inspection(
+            args.get("shotId"),
+            args["atShotViewport"] == true,
+            |browser| match (target, limit) {
+                (Target::Selector(selector), Some(n)) => {
+                    browser.inspect_many(&selector, &fields, n)
+                }
+                (target, _) => browser.inspect(target, &fields),
+            },
+        )
     }
 
     fn live_inspection(
         &mut self,
-        original: Option<(Value, Value)>,
+        sid: Option<&Value>,
+        replay: bool,
         measure: impl FnOnce(&mut Browser) -> Result<Value, String>,
     ) -> Result<Value, String> {
-        let browser = self.connect()?;
-        let mut response = browser.inspection_view()?;
-        response["observedAtMs"] = json!(visual::observed_at_ms());
-        let data = measure(browser)?;
-        if let Some((viewport, dpr)) = original {
-            let after = browser.inspection_view()?;
-            if response["viewport"] != after["viewport"] || response["dpr"] != after["dpr"] {
-                return Err("viewport changed during live inspection".into());
+        self.connect()?;
+        let browser = self.browser.as_mut().unwrap();
+        let original = sid.map(|id| self.store.shot(id)).transpose()?;
+        let inspect = |browser: &mut Browser| {
+            let mut response = browser.inspection_view()?;
+            response["observedAtMs"] = json!(visual::observed_at_ms());
+            let data = measure(browser)?;
+            if let Some(shot) = original {
+                let viewport = &shot.meta["viewport"];
+                let dpr = &shot.meta["dpr"];
+                let after = browser.inspection_view()?;
+                if response["viewport"] != after["viewport"] || response["dpr"] != after["dpr"] {
+                    return Err("viewport changed during live inspection".into());
+                }
+                response["matchesShotViewport"] = json!(
+                    *viewport == response["viewport"] && dpr.as_f64() == response["dpr"].as_f64()
+                );
+                if replay && response["matchesShotViewport"] != true {
+                    return Err("could not reproduce shot viewport".into());
+                }
+                response["shotViewport"] = viewport.clone();
+                response["shotDpr"] = dpr.clone();
             }
-            response["matchesShotViewport"] =
-                json!(viewport == response["viewport"] && dpr.as_f64() == response["dpr"].as_f64());
-            response["shotViewport"] = viewport;
-            response["shotDpr"] = dpr;
+            response["source"] = json!("live");
+            response["data"] = data;
+            response["unavailable"] = json!([]);
+            Ok(response)
+        };
+        if replay {
+            browser.at_shot_viewport(original.ok_or("missing shot")?, inspect)
+        } else {
+            inspect(browser)
         }
-        response["source"] = json!("live");
-        response["data"] = data;
-        response["unavailable"] = json!([]);
-        Ok(response)
     }
 
     fn document_report(&self, a: &Value, groups: &Value) -> Result<Value, String> {
@@ -339,7 +370,14 @@ impl State {
                 }
             }
         }
-        for k in ["complexQueries", "queriesOmitted", "kinds"] {
+        for k in [
+            "complexQueries",
+            "queriesOmitted",
+            "kinds",
+            "sampled",
+            "suggested",
+            "cssCoverage",
+        ] {
             if let Some(v) = group.get(k) {
                 reply[k] = v.clone();
             }

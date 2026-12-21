@@ -10,13 +10,21 @@ pub(super) fn summarize(d: &mut Value, groups: &Value, shot: &Shot, sid: u64, re
     if let Some(items) = groups["breakpoints"]["items"].as_array() {
         let edges = &groups["breakpoints"];
         let mut summary = json!({"observed":edges["observed"],"at":items.iter().take(6).map(|i|&i["at"]).collect::<Vec<_>>()});
-        if let Some(first) = items.first() {
-            summary["firstCondition"] = first["conditions"][0].clone();
-        }
-        if resize && let Some(edge) = items.first() {
-            summary["capture"] = json!({"measurementId":d["measurementId"],"at":edge["at"]});
+        if let Some(edge) = items.iter().find(|e| e["at"] == edges["suggested"]) {
+            summary["suggested"] = edge["at"].clone();
+            summary["signals"] = edge["signals"].clone();
+            summary["condition"] = edge["conditions"][0].clone();
+            if resize {
+                summary["capture"] = json!({"measurementId":d["measurementId"],"at":edge["at"]});
+            }
         }
         d["breakpoints"] = summary;
+    }
+    if let Some(patterns) = groups["patterns"]["items"].as_array()
+        && !patterns.is_empty()
+    {
+        d["document"]["patterns"] =
+            json!({"groups":patterns.len(),"sampled":groups["patterns"]["sampled"]});
     }
     if let Some(items) = groups["components"]["items"].as_array() {
         let mut summary = json!({"kinds":groups["components"]["kinds"]});
@@ -90,6 +98,15 @@ pub(super) fn target_examples(
                 .filter_map(|row| {
                     let el = shot.row_element(&row["id"])?;
                     let mut ex = json!({"ref":format!("s{sid}e{el}"),"row":row["id"]});
+                    if group == "hitMismatch" {
+                        ex["hitRelations"] = row["facts"]["hitRelations"].clone();
+                        if row["facts"]["target"]["clipped"] == true {
+                            ex["clipped"] = json!(true);
+                        }
+                        if let Some(name) = shot.accessible_name(el) {
+                            ex["name"] = json!(name.chars().take(64).collect::<String>());
+                        }
+                    }
                     let peer = &row["facts"]["examples"][0];
                     if group == "intersection" && peer.is_object() {
                         ex["verticalGap"] = peer["spacing"]["verticalGap"].clone();

@@ -5,6 +5,66 @@ import tempfile
 from chrome_mcp import m, session
 
 
+def patterns(page):
+    page.write_text("""<!doctype html><style>
+        body {height:2400px}
+        @media(min-width:300px) and (max-width:726px){
+          h1 {display:block;width:180px} main {padding:8px} }
+        @media(min-width:510px){h1{color:teal}}
+        @media(min-width:727px){h1{width:430px}}
+        .box {position:relative;display:inline-block;width:25px;height:25px}
+        .box > * {position:absolute;inset:0;width:25px;height:25px;margin:0}
+        </style>
+        <main><h1>Search</h1>
+        <a id="a" href="#a"><i class="icon arrow"></i></a>
+        <a id="b" href="#b"><i class="arrow icon"></i></a>
+        <a href="#c"><i class="other"></i></a>
+        <input>
+        <span class="box"><input id="check" type="checkbox"><label for="check"><b>X</b></label></span>
+        <span class="box"><button>Go</button><i></i></span>
+        <span class="box"><button style="clip-path:inset(48%)">More</button></span>
+        </main>""")
+    with session(page.as_uri(), width=900, review="--review=responsive"):
+        desktop, mobile = m.tool("page_review")["views"]
+        args = dict(measurementId=desktop["measurementId"], instrument="document")
+        bp = desktop["breakpoints"]
+        assert bp["suggested"] == bp["capture"]["at"] == 727, bp
+        assert bp["signals"]["layoutRules"] == 3, bp
+        report = m.tool("report", group="breakpoints", **args)
+        assert not report["cssCoverage"]["limited"] and report["suggested"] == 727
+        assert [x["at"] for x in report["items"]] == [300,510,727]
+        groups = m.tool("report", group="patterns", **args)
+        assert groups["sampled"] == 4 and [x["count"] for x in groups["items"]] == [2,1,1], groups
+        assert groups["items"][0]["offsets"] == [0,1]
+        assert desktop["document"]["unnamedExamples"][-1]["tag"] == "input"
+        coverage = desktop["layout"]["targetsCoverage"]
+        assert coverage["hitMismatchExamples"][0]["hitRelations"] == {"associated-label":5}, coverage
+        missed = m.tool("report",measurementId=args["measurementId"],instrument="targets",group="hitMismatch")
+        relations = [item["facts"]["hitRelations"] for item in missed["items"]]
+        assert {"other-branch":5} in relations and {"ancestor":4} in relations, relations
+        heading = m.tool("report",group="headings",instrument="document",
+                         measurementId=mobile["measurementId"])["items"][0]["ref"]
+        def current():
+            return m.tool("inspect",selector="h1",fields=["geometry"])
+        original = current()
+        live = dict(source="live", fields=["geometry"])
+        assert not m.tool("inspect",ref=heading,**live)["matchesShotViewport"]
+        live["atShotViewport"] = True
+        one = m.tool("inspect",ref=heading,**live)
+        many = m.tool("inspect",refs=[heading],**live)
+        assert one["matchesShotViewport"] and many["matchesShotViewport"]
+        assert one["data"]["geometry"]["width"] == many["data"]["items"][0]["geometry"]["width"] == 180
+        assert current()["viewport"] == original["viewport"]
+        assert current()["data"]["geometry"]["width"] == 430
+        m.call("inspect",selector="h1",expect_error=True,**live)
+        m.call("inspect",ref=heading,fields=["geometry"],atShotViewport=True,expect_error=True)
+        assert m.tool("report",group="patterns",**args) == groups
+    with session(page.as_uri(),width=900,review="--review"):
+        view, = m.tool("page_review")["views"]
+        ref = view["document"]["unnamedExamples"][-1]["ref"]
+        m.call("inspect",ref=ref,expect_error=True,**live)
+
+
 def batches(page):
     page.write_text("""<!doctype html><style>
           body {background:white;color:black}
@@ -148,6 +208,7 @@ def interactive(page):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "review.html"
+        patterns(page)
         batches(page)
         isolation(page)
         interactive(page)
