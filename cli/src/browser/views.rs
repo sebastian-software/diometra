@@ -183,6 +183,7 @@ impl Browser {
                 && check.as_ref() == Ok(&facts)
             {
                 shot.meta["attempts"] = json!(attempt);
+                shot.trace_overflow(self);
                 return Ok((shot, facts));
             }
             shot.release(self);

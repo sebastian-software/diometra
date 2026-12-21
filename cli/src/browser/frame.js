@@ -34,9 +34,20 @@
       ids.set(key, styles.length)
       return styles.push(style) - 1
     }
-    function visit(root, depth) {
-      for (const el of root.children) {
+    const root=document.scrollingElement || document.documentElement
+    const overflowX=Math.max(0,root.scrollWidth-root.clientWidth)
+    const rtl=overflowX>0 && getComputedStyle(root).direction==='rtl'
+    const clientWidth=root.clientWidth
+    const edge = rect => rtl ? -rect.x : rect.x+rect.width-clientWidth
+    const overhangs=[]
+    let observed=0, excluded=0
+    function visit(container, depth) {
+      for (const el of container.children) {
         const rect = box(el.getBoundingClientRect())
+        if (overflowX && el!==root && rect.width && rect.height && edge(rect)>=.5) {
+          observed++
+          if (overhangs.length<512) overhangs.push({el,rect})
+        }
         if (rect.width && rect.height && rect.x < clip.x+clip.width && rect.x+rect.width > clip.x &&
             rect.y < clip.y+clip.height && rect.y+rect.height > clip.y) {
           const css = getComputedStyle(el)
@@ -84,9 +95,35 @@
       }
     }
     extra.forEach(sampleElement)
-    const root=document.scrollingElement || document.documentElement
-    const overflowX=Math.max(0,root.scrollWidth-root.clientWidth)
-    return {refs, data:{clip,viewport,dpr:devicePixelRatio,overflowX,boxes,styles}}
+    let overflow
+    if (overflowX && options.index!==false) {
+      // Work in document coordinates, including boxes outside the image.
+      // Ignore the contents of independent horizontal scrolling surfaces.
+      const parents=new Map()
+      function context(el) {
+        if (!el || el===root || el===document.documentElement) return {ancestor:0}
+        if (parents.has(el)) return parents.get(el)
+        const above=context(el.assignedSlot || el.parentElement || el.getRootNode().host)
+        const css=getComputedStyle(el)
+        const v={ancestor:Math.max(above.ancestor,edge(box(el.getBoundingClientRect()))),
+          contained:above.contained || css.position==='fixed' ||
+            (css.overflowX!=='visible' && css.display!=='inline' && css.display!=='contents')}
+        parents.set(el,v)
+        return v
+      }
+      const samples=[]
+      for (const {el,rect} of overhangs) {
+        const c=getComputedStyle(el)
+        const p=context(el.assignedSlot || el.parentElement || el.getRootNode().host)
+        if (p.contained || c.position==='fixed') { excluded++; continue }
+        samples.push({tag:el.localName.slice(0,48), element:index.get(el), rect,
+          excess:edge(rect),ancestor:p.ancestor,width:c.width,minWidth:c.minWidth,
+          ...(c.transform!=='none' && {transform:c.transform.slice(0,96)}),
+          ...(c.whiteSpace==='nowrap' && {whiteSpace:c.whiteSpace})})
+      }
+      overflow={side:rtl?'left':'right',observed,excluded,limited:observed>overhangs.length,samples}
+    }
+    return {refs, data:{clip,viewport,dpr:devicePixelRatio,overflowX,overflow,boxes,styles}}
   }
   const first = sample()
   // Indexed component signals travel with the exact boxes checked at capture.

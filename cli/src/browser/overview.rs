@@ -171,7 +171,7 @@ impl Browser {
 
     fn overview_at(&mut self, opts: &Options, size: [u32; 2]) -> Result<Overview, String> {
         let (mut shot, raw) = self.paired_view(size, ":root", opts.hierarchy, true,
-            &json!({"freezeCss":["position","z-index","display","float","overflow","clip-path","background-color"]}))?;
+            &json!({"freezeCss":["position","z-index","display","float","overflow","clip-path","background-color","padding","margin"]}))?;
         let prepare = || -> Result<_, String> {
             let measurement = Measurement::decode(raw)?;
             let hints = layout(&measurement)?;
@@ -201,6 +201,11 @@ impl Browser {
             .unwrap_or_else(|_| (json!({"status":"unavailable"}), Value::Null));
         digest["document"] = document;
         self.discover(&shot, &mut document_groups);
+        let styles = shot.style_outliers();
+        if styles["observed"] != 0 {
+            digest["styleOutliers"] = styles["observed"].clone();
+        }
+        document_groups["styleOutliers"] = styles;
         for item in document_groups["unnamedControls"]["items"]
             .as_array_mut()
             .into_iter()
@@ -269,6 +274,9 @@ impl Browser {
 pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<usize> {
     digest["attempts"] = shot.meta["attempts"].clone();
     digest["overflowXPx"] = shot.meta["overflowXPx"].clone();
+    if let Some(scan) = shot.meta.get("overflowX") {
+        digest["overflowX"] = scan.clone();
+    }
     digest["presentation"] = shot.overview_evidence(sid);
     link_stops(&mut digest["keyboard"], sid);
     let mid = digest["measurementId"].clone();

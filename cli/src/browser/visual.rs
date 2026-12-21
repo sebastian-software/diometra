@@ -1,3 +1,4 @@
+mod outliers;
 use super::*;
 use serde::Deserialize;
 
@@ -703,8 +704,14 @@ impl Browser {
         for style in &mut styles {
             finish_contrast(style);
         }
-        let meta = json!({"observedAtMs":observed_at,"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
+        let mut meta = json!({"observedAtMs":observed_at,"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
             "viewport":data["viewport"],"overflowXPx":data["overflowX"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
+        if data["overflow"].is_object() {
+            meta["overflowX"] = outliers::overflow(
+                data["overflow"].take(),
+                data["overflowX"].as_f64().unwrap_or_default(),
+            );
+        }
         if nodes.len() != boxes.len() {
             return Err("inconsistent node index".into());
         }

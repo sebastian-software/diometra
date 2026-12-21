@@ -52,6 +52,20 @@ Pass an item's `capture` directly to `boundary`, for example `{"measurementId":2
 
 Check `mediaMatches` per view against `conditions` in order. `mediaChanged` describes those conditions only. Additional height or input constraints can leave the rule inactive. The cascade, selectors and viewport crop determine what actually looks different. Discovery covers literal px, em and rem viewport widths, including ranges. It skips container queries, script logic and calculated thresholds. Up to 2,048 unique width expressions of at most 512 bytes, 128 pairs between 1 and 8192 px and four conditions per pair are retained. Check `queriesOmitted`, `complexQueries`, `truncated` and `conditionsOmitted`. Reacquire after stylesheet or document changes.
 
+### Find boxes beyond the page edge
+
+When the root scroll width exceeds its client width, an indexed screenshot includes `overflowX`. Check `items` in descending order of `excess`. Each `rect` uses document CSS pixels, even for an element outside the screenshot. Only indexed elements have a `ref`. The `side` follows the root writing direction for horizontal layouts. Measurements use the document origin, independent of horizontal scroll.
+
+The scan checks up to 512 protruding boxes in DOM order, including open shadow roots. `observed` counts all protruding boxes and `limited` flags a partial scan. `excluded` counts skipped fixed boxes and descendants of fixed or horizontally clipped containers in the sample. Rust keeps boxes that extend beyond their composed ancestors after rounding to CSS pixels. It reports up to three examples. `matchesEdge` indicates agreement with the root overflow distance. A box can align with the edge by coincidence. Positioned descendants can escape clipping, and pseudo-elements, text fragments and closed roots can contribute overflow without a matching box.
+
+For paired measurements Diometra checks the cascade for the leading matching box when it is indexed. `declarations` records available width, min-width and transform sources with the original CSS value and optional zero-based stylesheet line. This is a follow-up read on the same node at the measured size. Missing, unresolved, oversized or changed values may be omitted. To check a variable chain, request `trace:min-width` on that ref with `source: "live"` and `atShotViewport: true` in a responsive session.
+
+### Compare CSS across siblings
+
+Use `report {"measurementId":2,"instrument":"document","group":"styleOutliers"}` with the overview's actual ID. For each indexed parent and child tag, compare computed font size, weight, line height, letter spacing, padding, margin and background color independently. All indexed siblings in the group need a reading for that property. One distinct value beside at least three identical values produces a row. `peerCount` is the number of agreeing siblings. `ref` and `peerRef` point to the exception and one peer while the shot is retained. The stored report keeps the first 128 observations. `propertiesCompared` counts complete group and property comparisons.
+
+These are differences within one image. A selected item, end margin or heading can be intentionally different. Siblings outside the index may change the pattern. No severity or preferred CSS value is assigned.
+
 ## Inspect component states
 
 Read `components.kinds` and list `report` with `instrument: "document"`, `group: "components"` and the measurement ID. The first 128 rendered signals can include open shadow roots. Signals include summary controls, ARIA expansion, popup and dialog triggers, popovers, dialogs and tooltips associated through `aria-describedby`. Each row describes a signal, so a trigger and an open panel can both appear. Hidden or dynamically created content without a declarative relationship can escape detection. A rendered panel may be covered or outside the viewport.

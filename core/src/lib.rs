@@ -5,6 +5,7 @@ pub mod contrast;
 pub mod hierarchy;
 pub mod instruments;
 pub mod labels;
+pub mod outliers;
 pub mod reading;
 pub mod shadow;
 pub mod targets;

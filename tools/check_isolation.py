@@ -5,6 +5,70 @@ import tempfile
 from chrome_mcp import m, session
 
 
+def outliers(page):
+    page.write_text("""<!doctype html><meta charset="utf-8"><style>
+        body {margin:0;font:16px sans-serif}
+        .scroll {overflow-x:auto;width:120px}
+        .wide {width:1800px;height:20px}
+        .fixed {position:fixed;left:0;top:0;width:1500px;height:1px}
+        article {padding:8px}
+        .odd {padding:12px;font-size:20px}
+        @media(min-width:700px){main{min-width:50rem}}
+        </style>
+        <h1>Overview</h1>
+        <div class="scroll"><div class="wide"></div></div><div class="fixed"></div>
+        <main><div><div>Inherited width</div></div></main>
+        <section><article>A</article><article class="odd">B</article>
+        <article>C</article><article>D</article></section>
+        <section><article>E</article><article>F</article><article>G</article></section>""")
+    with session(page.as_uri(), width=900, review="--review=responsive"):
+        desktop, mobile = m.tool("page_review")["views"]
+        args = dict(measurementId=desktop["measurementId"],instrument="document",group="styleOutliers")
+        group = m.tool("report", **args)
+        assert group["scope"] == "indexed-siblings"
+        changed = {it["property"]:it for it in group["items"]}
+        assert set(changed) == {"font-size","padding"}, group
+        size = changed["font-size"]
+        assert size["peerCount"] == 3 and size["value"] == "20px" and size["peerValue"] == "16px"
+        refs = [size["ref"], size["peerRef"]]
+        items = m.tool("inspect",refs=refs,fields=["typography"])["data"]["items"]
+        assert [i["typography"]["font-size"] for i in items] == ["20px","16px"]
+        before, after = m.tool("boundary", **desktop["breakpoints"]["capture"])["views"]
+        assert before["overflowXPx"] == 0 and "overflowX" not in before
+        scan = after["overflowX"]
+        assert after["overflowXPx"] == 100 and scan["matchesEdge"] and scan["side"] == "right", scan
+        assert scan["excluded"] >= 2 and scan["candidates"] == 1, scan
+        item, = scan["items"]
+        assert item["tag"] == "main" and item["minWidth"] == "800px" and item["excess"] == 100, item
+        assert item["declarations"]["min-width"]["value"] == "50rem", item
+        assert m.tool("inspect",ref=item["ref"],fields=["geometry"])["data"]["geometry"]["width"] == 800
+        assert m.tool("read",id=after["shotId"])["overflowX"] == scan
+        assert m.tool("report",**args) == group
+        m.tool("release",id=desktop["shotId"])
+        assert "ref" not in m.tool("report",**args)["items"][0]
+
+    page.write_text("""<!doctype html><style>body{margin:0}</style><h1>Shadow</h1>
+        <div style="height:1300px"></div><x-list></x-list><script>
+        document.querySelector("x-list").attachShadow({mode:"open"}).innerHTML =
+          '<div style="width:955px;height:10px"></div>'
+        </script>""")
+    with session(page.as_uri(),width=900,review="--review"):
+        view, = m.tool("page_review")["views"]
+        scan = view["overflowX"]
+        assert scan["matchesEdge"] and view["overflowXPx"] == 55, scan
+        assert scan["items"][0]["rect"]["y"] > 1000 and "ref" not in scan["items"][0]
+
+
+    page.write_text("""<!doctype html><html dir="rtl"><style>
+        body {margin:0} main {width:940px} main div {width:960px}
+        </style><main><h1>RTL</h1><div>Wider child</div></main></html>""")
+    with session(page.as_uri(), width=900, review="--review"):
+        view, = m.tool("page_review")["views"]
+        scan = view["overflowX"]
+        assert scan["side"] == "left" and scan["matchesEdge"], scan
+        assert [(i["tag"],i["excess"]) for i in scan["items"]] == [("div",60),("main",40)], scan
+
+
 def patterns(page):
     page.write_text("""<!doctype html><style>
         body {height:2400px}
@@ -208,6 +272,7 @@ def interactive(page):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "review.html"
+        outliers(page)
         patterns(page)
         batches(page)
         isolation(page)
