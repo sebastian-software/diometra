@@ -213,8 +213,8 @@ def review_profile():
             first, = passive["views"]
             assert first["viewport"]["width"] == 900
             assert passive["keyboard"]["coverage"] == "not-run" and "responsive" not in passive
-            assert first["fields"]["omitted"] == first["fields"]["candidates"] - 2
-            assert len(first["fields"]["items"]) == 2
+            assert first["fields"]["omitted"] == first["fields"]["candidates"] - 3
+            assert len(first["fields"]["items"]) == 3
             assert m.tool("inspect", selector="h1", fields=["css:font-size"])["data"]["css"]["font-size"] == "32px"
         with session(page.as_uri(), width=900, review="--review=responsive-keyboard"):
             result = m.tool("page_review")
@@ -611,7 +611,8 @@ def document_evidence():
             assert shot["contextOf"]["shotId"] == mobile["shotId"] and shot["contextOf"]["row"] == info["row"]
             assert shot["clip"]["y"] > 0 and shot["documentRect"][1] == 1800
             assert struct.unpack(">II", shot["png"][16:24]) == (390, 720) and shot["dpr"] == 1
-            assert m.tool("read", id=shot["shotId"])["png"] == shot["png"]
+            assert m.tool("read", id=shot["shotId"])["png"] != shot["png"]
+            assert shot["marker"] == 1 and shot["accessibility"]["role"] == "searchbox"
             assert m.tool("read", id=mobile["shotId"])["png"] == original
             captured = m.tool("inspect", ref=shot["ref"], fields=["geometry", "accessibility"])["data"]
             assert captured["tag"] == "input" and captured["accessibility"]["role"] == "searchbox"

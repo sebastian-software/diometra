@@ -4,6 +4,7 @@ function (fields) {
   const rect = r => ({x:r.x,y:r.y,width:r.width,height:r.height})
   const describe = e => e && ({tag:e.localName,rect:rect(e.getBoundingClientRect())})
   const data = {tag:el.localName}
+  if (fields.includes('accessibility')) data.domRole=el.getAttribute('role')?.slice(0,128) ?? null
   if (fields.includes('component')) data.component=(/*component*/)(el)
   const read = (e,names) => {
     const css = getComputedStyle(e)

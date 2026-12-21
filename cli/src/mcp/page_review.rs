@@ -21,6 +21,7 @@ pub enum Review {
     Responsive,
     Keyboard,
     ResponsiveKeyboard,
+    Interactive,
 }
 
 impl Review {
@@ -29,11 +30,14 @@ impl Review {
     }
 
     pub(super) fn permits(self, name: &str) -> bool {
-        FOLLOW_UP.contains(&name) || (self.allows_resize() && name == "boundary")
+        (matches!(self, Self::Interactive) && name == "exercise")
+            || FOLLOW_UP.contains(&name)
+            || (self.allows_resize() && matches!(name, "boundary" | "screenshot"))
     }
 
     pub fn from_flag(flag: &str) -> Option<Self> {
         match flag {
+            "--review=interactive" => Some(Self::Interactive),
             "--review" => Some(Self::Observe),
             "--review=responsive" => Some(Self::Responsive),
             "--review=keyboard" => Some(Self::Keyboard),
@@ -45,6 +49,16 @@ impl Review {
     pub(super) fn catalog(self, list: &mut Value) {
         let entries = list["tools"].as_array_mut().expect("tool array");
         entries.retain(|t| self.permits(t["name"].as_str().unwrap_or_default()));
+        if let Some(tool) = entries.iter_mut().find(|t| t["name"] == "screenshot") {
+            tool["description"] = json!(
+                "New full-page PNG of current tab without element indexing. Large pages may exceed image limits."
+            );
+            tool["inputSchema"] = json!({"type":"object","properties":{"fullPage":{"type":"boolean","enum":[true]},"index":{"type":"boolean","enum":[false]}},"required":["fullPage","index"],"additionalProperties":false});
+        }
+        if matches!(self, Self::Interactive) {
+            entries.push(json!({"name":"exercise","description":"Authorized disposable test pages only. Send one click to a disclosure, dialog or popover trigger or hover a tooltip trigger. This can run application handlers. Optional tabSteps probes a native modal after the returned screenshot. Use the returned triggers for fresh refs after layout changes. Never retry input automatically.",
+                "inputSchema":{"type":"object","properties":{"ref":{"type":"string","pattern":"^s[0-9]+e[0-9]+$"},"action":{"type":"string","enum":["click","hover"]},"tabSteps":{"type":"integer","minimum":1,"maximum":5}},"required":["ref","action"],"additionalProperties":false}}));
+        }
         // Review snapshots never run the optional hierarchy probe.
         for tool in entries.iter_mut() {
             let path = match tool["name"].as_str() {
@@ -68,11 +82,14 @@ impl Review {
             );
         }
         let action = match self {
+            Self::Interactive => {
+                "Current view only. Exercise is separate and requires explicit permission for each target."
+            }
             Self::Observe => "Current view only. No resize or keys.",
             Self::Responsive => "Temporarily resize for a second view. No keys.",
             Self::Keyboard => "Current view, then up to five real Tab keys.",
             Self::ResponsiveKeyboard => {
-                "Temporarily resize for a second view, restore, then send up to five real Tab keys at the original width."
+                "Temporarily resize for a second view, restore, then probe up to five Tab keys at the original width. Check keyboard.isolation."
             }
         };
         entries.insert(0,json!({
@@ -86,16 +103,9 @@ impl Review {
 // Keep the model context small and preserve the original counts. Limit before
 // linking so no number on the PNG loses its corresponding ref.
 pub(super) fn limit(d: &mut Value) {
-    let mut topics = Vec::new();
     let hints = d["layout"]["items"].as_array_mut().unwrap();
-    hints.retain(|hint| {
-        let topic = &hint["topic"];
-        if topics.contains(topic) || topics.len() == 2 {
-            return false;
-        }
-        topics.push(topic.clone());
-        true
-    });
+    hints.sort_by_key(|h| h["reason"] != "group-gap-inversion");
+    hints.truncate(5);
 }
 
 impl State {
@@ -130,13 +140,13 @@ impl State {
         if !shot.is_current_document(b) {
             return Ok(json!({"coverage":"not-run","reason":"document-changed"}));
         }
-        let (path, _) = b.tab_order_for(
+        let path = b.review_tabs(
             &tab_order::Options {
                 steps: 5,
                 attention: true,
                 ..Default::default()
             },
-            Some(shot),
+            shot,
         )?;
         let mut summary = overview::keyboard(&path);
         overview::link_stops(&mut summary, id.as_u64().ok_or("invalid shot ID")?);
@@ -190,6 +200,15 @@ impl State {
                 }
             }
         }
+        if resize && result.get("resizeFailure").is_none() {
+            let original = self.store.shot(&views[0]["shotId"])?;
+            result["restoration"] = json!(
+                self.browser
+                    .as_mut()
+                    .ok_or("missing browser")?
+                    .restoration(original)
+            );
+        }
         if keys && result.get("resizeFailure").is_none() {
             result["keyboard"] = self
                 .review_keyboard(&views[0]["shotId"])
@@ -206,6 +225,120 @@ pub(super) fn response(v: &mut Value) -> Value {
         let png = view.as_object_mut().unwrap().remove("pngBase64").unwrap();
         content.push(json!({"type":"image","mimeType":"image/png","data":png}));
     }
+    if v["schema"] == "diometra.page-review/1" && v.to_string().len() > 6450 {
+        for view in v["views"].as_array_mut().unwrap() {
+            compact_view(view);
+        }
+        if v.to_string().len() > 6450 {
+            for view in v["views"].as_array_mut().unwrap() {
+                compact_examples(view);
+            }
+        }
+    }
+    if v["schema"] == "diometra.page-review/1" && v.to_string().len() > 6450 {
+        if let Some(keys) = v["keyboard"]["stops"].as_array_mut() {
+            for key in keys {
+                key.as_object_mut().unwrap().remove("rect");
+            }
+        }
+        let views = v["views"].as_array_mut().unwrap();
+        if views.len() == 2
+            && views[0]["breakpoints"]["firstCondition"]
+                == views[1]["breakpoints"]["firstCondition"]
+            && let Some(b) = views[1]["breakpoints"].as_object_mut()
+        {
+            b.remove("firstCondition");
+        }
+        for view in views {
+            compact_repeated(view);
+        }
+        if v.to_string().len() > 6450 {
+            for view in v["views"].as_array_mut().unwrap() {
+                compact_markers(view);
+            }
+        }
+    }
     content[0] = json!({"type":"text","text":v.to_string()});
     json!({"content":content,"isError":false})
+}
+
+// Preserve every marker and report address. Remove repeated metadata before
+// trimming expensive details which can be recovered from the frozen report.
+pub(super) fn compact_view(v: &mut Value) {
+    v["compact"] = json!(true);
+    for f in v["fields"]["items"].as_array_mut().into_iter().flatten() {
+        let obj = f.as_object_mut().unwrap();
+        for k in ["controlRect", "element", "status"] {
+            if k != "status" || obj.contains_key("labelComparison") {
+                obj.remove(k);
+            }
+        }
+        if obj
+            .get("attention")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            obj.remove("attention");
+        }
+    }
+    for i in v["layout"]["items"].as_array_mut().into_iter().flatten() {
+        if let Some(e) = i["evidence"].as_object_mut() {
+            e.remove("rect");
+            e.remove("id");
+        }
+    }
+    if let Some(e) = v["document"]["fieldBoxes"]["examples"].as_array_mut() {
+        e.truncate(1);
+    }
+}
+pub(super) fn compact_examples(v: &mut Value) {
+    for item in v["layout"]["items"].as_array_mut().into_iter().flatten() {
+        item.as_object_mut().unwrap().remove("evidence");
+    }
+    for f in v["fields"]["items"].as_array_mut().into_iter().flatten() {
+        f.as_object_mut().unwrap().remove("associatedLabel");
+    }
+    if let Some(coverage) = v["layout"]["targetsCoverage"].as_object_mut() {
+        for key in ["intersectionExamples", "hitMismatchExamples"] {
+            if let Some(items) = coverage.get_mut(key).and_then(Value::as_array_mut) {
+                items.truncate(1);
+            }
+        }
+    }
+}
+
+pub(super) fn compact_repeated(v: &mut Value) {
+    for item in v["layout"]["items"].as_array_mut().into_iter().flatten() {
+        if item["report"]["instrument"] == item["topic"] {
+            item.as_object_mut().unwrap().remove("topic");
+        }
+    }
+    for f in v["fields"]["items"].as_array_mut().into_iter().flatten() {
+        if f["nameStatus"] == "present" && f["name"].is_string() {
+            f.as_object_mut().unwrap().remove("nameStatus");
+        }
+        if f["visibleLabel"] == f["name"] || f["visibleLabel"] == "" {
+            f.as_object_mut().unwrap().remove("visibleLabel");
+        }
+    }
+    if let Some(coverage) = v["layout"]["targetsCoverage"].as_object_mut() {
+        for key in ["pairsChecked", "diameter", "truncated", "candidates"] {
+            coverage.remove(key);
+        }
+    }
+}
+
+pub(super) fn compact_markers(v: &mut Value) {
+    v["markersOnly"] = json!(true);
+    for f in v["fields"]["items"].as_array_mut().into_iter().flatten() {
+        f.as_object_mut().unwrap().retain(|k, _| {
+            matches!(
+                k.as_str(),
+                "marker" | "ref" | "role" | "labelComparison" | "status"
+            )
+        });
+    }
+    for item in v["layout"]["items"].as_array_mut().into_iter().flatten() {
+        item.as_object_mut().unwrap().remove("recapture");
+    }
 }

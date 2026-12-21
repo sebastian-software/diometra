@@ -10,12 +10,29 @@ Start a dedicated MCP process and call `page_review {}` once. The server configu
 | `diometra mcp --review=responsive SESSION` | Current and alternate | None |
 | `diometra mcp --review=keyboard SESSION` | Current | Up to five |
 | `diometra mcp --review=responsive-keyboard SESSION` | Current and alternate | Up to five after restoration |
+| `diometra mcp --review=interactive SESSION` | Current viewport | Only on explicit `exercise` requests for a modal |
 
 The first MCP content block contains JSON with schema `diometra.page-review/1`. Each entry in `views` has a corresponding PNG block in the same order. For clients that show only the first image, call `read` with the other shot ID to see the clean screenshot. The alternate view starts at the top at 390 × 844 CSS pixels, or 1280 × 800 if the current width is at most 600. Chrome uses DPR 1 for that view. It still runs the desktop browser.
 
-Each view includes up to two hints from distinct topics and two sampled fields. Marker numbers belong to that view. Check total counts, omitted fields and coverage. Use `crop` with an actual ref, `locate` for unmarked coordinates and `inspect` for measured fields. Use `compare` with `exampleCompare` or any other ref and the opposite shot ID. Read `responsive.headings` when available. `attention` and `report` provide more rows from each measurement. Use `release` for unused IDs. Use `observe` after a state change. Only responsive profiles also offer `boundary`.
+Each view includes up to five hints and five sampled fields. Marker numbers belong to that view. Check total counts, omitted fields and coverage. Use `crop` with an actual ref, `locate` for unmarked coordinates and `inspect` for measured fields. Use `compare` with `exampleCompare` or any other ref and the opposite shot ID. Read `responsive.headings` when available. `attention` and `report` provide more rows from each measurement. Use `release` for unused IDs. Use `observe` after a state change. Only responsive profiles also offer `boundary`.
 
 Images and measurements precede keyboard sampling. A failed second capture or restoration returns the first view and `resizeFailure`, skips keys and may leave the tab resized. A changed document also skips keys. Check `keyboard.coverage`, `attempted`, `stop` and the individual stops. Use `read` with the path ID for details. Traversal can change focus, scroll and application state. Calling the tool again starts another review from that state. Never automatically retry a keyboard review.
+
+## Keep keyboard input separate
+
+Set `DIOMETRA_KEYBOARD_CDP` to the loopback WebSocket endpoint of another disposable Chrome instance with one page open at the same URL, viewport, scroll position and scale. The host opens both pages and owns their lifetime. The review runner uses separate temporary profiles. Diometra checks the target ID, URL, viewport and loading state before traversing the keyboard page. An unusable endpoint skips traversal. It never falls back to sending keys to the primary tab.
+
+When `keyboard.isolation` is `separate-target`, the path belongs to the other page. Its stops have no primary screenshot refs. The two loads can have different banners, application state or personalized content. The path alone cannot establish what received focus on the primary page. Start a fresh keyboard instance for an independent repeat.
+
+With one tab, Diometra samples indexed node identity, geometry, focus, component state and selected DOM attributes before sending keys. A responsive review reports `restoration` after the second width. A changed or unavailable sample skips same-tab traversal. A matching sample cannot establish that all application state survived. Keep the two PNGs even when keyboard coverage is unavailable.
+
+## Read several groups or points
+
+Use `report` with a measurement ID, one instrument and up to six unique groups. For example, `{"measurementId":2,"instrument":"document","groups":["headings","landmarks","components","breakpoints"]}`. Each group has a separate row budget. Pass its `next` object to a single `report` call to continue. A large row can take the entire single-group page. When permitted, `screenshot {"fullPage":true,"index":false}` returns a new unindexed image of the current page in responsive profiles.
+
+Use `locate {"shotId":3,"points":[{"x":10,"y":22},{"x":85,"y":40}]}` for up to twelve PNG positions. Each result preserves input order and lists the three deepest bounds matches. Use a single point for all candidates. For live `inspect`, request `labels` on up to five refs from one shot or a selector with a limit of five. Trace queries still require one element.
+
+When the response grows, `compact` indicates that details have been dropped. `markersOnly` signals a shorter field list with marker identities. Use the linked report objects and inspect the refs to verify a finding. Large individual records may exceed a client's limit.
 
 ## Inspect responsive boundaries
 
@@ -39,11 +56,19 @@ Read `components.kinds` and list `report` with `instrument: "document"`, `group:
 2. Let the user open the component or perform a separately authorized interaction. Keep the same tab and viewport.
 3. Call `observe` with the old ref. This captures a fresh viewport PNG without sending input. Check `observation.status`, the source and current viewports and the new ref. Only `sameNode` confirms identity. A collapsed, offscreen or replaced node may yield `notIndexed`. Compare the old ref with the new shot ID and `fields: ["geometry","component"]` for the recorded changes. The first snapshot remains unchanged.
 
+### Exercise a known trigger
+
+Use `--review=interactive` only in a dedicated test tab with explicit permission for the chosen interactions. See [the local fixture](../examples/components.html). A normal `page_review` sends no input in this mode. Only this profile exposes `exercise`. It accepts a frozen trigger ref and one action. Typical requests are `{"ref":"s3e9","action":"hover"}` for a tooltip and `{"ref":"s3e14","action":"click","tabSteps":2}` for a dialog.
+
+The server checks the original node, trigger state, bounds, viewport and center hit before acting. It rejects form controls in forms, links, stale or covered triggers and unsupported actions. It checks again after moving the pointer. Application handlers may still change state, start navigation or remove the element. Never repeat an action automatically after an error.
+
+Read `observation.before`, `observation.after`, `interaction.focusBefore` and `focusAfter`. The PNG precedes optional Tab probes inside a native modal. Check `interaction.afterScreenshot` for up to five steps. Use the new `triggers` list for follow-ups. A panel's `outsideViewport`, `scrollOverflow`, `focusWithin` and `centerHit` help explain clipping or occlusion. A center hit cannot establish full visibility. When Chrome reports no observable page focus, the sequence stops at `focus-unobserved`. A missing active element does not establish that focus moved to background content. The tool leaves the resulting state in place.
+
 ## Follow an observation
 
 Pass `layout.items[].report` or `attention.items[].report` directly to `report`. The combination of measurement ID, instrument and row reads the original evidence with its group names, even outside the image. A row is local to a measurement. Omit group, offset and limit for this lookup. For pixels beyond the original screenshot, use the item's `recapture` arguments when present.
 
-The `presentation` sample highlights the smallest font size and lowest available solid-fill CSS contrast among sampled direct text owners with a positive hit. Use `inspect` with `typography`, `contrast` and `visibility` to verify the refs. These are sample extrema. The heading outline also reports upward jumps of more than one level in the first 128 AX headings under `document.headingJumps`. Check the surrounding sections before interpreting a jump.
+The `presentation` sample highlights the smallest font size and lowest available solid-fill CSS contrast among sampled direct text owners with a positive hit. Use `inspect` with `typography`, `contrast` and `visibility` to verify the refs. These are sample extrema. The normal-text minimum uses the same sample, excluding text at least 24 CSS px or bold text (weight 700 or more) at least 18⅔ CSS px. Check the original paint and text before judging contrast. The heading outline also reports upward jumps of more than one level in the first 128 AX headings under `document.headingJumps`. Check the surrounding sections before interpreting a jump.
 
 ### Document coverage and follow-up images
 
@@ -53,7 +78,7 @@ The `presentation` sample highlights the smallest font size and lowest available
 
 Pass `recapture` from an example or hint to `crop` only with permission to resize a disposable tab. For example, `{"shotId":5,"liveRow":216}` requests a **new** image around row 216 in the measurement paired with shot 5. The tool temporarily restores that view’s dimensions and device scale, captures up to 1280 × 720 CSS pixels and restores the current viewport and scroll. It can trigger application handlers. Only the full catalog and responsive profiles allow this. A geometry change during capture permits up to three attempts. Each attempt resolves the original node again. The node must still exist in the same document. A replacement at the same selector or location fails.
 
-Use the new `shotId`, `ref`, `observedAtMs` and `documentRect` (x, y, width, height in document CSS pixels). `contextOf` identifies the earlier observation. The node may have moved. No historical pixels are reconstructed. For frozen crops use a ref alone or a shot ID with a region.
+The response includes the target’s accessibility summary when available and marks its location on a copy. Use `read` for unmarked pixels. Use the new `shotId`, `ref`, `observedAtMs` and `documentRect` (x, y, width, height in document CSS pixels). `contextOf` identifies the earlier observation. The node may have moved. No historical pixels are reconstructed. For frozen crops use a ref alone or a shot ID with a region.
 
 `keyboard.stops` gives the role and focus-visible state where available. A stop has a `ref` only if its actual node was indexed in the original shot. The ref describes the element before focus traversal. The live layout may have changed.
 
@@ -71,7 +96,11 @@ For an overview measurement, call `report` with its `measurementId`, `instrument
 
 Each group stores the first 128 entries. Compare `observed` with `total` and check `truncated`. Names longer than 128 characters carry `nameTruncated`. A row link requires an identity match with the measurement. Indexed rows get a ref, other mapped rows can get recapture arguments on authorized profiles. After releasing the paired shot only the recorded semantics and row numbers remain. An unmapped AX node can still contribute its role, name and level.
 
-Overview also saves basic accessibility data for matched indexed entries in these groups, up to 64 named controls and a sample of fields, labels and blockers. Check `unavailable`. Live label readings can include `segments` when some text is clipped or its visibility is uncertain. When all runs are classified and a nonempty label remains, the comparison uses the rendered runs and reports `labelBasis: "rendered-segments"` in the overview. Supported clipping cases are `inset(50%)` and an empty legacy clip rectangle on absolute or fixed elements. Other uncertain clips, incomplete references and truncated readings remain unknown. A mismatch is a review prompt. Confirm which words were visible in the screenshot.
+Overview also saves basic accessibility data for matched indexed entries in these groups, up to 128 named controls with priority for non-links and a sample of fields, labels and blockers. Check `unavailable`. Live label readings can include `segments` when some text is clipped or its visibility is uncertain. When all runs are classified and a nonempty label remains, the comparison uses the rendered runs and reports `labelBasis: "rendered-segments"` in the overview. Supported clipping cases are `inset(50%)` and an empty legacy clip rectangle on absolute or fixed elements. Other uncertain clips, incomplete references and truncated readings remain unknown. A mismatch is a review prompt. Confirm which words were visible in the screenshot.
+
+The accessibility field distinguishes the author’s `domRole` from Chrome’s computed `role`. For ignored nodes, `ignoredReasons` lists up to twelve reason names supplied by Chrome. An empty list means no reason was supplied.
+
+The sample also reports unnamed landmarks and repeated combinations of role and name. An empty landmark name alone is not a failure. Unnamed controls with a matched measurement row include selector and rectangle. In `targetsCoverage`, check hit mismatch and spacing examples by ref. At most two offscreen fields receive an initial label comparison. Uncertain label comparisons can include text segments with visibility evidence.
 
 ## Follow an element
 

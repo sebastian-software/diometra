@@ -10,6 +10,9 @@ pub(super) fn summarize(d: &mut Value, groups: &Value, shot: &Shot, sid: u64, re
     if let Some(items) = groups["breakpoints"]["items"].as_array() {
         let edges = &groups["breakpoints"];
         let mut summary = json!({"observed":edges["observed"],"at":items.iter().take(6).map(|i|&i["at"]).collect::<Vec<_>>()});
+        if let Some(first) = items.first() {
+            summary["firstCondition"] = first["conditions"][0].clone();
+        }
         if resize && let Some(edge) = items.first() {
             summary["capture"] = json!({"measurementId":d["measurementId"],"at":edge["at"]});
         }
@@ -25,6 +28,27 @@ pub(super) fn summarize(d: &mut Value, groups: &Value, shot: &Shot, sid: u64, re
         }
         d["components"] = summary;
     }
+    if let Some(items) = groups["landmarks"]["items"].as_array() {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut repeated = 0;
+        let mut unnamed = 0;
+        for item in items {
+            if let Some(name) = item["name"].as_str()
+                && item["nameTruncated"] != true
+            {
+                if name.trim().is_empty() {
+                    unnamed += 1;
+                }
+                if !seen.insert((item["role"].as_str(), name.trim())) {
+                    repeated += 1;
+                }
+            }
+        }
+        if unnamed + repeated > 0 {
+            d["document"]["landmarkSample"] =
+                json!({"sampled":items.len(),"unnamed":unnamed,"repeatedRoleName":repeated});
+        }
+    }
     if let Some(items) = groups["headings"]["items"].as_array() {
         let mut jumps = items.windows(2).filter_map(|pair| {
             let from = pair[0]["level"].as_u64()?;
@@ -34,6 +58,53 @@ pub(super) fn summarize(d: &mut Value, groups: &Value, shot: &Shot, sid: u64, re
         if let Some((from, to, item)) = jumps.next() {
             d["document"]["headingJumps"] = json!({"sampled":items.len(),"count":1+jumps.count(),
                 "first":{"from":from,"to":to,"row":item["row"],"ref":reference(item)}});
+        }
+    }
+}
+
+pub(super) fn target_examples(
+    d: &mut Value,
+    m: &crate::measurement::Measurement,
+    shot: &Shot,
+    sid: u64,
+) {
+    let coverage = &mut d["layout"]["targetsCoverage"];
+    for (group, count) in [
+        ("hitMismatch", "hitMismatch"),
+        ("intersection", "intersectingTargets"),
+    ] {
+        if coverage[count].as_u64().unwrap_or(0) == 0 {
+            continue;
+        }
+        let q = crate::measurement::Query {
+            instrument: Some("targets".into()),
+            group: Some(group.into()),
+            limit: Some(4),
+            ..Default::default()
+        };
+        if let Ok(rows) = m.query_ordered(q, true) {
+            let examples = rows["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|row| {
+                    let el = shot.row_element(&row["id"])?;
+                    let mut ex = json!({"ref":format!("s{sid}e{el}"),"row":row["id"]});
+                    let peer = &row["facts"]["examples"][0];
+                    if group == "intersection" && peer.is_object() {
+                        ex["verticalGap"] = peer["spacing"]["verticalGap"].clone();
+                        ex["targetClearance"] = peer["targetClearance"].clone();
+                        if let Some(i) = shot.row_element(&peer["peer"]["id"]) {
+                            ex["peerRef"] = json!(format!("s{sid}e{i}"));
+                        }
+                    }
+                    Some(ex)
+                })
+                .take(2)
+                .collect::<Vec<_>>();
+            if !examples.is_empty() {
+                coverage[format!("{group}Examples")] = json!(examples);
+            }
         }
     }
 }
@@ -74,6 +145,48 @@ impl State {
         )
     }
 
+    pub(super) fn exercise(&mut self, a: &Value) -> Result<Value, String> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields, rename_all = "camelCase")]
+        struct Action {
+            r#ref: String,
+            action: String,
+            tab_steps: Option<u64>,
+        }
+        let act: Action = serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
+        if !matches!(act.action.as_str(), "click" | "hover")
+            || (a.get("tabSteps").is_some() && !matches!(act.tab_steps, Some(1..=5)))
+        {
+            return Err("use click or hover and optionally 1..5 Tab steps".into());
+        }
+        self.store.room()?;
+        let reference = json!(act.r#ref);
+        let (sid, index) = parse_ref(&reference)?;
+        let shot = self.store.shot(&json!(sid))?;
+        let trigger = shot
+            .component(index)
+            .ok_or("expected a recorded component")?;
+        if act.tab_steps.is_some()
+            && !(act.action == "click"
+                && (trigger["kind"] == "dialog-trigger" || trigger["popup"] == "dialog"))
+        {
+            return Err("tabSteps requires a dialog trigger".into());
+        }
+        let b = self.browser.as_mut().ok_or("missing browser")?;
+        let before = b.active_summary();
+        let point = b.exercise(shot, index, &act.action)?;
+        let mut reply = self
+            .observe(&json!({"ref":reference}))
+            .map_err(|e| format!("input sent, no stable follow-up, do not repeat: {e}"))?;
+        let b = self.browser.as_mut().unwrap();
+        reply["interaction"] = json!({"action":act.action,"point":point,"focusBefore":before,"focusAfter":b.active_summary()});
+        if let Some(steps) = act.tab_steps {
+            reply["interaction"]["afterScreenshot"] =
+                b.modal_tabs(self.store.shot(&reply["shotId"])?, steps);
+        }
+        Ok(reply)
+    }
+
     pub(super) fn observe(&mut self, a: &Value) -> Result<Value, String> {
         if a.as_object().map(|o| o.len()) != Some(1) {
             return Err("expected a single component ref".into());
@@ -102,6 +215,7 @@ impl State {
         }
         let id = self.store.insert(Record::Screenshot(shot))?;
         reply["shotId"] = json!(id);
+        reply["triggers"] = self.store.shot(&reply["shotId"])?.triggers(id);
         if let Some(i) = new {
             reply["observation"]["ref"] = json!(format!("s{id}e{i}"));
         }

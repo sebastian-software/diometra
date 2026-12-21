@@ -31,6 +31,7 @@ def trial(folder, skill, url):
     comparisons = set()
     batches = releases = released = recaptures = 0
     boundaries = component_reads = observations = 0
+    multi_groups = multi_points = isolated_paths = changed = full_images = 0
     for event in events:
         if event["error"]:
             continue
@@ -47,6 +48,22 @@ def trial(folder, skill, url):
         tool = event["name"]
         if data.get("keyboard", {}).get("attempted", 0) or (tool == "tab_order" and data.get("attempted", 0)):
             keyboard = True
+        if data.get("keyboard", {}).get("isolation") == "separate-target":
+            isolated_paths += 1
+            if any("ref" in stop for stop in data["keyboard"]["stops"]):
+                raise ValueError(f"Cross-target keyboard ref in {folder}")
+        changed += int(data.get("restoration") == "sample-changed")
+        if tool == "report" and len(event["args"].get("groups", [])) > 1:
+            if set(data["groups"]) != set(event["args"]["groups"]):
+                raise ValueError(f"Incomplete group batch in {folder}")
+            multi_groups += 1
+        if tool == "locate" and len(event["args"].get("points", [])) > 1:
+            if [r["point"] for r in data["items"]] != event["args"]["points"]:
+                raise ValueError(f"Incorrect locate ordering in {folder}")
+            multi_points += 1
+        if tool == "screenshot" and event["args"].get("fullPage") and any(
+                not i.get("oversize") for i in event.get("images", [])):
+            full_images += 1
         if tool == "boundary":
             at = event["args"]["at"]
             views = data["views"]
@@ -60,7 +77,8 @@ def trial(folder, skill, url):
             boundaries += int(all(not i.get("oversize") for i in images))
         if tool == "observe":
             observations += int(data["observation"]["status"] == "sameNode")
-        if ((tool == "report" and event["args"].get("group") == "components")
+        if ((tool == "report" and (event["args"].get("group") == "components"
+                                  or "components" in event["args"].get("groups", [])))
                 or (tool in ("inspect", "compare") and "component" in event["args"].get("fields", []))):
             component_reads += 1
         if tool == "compare":
@@ -87,6 +105,11 @@ def trial(folder, skill, url):
         "matchedPairs": len(comparisons),
         "batchCalls": batches,
         "recaptures": recaptures,
+        "multiGroupCalls": multi_groups,
+        "multiPointCalls": multi_points,
+        "isolatedPaths": isolated_paths,
+        "changedSamples": changed,
+        "fullImages": full_images,
         "boundaryPairs": boundaries,
         "componentQueries": component_reads,
         "matchedObservations": observations,

@@ -1,3 +1,4 @@
+mod batch;
 mod compact;
 mod compare;
 mod discovery;
@@ -59,10 +60,10 @@ fn tools() -> Value {
         tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Read optional numbered shot IDs separately.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set targets for pointer spacing and hit samples. Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"}}),json!([])),
-        tool("report","Pass a hint's report object directly for its exact row. Otherwise list groups or page a group's evidence. Overview document groups: headings, landmarks, unnamedControls, components, breakpoints. Overview target lists prioritize viewport rows, summarize samples and link one peer. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
+        tool("report","Pass a hint's report object directly for its exact row. Use groups for several lists at once. Follow groups[name].next with report. Otherwise list groups or page a group's evidence. Overview document groups: headings, landmarks, unnamedControls, components, breakpoints. Overview target lists prioritize viewport rows, summarize samples and link one peer. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"groups":{"type":"array","minItems":1,"maxItems":6,"uniqueItems":true,"items":string},"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
-        tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
-        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Both batch forms support live accessibility (no trace or labels). Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Contrast estimates plain sRGB text over a solid ancestor fill. Check status. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
+        tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass x and y for all hits or points for up to 12 coordinates with three deepest refs each.",json!({"shotId":rev,"x":coord,"y":coord,"points":{"type":"array","minItems":1,"maxItems":12,"items":{"type":"object","properties":{"x":coord,"y":coord},"required":["x","y"],"additionalProperties":false}}}),json!(["shotId"])),
+        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Live batches support accessibility and labels (up to 5 elements for labels). Trace requires one target. Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Contrast estimates plain sRGB text over a solid ancestor fill. Check status. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
         tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
         tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|component|css:[-_a-zA-Z0-9]+)$"}}}),json!(["shotId"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
@@ -212,11 +213,9 @@ impl State {
             serde_json::from_value(args["fields"].clone()).map_err(|_| "supply fields")?;
         visual::validate_fields(&fields)?;
         if (args.get("refs").is_some() || args.get("limit").is_some())
-            && fields.iter().any(|f| {
-                f.starts_with("trace:") || matches!(f.as_str(), "labels" | "labels:attention")
-            })
+            && fields.iter().any(|f| f.starts_with("trace:"))
         {
-            return Err("use one target for provenance or labels".into());
+            return Err("use one target for provenance".into());
         }
         if let Some(refs) = args.get("refs") {
             return self.inspect_refs(args, refs, &fields);
@@ -374,7 +373,8 @@ impl State {
             result.digest["keyboard"]["pathId"] = json!(self.store.insert(Record::TabOrder(path))?);
         }
         let shot = self.store.shot(&result.digest["shotId"])?;
-        if let Record::Measurement(_, groups) = self.store.get(&json!(mid))? {
+        if let Record::Measurement(m, groups) = self.store.get(&json!(mid))? {
+            discovery::target_examples(&mut result.digest, m, shot, sid);
             discovery::summarize(
                 &mut result.digest,
                 groups,
@@ -488,6 +488,9 @@ impl State {
         match name {
             "boundary" => return self.boundary(a),
             "observe" => return self.observe(a),
+            "exercise" if matches!(self.review_profile, Some(Review::Interactive)) => {
+                return self.exercise(a);
+            }
             "overview" => {
                 let opts = serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
                 return self.overview(opts);
@@ -562,6 +565,13 @@ impl State {
                     shot.meta["contextOf"] = json!({"shotId":a["shotId"],"measurementId":source.meta["measurementId"],
                         "row":row,"observedAtMs":source.meta["observedAtMs"]});
                     let mut reply = shot.meta.clone();
+                    let i = reply["element"].as_u64().ok_or("missing row element")? as usize;
+                    if let Ok(png) = shot.marked(&[i]) {
+                        reply["pngBase64"] = json!(png);
+                        reply["marker"] = json!(1);
+                    }
+                    reply["accessibility"] =
+                        shot.frozen(i, &["accessibility".into()])?["data"]["accessibility"].clone();
                     let sid = self.store.insert(Record::Screenshot(shot))?;
                     reply["shotId"] = json!(sid);
                     reply["ref"] = json!(format!("s{sid}e{}", reply["element"]));
@@ -693,6 +703,7 @@ impl State {
                     .insert(Record::Measurement(Box::new(m), Value::Null))?;
                 return Ok(json!({"measurementId":id,"summary":summary}));
             }
+            "report" if a.get("groups").is_some() => return self.reports(a),
             "report" => {
                 let Record::Measurement(m, groups) = self.store.get(&a["measurementId"])? else {
                     return Err("expected measurementId".into());
@@ -737,23 +748,17 @@ impl State {
                 return Ok(result);
             }
             "screenshot" => {
+                if self.review_profile.is_some() && a != &json!({"fullPage":true,"index":false}) {
+                    return Err(
+                        "review screenshots require fullPage=true and index=false only".into(),
+                    );
+                }
                 let shot = self.connect()?.screenshot(a)?;
                 let mut reply = shot.meta.clone();
                 reply["shotId"] = json!(self.store.insert(Record::Screenshot(shot))?);
                 return Ok(reply);
             }
-            "locate" => {
-                let number = |k: &str| a[k].as_f64().ok_or("expected PNG pixel coordinates");
-                let mut r = self
-                    .store
-                    .shot(&a["shotId"])?
-                    .locate(number("x")?, number("y")?)?;
-                r["shotId"] = a["shotId"].clone();
-                for hit in r["candidates"].as_array_mut().unwrap() {
-                    hit["ref"] = json!(format!("s{}e{}", a["shotId"], hit["element"]));
-                }
-                return Ok(r);
-            }
+            "locate" => return self.locate(a),
             "inspect" => {
                 let mut response = self.inspect(a)?;
                 response["query"] = a.clone();
@@ -913,13 +918,24 @@ impl State {
                     }
                     Ok(mut v) => {
                         compact::page(params["name"].as_str().unwrap_or(""), &args, &mut v);
-                        let image = if v["schema"] == "diometra.crop/1"
+                        let image = if v["source"] == "liveRow"
+                            || v["schema"] == "diometra.crop/1"
                             || v["schema"] == "diometra.overview/1"
                         {
                             v.as_object_mut().and_then(|o| o.remove("pngBase64"))
                         } else {
                             None
                         };
+                        if v["schema"] == "diometra.overview/1" && v.to_string().len() > 6450 {
+                            page_review::compact_view(&mut v);
+                            if v.to_string().len() > 6450 {
+                                page_review::compact_examples(&mut v);
+                                page_review::compact_repeated(&mut v);
+                            }
+                            if v.to_string().len() > 6450 {
+                                page_review::compact_markers(&mut v);
+                            }
+                        }
                         let mut content = vec![json!({"type":"text","text":v.to_string()})];
                         if let Some(png) = image {
                             content.push(json!({"type":"image","mimeType":"image/png","data":png}))
@@ -981,6 +997,56 @@ pub fn run(
 mod snapshot_tests {
     use super::*;
     #[test]
+    fn only_interactive_profile_accepts_component_input() {
+        for mode in [
+            None,
+            Some(Review::Observe),
+            Some(Review::Keyboard),
+            Some(Review::Responsive),
+            Some(Review::ResponsiveKeyboard),
+            Some(Review::Interactive),
+        ] {
+            let mut s = State {
+                review_profile: mode,
+                ..State::default()
+            };
+            let catalog = s.available();
+            let active = matches!(mode, Some(Review::Interactive));
+            assert_eq!(
+                catalog["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t["name"] == "exercise"),
+                active
+            );
+            let error = s
+                .tool("exercise", &json!({"ref":"s1e1","action":"click"}))
+                .unwrap_err();
+            assert_eq!(error.contains("released record"), active);
+            assert!(s.browser.is_none());
+        }
+    }
+
+    #[test]
+    fn interactive_input_rejects_extra_actions_before_contacting_chrome() {
+        let mut s = State {
+            review_profile: Some(Review::Interactive),
+            ..State::default()
+        };
+        for args in [
+            json!({"ref":"s1e2","action":"click","tabSteps":6}),
+            json!({"ref":"s1e2","action":"submit"}),
+            json!({"ref":"s1e2","action":"hover","selector":"button"}),
+            json!({"ref":"s1e2","action":"click","tabSteps":null}),
+        ] {
+            let error = s.tool("exercise", &args).unwrap_err();
+            assert!(!error.contains("released record"));
+        }
+        assert!(s.browser.is_none());
+    }
+
+    #[test]
     fn review_profile_limits_calls_and_reserves_before_interaction() {
         let mut state = State {
             review_profile: Some(Review::ResponsiveKeyboard),
@@ -988,7 +1054,7 @@ mod snapshot_tests {
         };
         let list = state.available();
         let tools = list["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 11);
+        assert_eq!(tools.len(), 12);
         for mode in [Review::Observe, Review::Keyboard] {
             let mut passive = State {
                 review_profile: Some(mode),

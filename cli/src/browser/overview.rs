@@ -48,7 +48,7 @@ pub struct Overview {
     pub document_groups: Value,
 }
 
-fn short(value: &Value) -> Value {
+pub(super) fn short(value: &Value) -> Value {
     match value.as_str() {
         Some(s) if s.chars().count() > 80 => {
             json!(format!("{}…", s.chars().take(80).collect::<String>()))
@@ -107,7 +107,7 @@ pub fn keyboard(path: &Value) -> Value {
         })
         .collect();
     json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
-        "stops":stops,"attention":path["attention"]})
+        "stops":stops,"attention":path["attention"],"isolation":path["isolation"],"reason":path["reason"]})
 }
 
 pub fn link_stops(keyboard: &mut Value, sid: u64) {
@@ -148,6 +148,16 @@ impl Browser {
                         .as_array()
                         .and_then(|list| list.iter().find(|c| c["kind"] == "label"))
                     {
+                        if matches!(
+                            field["labelComparison"].as_str(),
+                            Some("mismatch" | "unknown")
+                        ) && let Some(parts) = label["segments"].as_array()
+                        {
+                            field["segments"]=json!(parts.iter().take(6).map(|p|json!({"text":short(&p["text"]),"visibility":p["visibility"]})).collect::<Vec<_>>());
+                            if parts.len() > 6 {
+                                field["segmentsOmitted"] = json!(parts.len() - 6);
+                            }
+                        }
                         field["associatedLabel"] =
                             json!({"text":short(&label["text"]),"visibility":label["visibility"]});
                     }
@@ -191,7 +201,20 @@ impl Browser {
             .unwrap_or_else(|_| (json!({"status":"unavailable"}), Value::Null));
         digest["document"] = document;
         self.discover(&shot, &mut document_groups);
-        digest["fields"] = self.field_overview(&shot, if opts.compact { 2 } else { 6 });
+        for item in document_groups["unnamedControls"]["items"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(r) = item["row"]
+                .as_u64()
+                .and_then(|id| measurement.row_reference(id as usize))
+            {
+                item["selector"] = r["selector"].clone();
+                item["rect"] = r["rect"].clone();
+            }
+        }
+        digest["fields"] = self.field_overview(&shot, if opts.compact { 5 } else { 6 });
         let mut path = None;
         if let Some(steps) = opts.tab_steps {
             let options = tab_order::Options {
@@ -200,8 +223,8 @@ impl Browser {
                 attention: true,
                 annotate: false,
             };
-            match self.tab_order_for(&options, Some(&shot)) {
-                Ok((data, _)) => {
+            match self.review_tabs(&options, &shot) {
+                Ok(data) => {
                     digest["keyboard"] = keyboard(&data);
                     path = Some(data);
                 }

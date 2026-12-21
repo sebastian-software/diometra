@@ -178,6 +178,21 @@ impl Shot {
         }
     }
 
+    pub fn triggers(&self, sid: u64) -> Value {
+        let triggers = self
+            .boxes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| {
+                let kind = b["component"]["kind"].as_str()?;
+                (kind == "disclosure" || kind.ends_with("-trigger"))
+                    .then(|| json!({"kind":kind,"ref":format!("s{sid}e{i}")}))
+            })
+            .take(12)
+            .collect::<Vec<_>>();
+        json!(triggers)
+    }
+
     pub fn component(&self, index: usize) -> Option<&Value> {
         self.boxes.get(index)?.get("component")
     }
@@ -187,6 +202,7 @@ impl Shot {
         let mut sampled = 0;
         let mut smallest = f64::INFINITY;
         let mut lowest = f64::INFINITY;
+        let mut normal = f64::INFINITY;
         let mut summary = json!({});
         for (i, b) in self.boxes.iter().enumerate() {
             let v = &b["visibility"];
@@ -215,8 +231,20 @@ impl Shot {
                     .as_u64()
                     .and_then(|n| self.styles.get(n as usize))
                     && let Some(ratio) = style["contrast"]["ratio"].as_f64()
-                    && ratio < lowest
                 {
+                    let weight = run["fontWeight"]
+                        .as_str()
+                        .and_then(|s| s.parse::<u16>().ok());
+                    if size < 24.
+                        && (size < 56. / 3. || weight.is_some_and(|w| w < 700))
+                        && ratio < normal
+                    {
+                        normal = ratio;
+                        summary["lowestNormalTextContrast"] = json!({"ref":format!("s{sid}e{i}"),"px":size,"ratio":(ratio*100.).round()/100.});
+                    }
+                    if ratio >= lowest {
+                        continue;
+                    }
                     lowest = ratio;
                     summary["lowestCssContrast"] =
                         json!({"ref":format!("s{sid}e{i}"),"ratio":(ratio*100.).round()/100.});
@@ -791,7 +819,13 @@ impl Browser {
         }
         let fonts = fields.iter().any(|f| f == "fonts");
         let accessibility = fields.iter().any(|f| f == "accessibility");
-        if (fonts || accessibility) && count > 0 {
+        let labels = fields
+            .iter()
+            .any(|f| matches!(f.as_str(), "labels" | "labels:attention"));
+        if labels && count > 5 {
+            return Err("live labels support up to five targets per batch".into());
+        }
+        if (fonts || accessibility || labels) && count > 0 {
             self.call("DOM.getDocument", json!({"depth":0}))?;
             let properties = self.call(
                 "Runtime.getProperties",
@@ -807,21 +841,32 @@ impl Browser {
                     *request = json!({"objectId":property["value"]["objectId"]});
                 }
             }
-            let ids = self.batch("DOM.requestNode", requests)?;
-            if fonts {
-                let fonts = self.batch("CSS.getPlatformFontsForNode", ids.clone())?;
-                for (item, mut f) in items.iter_mut().zip(fonts) {
-                    item["fonts"] = f["fonts"].take()
+            // Reuse the single-target path, including the second label sample
+            // surrounding the AX read. All handles belong to the list group.
+            if labels {
+                for (item, request) in items.iter_mut().zip(&requests) {
+                    *item = self.measure(
+                        request["objectId"].as_str().ok_or("missing label target")?,
+                        fields,
+                    )?;
                 }
-            }
-            if accessibility {
-                let requests = ids
-                    .into_iter()
-                    .map(|n| json!({"nodeId":n["nodeId"],"fetchRelatives":false}))
-                    .collect();
-                let trees = self.batch("Accessibility.getPartialAXTree", requests)?;
-                for (item, tree) in items.iter_mut().zip(trees) {
-                    item["accessibility"] = Self::ax_summary(&tree["nodes"][0]);
+            } else {
+                let ids = self.batch("DOM.requestNode", requests)?;
+                if fonts {
+                    let fonts = self.batch("CSS.getPlatformFontsForNode", ids.clone())?;
+                    for (item, mut f) in items.iter_mut().zip(fonts) {
+                        item["fonts"] = f["fonts"].take()
+                    }
+                }
+                if accessibility {
+                    let requests = ids
+                        .into_iter()
+                        .map(|n| json!({"nodeId":n["nodeId"],"fetchRelatives":false}))
+                        .collect();
+                    let trees = self.batch("Accessibility.getPartialAXTree", requests)?;
+                    for (item, tree) in items.iter_mut().zip(trees) {
+                        Self::save_ax(item, &tree["nodes"][0]);
+                    }
                 }
             }
             if self.on_array(
@@ -837,13 +882,29 @@ impl Browser {
         Ok(data)
     }
 
-    fn ax_summary(a: &Value) -> Value {
+    fn save_ax(item: &mut Value, a: &Value) {
         let mut v =
             json!({"name":a["name"]["value"],"role":a["role"]["value"],"ignored":a["ignored"]});
         if a["role"]["value"] == "heading" {
             v["level"] = json!(super::hierarchy::level(a));
         }
-        v
+        v["domRole"] = item
+            .as_object_mut()
+            .unwrap()
+            .remove("domRole")
+            .unwrap_or(Value::Null);
+        if a["ignored"] == true {
+            v["ignoredReasons"] = json!(
+                a["ignoredReasons"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|reason| reason["name"].as_str())
+                    .take(12)
+                    .collect::<Vec<_>>()
+            );
+        }
+        item["accessibility"] = v;
     }
 
     fn measure(&mut self, object: &str, fields: &[String]) -> Answer {
@@ -882,7 +943,7 @@ impl Browser {
                     measured["labels"] = super::labels::finish(first, a, wants("labels:attention"));
                 }
                 if wants("accessibility") {
-                    measured["accessibility"] = Self::ax_summary(a);
+                    Self::save_ax(&mut measured, a);
                 }
             }
             if !traces.is_empty() {

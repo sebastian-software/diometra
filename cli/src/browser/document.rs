@@ -126,17 +126,21 @@ impl Browser {
                 .iter()
                 .map(|r| json!({"objectId":r["object"]["objectId"]}))
                 .collect::<Vec<_>>();
-            let reply=self.call("Runtime.callFunctionOn",json!({
-                "objectId":shot.object,"arguments":args,"returnByValue":true,
-                "functionDeclaration":r#"function(...nodes){
-                    const rows=new Map()
+            let reply = self.call(
+                "Runtime.callFunctionOn",
+                json!({
+                    "objectId":shot.object,"arguments":args,"returnByValue":true,
+                    "functionDeclaration":r#"function(...nodes){
+                    const rows=new Map(),index=new Map()
+                    this.refs.forEach((weak,i)=>{const el=weak.deref();if(el)index.set(el,i)})
                     this.rowRefs.forEach((weak,i)=>{const el=weak.deref();if(el)rows.set(el,i)})
                     return nodes.map(el=>{
-                        if(!el?.isConnected || el.ownerDocument!==document || !rows.has(el))return null
-                        return {row:rows.get(el),tag:el.localName}
+                        if(!el?.isConnected || el.ownerDocument!==document)return null
+                        return {row:rows.get(el),element:index.get(el),tag:el.localName,domRole:el.getAttribute('role')?.slice(0,128) ?? null}
                     })
                 }"#
-            }))?;
+                }),
+            )?;
             let mut mapped = json!({});
             for (slot, item) in slots
                 .into_iter()
@@ -160,12 +164,16 @@ impl Browser {
         let mut groups = json!({});
         let ordered = ax_order(nodes);
         for group in ["unnamedControls", "landmarks", "headings", "namedControls"] {
-            let selected = ordered
+            let mut selected = ordered
                 .iter()
                 .copied()
                 .filter(|n| ax_group(n) == Some(group))
-                .take(if group == "namedControls" { 64 } else { 128 })
                 .collect::<Vec<_>>();
+            if group == "namedControls" {
+                // A long navigation list should not crowd out focusable widgets.
+                selected.sort_by_key(|n| n["role"]["value"] == "link");
+            }
+            selected.truncate(128);
             let mut items = Vec::new();
             for chunk in selected.chunks(64) {
                 let locations = self.ax_locations(shot, chunk).unwrap_or_default();
@@ -182,9 +190,10 @@ impl Browser {
                     }
                     let loc = &locations[i.to_string()];
                     if loc.is_object() {
-                        if let Some(el) = shot.row_element(&loc["row"]) {
+                        if let Some(el) = loc["element"].as_u64().map(|n| n as usize) {
                             let mut ax = item.clone();
                             ax["ignored"] = json!(false);
+                            ax["domRole"] = loc["domRole"].clone();
                             shot.freeze_accessibility(el, ax);
                         }
                         item["row"] = loc["row"].clone();
@@ -221,8 +230,11 @@ impl Browser {
             };
             if let Ok(value) = self.inspect(
                 Target::Row(shot.object.clone(), row as usize),
-                &["accessibility".into()],
+                &["accessibility".into(), "labels".into()],
             ) {
+                item["labelComparison"] = value["labels"]["comparison"]["status"].clone();
+                item["visibleLabel"] =
+                    super::overview::short(&value["labels"]["comparison"]["text"]);
                 let ax = &value["accessibility"];
                 item["role"] = ax["role"].clone();
                 item["nameStatus"] = json!(match ax["name"].as_str() {

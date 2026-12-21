@@ -91,15 +91,46 @@
   const first = sample()
   // Indexed component signals travel with the exact boxes checked at capture.
   // Keep weak keys so a retained shot cannot pin detached controls.
-  const components=new WeakMap()
+  const components=new WeakMap(),triggers=new WeakMap()
+  function triggerKey(el) {
+    const r=el.getBoundingClientRect()
+    return JSON.stringify([innerWidth,innerHeight,scrollX,scrollY,devicePixelRatio,
+      r.x,r.y,r.width,r.height,el.textContent?.slice(0,256),
+      ...['aria-label','aria-controls','aria-describedby','command','commandfor','popovertarget','type']
+        .map(k=>el.getAttribute(k)),inspect.call(el,['component']).component])
+  }
   first.refs.forEach((weak,i)=>{
     const el=weak.deref()
-    if (el) components.set(el,first.data.boxes[i].component || null)
+    if (el) {
+      const component=first.data.boxes[i].component
+      components.set(el,component || null)
+      if (component) triggers.set(el,triggerKey(el))
+    }
   })
-  return {refs:first.refs,components,data:first.data,check() {
+  // Keep the baseline inside Chrome. It contains no strong DOM references.
+  // A restored viewport alone does not mean that the original UI survived.
+  function state(frame) {
+    return JSON.stringify([frame.data.viewport,frame.data.dpr,frame.refs.map((ref,i)=>{
+      const el=ref.deref()
+      if (!el) return null
+      const box=frame.data.boxes[i]
+      return [box.rect,box.component,el.matches(':focus'),el.tabIndex,
+        ...['role','aria-label','aria-labelledby','aria-hidden','aria-disabled','inert','disabled','aria-controls','commandfor','command','popovertarget','type']
+          .map(k=>el.getAttribute(k))]
+    })])
+  }
+  const baseline=state(first)
+  const sameNodes=last=>first.refs.length===last.refs.length &&
+    first.refs.every((r,i)=>r.deref()===last.refs[i].deref())
+  return {refs:first.refs,components,data:first.data,
+    sameTrigger(el){return triggers.has(el) && triggers.get(el)===triggerKey(el)},
+    restored(){
+      const now=sample()
+      return sameNodes(now) && baseline===state(now)
+    },
+    check() {
     const last = sample()
-    const stable = first.refs.length === last.refs.length &&
-      first.refs.every((r,i) => r.deref() === last.refs[i].deref()) &&
+    const stable = sameNodes(last) && baseline===state(last) &&
       JSON.stringify(first.data) === JSON.stringify(last.data)
     // Rust owns the frozen data now. Keep only weak references for live queries.
     this.data = first.data = null

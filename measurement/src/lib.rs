@@ -160,6 +160,10 @@ impl Measurement {
         summary
     }
 
+    pub fn row_reference(&self, id: usize) -> Option<Value> {
+        self.snapshot.rows.get(id).map(|_| self.reference(id))
+    }
+
     fn reference(&self, id: usize) -> Value {
         let row = &self.snapshot.rows[id];
         json!({"id":id,"selector":row.selector,"rect":row.rect})

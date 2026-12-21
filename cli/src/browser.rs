@@ -1,8 +1,10 @@
 //! A single attached tab. No navigation or process management.
 mod discovery;
 mod document;
+mod exercise;
 mod hierarchy;
 mod interaction;
+mod isolation;
 mod labels;
 pub mod overview;
 mod page;
