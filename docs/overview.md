@@ -54,7 +54,7 @@ Check `mediaMatches` per view against `conditions` in order. `mediaChanged` desc
 
 ### Find boxes beyond the page edge
 
-When the root scroll width exceeds its client width, an indexed screenshot includes `overflowX`. Check `items` in descending order of `excess`. Each `rect` uses document CSS pixels, even for an element outside the screenshot. Only indexed elements have a `ref`. The `side` follows the root writing direction for horizontal layouts. Measurements use the document origin, independent of horizontal scroll.
+When the root scroll width exceeds its client width, an indexed screenshot includes `overflowX`. Use `overflowX.clientWidth` for the available width. A classic scrollbar can reduce it below the viewport width. Check `items` in descending order of `excess`. Each `rect` uses document CSS pixels, even for an element outside the screenshot. Only indexed elements have a `ref`. The `side` follows the root writing direction for horizontal layouts. Measurements use the document origin, independent of horizontal scroll.
 
 The scan checks up to 512 protruding boxes in DOM order, including open shadow roots. `observed` counts all protruding boxes and `limited` flags a partial scan. `excluded` counts skipped fixed boxes and descendants of fixed or horizontally clipped containers in the sample. Rust keeps boxes that extend beyond their composed ancestors after rounding to CSS pixels. It reports up to three examples. `matchesEdge` indicates agreement with the root overflow distance. A box can align with the edge by coincidence. Positioned descendants can escape clipping, and pseudo-elements, text fragments and closed roots can contribute overflow without a matching box.
 

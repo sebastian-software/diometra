@@ -121,7 +121,7 @@
           ...(c.transform!=='none' && {transform:c.transform.slice(0,96)}),
           ...(c.whiteSpace==='nowrap' && {whiteSpace:c.whiteSpace})})
       }
-      overflow={side:rtl?'left':'right',observed,excluded,limited:observed>overhangs.length,samples}
+      overflow={clientWidth,side:rtl?'left':'right',observed,excluded,limited:observed>overhangs.length,samples}
     }
     return {refs, data:{clip,viewport,dpr:devicePixelRatio,overflowX,overflow,boxes,styles}}
   }

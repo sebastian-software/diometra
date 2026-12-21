@@ -47,7 +47,7 @@ def outliers(page):
         m.tool("release",id=desktop["shotId"])
         assert "ref" not in m.tool("report",**args)["items"][0]
 
-    page.write_text("""<!doctype html><style>body{margin:0}</style><h1>Shadow</h1>
+    page.write_text("""<!doctype html><style>body{margin:0}html{scrollbar-gutter:stable}x-list{display:block}</style><h1>Shadow</h1>
         <div style="height:1300px"></div><x-list></x-list><script>
         document.querySelector("x-list").attachShadow({mode:"open"}).innerHTML =
           '<div style="width:955px;height:10px"></div>'
@@ -55,7 +55,11 @@ def outliers(page):
     with session(page.as_uri(),width=900,review="--review"):
         view, = m.tool("page_review")["views"]
         scan = view["overflowX"]
-        assert scan["matchesEdge"] and view["overflowXPx"] == 55, scan
+        # Classic scrollbars reduce clientWidth. Overlay scrollbars do not.
+        assert 0 < scan["clientWidth"] <= view["viewport"]["width"]
+        expected = 955 - scan["clientWidth"]
+        assert scan["matchesEdge"] and view["overflowXPx"] == expected, scan
+        assert scan["items"][0]["excess"] == expected, scan
         assert scan["items"][0]["rect"]["y"] > 1000 and "ref" not in scan["items"][0]
 
 
