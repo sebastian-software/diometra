@@ -1,0 +1,359 @@
+//! Document semantics and bounded follow-up captures for a paired view.
+use super::{
+    visual::{Shot, Target},
+    *,
+};
+
+const FIELD_BOXES: &str = r#"function(){
+  let total=0, outside=0
+  const examples=[]
+  this.rowRefs.forEach((weak,row)=>{
+    const el=weak.deref()
+    if(!el?.isConnected || !el.matches('input,textarea,select,[role="textbox"],[role="combobox"],[role="searchbox"]'))return
+    const r=el.getBoundingClientRect()
+    if(!r.width || !r.height || getComputedStyle(el).visibility!=='visible')return
+    total++
+    if(r.bottom<=0 || r.right<=0 || r.top>=innerHeight || r.left>=innerWidth){
+      outside++
+      if(examples.length<2)examples.push({row,tag:el.localName})
+    }
+  })
+  return {total,outside,examples}
+}"#;
+
+const ROW_CONTEXT: &str = r#"function(row){
+  const el=this.rowRefs[row]?.deref()
+  if (!el?.isConnected || el.ownerDocument!==document || !el.checkVisibility({visibilityProperty:true,opacityProperty:true})) return null
+  const r=el.getBoundingClientRect()
+  const doc=document.documentElement
+  const x=r.left+scrollX,y=r.top+scrollY
+  const w=Math.min(1280,innerWidth),h=Math.min(720,innerHeight)
+  const maxX=Math.max(innerWidth,doc.scrollWidth),maxY=Math.max(innerHeight,doc.scrollHeight)
+  if(!r.width || !r.height || x+r.width<=0 || y+r.height<=0 || x>=maxX || y>=maxY)return null
+  const left=Math.max(0,Math.min(maxX-w,Math.floor(x+r.width/2-w/2)))
+  const top=Math.max(0,Math.min(maxY-h,Math.floor(y+Math.min(r.height,h/2)/2-h/2)))
+  return {region:{x:left-scrollX,y:top-scrollY,width:w,height:h},rect:[x,y,r.width,r.height]}
+}"#;
+
+fn ax_group(node: &Value) -> Option<&'static str> {
+    if node["ignored"] != false {
+        return None;
+    }
+    match node["role"]["value"].as_str()? {
+        "heading" => Some("headings"),
+        "banner" | "complementary" | "contentinfo" | "form" | "main" | "navigation" | "region"
+        | "search" => Some("landmarks"),
+        "button" | "link" | "textbox" | "searchbox" | "checkbox" | "switch" | "combobox"
+        | "listbox" | "radio" | "slider" | "spinbutton" | "tab" | "menuitem"
+        | "menuitemcheckbox" | "menuitemradio" | "treeitem" | "DisclosureTriangle"
+        | "toggleButton" => Some(match node["name"]["value"].as_str() {
+            Some(name) if name.trim().is_empty() => "unnamedControls",
+            None => "unknownNames",
+            _ => "namedControls",
+        }),
+        _ => None,
+    }
+}
+
+// CDP can serialize siblings before earlier siblings' descendants. Walk
+// childIds in order, including ignored containers with exposed descendants.
+fn ax_order(nodes: &[Value]) -> Vec<&Value> {
+    use std::collections::{HashMap, HashSet};
+    let by_id: HashMap<_, _> = nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(i, n)| Some((n["nodeId"].as_str()?, i)))
+        .collect();
+    let mut order = Vec::with_capacity(nodes.len());
+    let mut seen = HashSet::new();
+    let mut stack = Vec::new();
+    // Disconnected subtrees still contribute to counts and lists.
+    let roots = (0..nodes.len()).filter(|&i| {
+        nodes[i]["parentId"]
+            .as_str()
+            .is_none_or(|id| !by_id.contains_key(id))
+    });
+    for root in roots.chain(0..nodes.len()) {
+        stack.push(root);
+        while let Some(i) = stack.pop() {
+            if !seen.insert(i) {
+                continue;
+            }
+            let node = &nodes[i];
+            order.push(node);
+            if let Some(children) = node["childIds"].as_array() {
+                stack.extend(
+                    children
+                        .iter()
+                        .rev()
+                        .filter_map(|v| by_id.get(v.as_str()?).copied()),
+                );
+            }
+        }
+    }
+    order
+}
+
+fn ax_summary(nodes: &[Value]) -> Value {
+    let mut counts =
+        json!({"headings":0,"landmarks":0,"controls":0,"unnamedControls":0,"unknownNames":0});
+    for group in nodes.iter().filter_map(ax_group) {
+        if matches!(group, "namedControls" | "unknownNames" | "unnamedControls") {
+            counts["controls"] = json!(counts["controls"].as_u64().unwrap() + 1);
+        }
+        if group != "namedControls" {
+            counts[group] = json!(counts[group].as_u64().unwrap() + 1);
+        }
+    }
+    counts
+}
+
+impl Browser {
+    // Resolve bounded AX samples in batches, never matching by text or position.
+    fn ax_locations(&mut self, shot: &Shot, nodes: &[&Value]) -> Answer {
+        let group = format!("diometra-ax-{}", self.id);
+        let mut inputs = Vec::new();
+        let mut slots = Vec::new();
+        for (i, node) in nodes.iter().enumerate() {
+            if let Some(id) = node["backendDOMNodeId"].as_u64() {
+                slots.push(i);
+                inputs.push(json!({"backendNodeId":id,"objectGroup":group}));
+            }
+        }
+        let result = (|| {
+            let handles = self.batch("DOM.resolveNode", inputs)?;
+            let args = handles
+                .iter()
+                .map(|r| json!({"objectId":r["object"]["objectId"]}))
+                .collect::<Vec<_>>();
+            let reply=self.call("Runtime.callFunctionOn",json!({
+                "objectId":shot.object,"arguments":args,"returnByValue":true,
+                "functionDeclaration":r#"function(...nodes){
+                    const rows=new Map()
+                    this.rowRefs.forEach((weak,i)=>{const el=weak.deref();if(el)rows.set(el,i)})
+                    return nodes.map(el=>{
+                        if(!el?.isConnected || el.ownerDocument!==document || !rows.has(el))return null
+                        return {row:rows.get(el),tag:el.localName}
+                    })
+                }"#
+            }))?;
+            let mut mapped = json!({});
+            for (slot, item) in slots
+                .into_iter()
+                .zip(reply["result"]["value"].as_array().into_iter().flatten())
+            {
+                mapped[slot.to_string()] = item.clone();
+            }
+            Ok(mapped)
+        })();
+        let _ = self.call("Runtime.releaseObjectGroup", json!({"objectGroup":group}));
+        result
+    }
+
+    pub(super) fn document_summary(&mut self, shot: &mut Shot) -> Result<(Value, Value), String> {
+        let tree = self.call("Accessibility.getFullAXTree", json!({}))?;
+        let nodes = tree["nodes"]
+            .as_array()
+            .filter(|v| !v.is_empty())
+            .ok_or("missing accessibility tree")?;
+        let mut summary = ax_summary(nodes);
+        let mut groups = json!({});
+        let ordered = ax_order(nodes);
+        for group in ["unnamedControls", "landmarks", "headings", "namedControls"] {
+            let selected = ordered
+                .iter()
+                .copied()
+                .filter(|n| ax_group(n) == Some(group))
+                .take(if group == "namedControls" { 64 } else { 128 })
+                .collect::<Vec<_>>();
+            let mut items = Vec::new();
+            for chunk in selected.chunks(64) {
+                let locations = self.ax_locations(shot, chunk).unwrap_or_default();
+                for (i, n) in chunk.iter().enumerate() {
+                    let mut item = json!({"role":n["role"]["value"],"name":null});
+                    if let Some(name) = n["name"]["value"].as_str() {
+                        item["name"] = json!(name.chars().take(128).collect::<String>());
+                        if name.chars().nth(128).is_some() {
+                            item["nameTruncated"] = json!(true);
+                        }
+                    }
+                    if let Some(level) = hierarchy::level(n) {
+                        item["level"] = json!(level);
+                    }
+                    let loc = &locations[i.to_string()];
+                    if loc.is_object() {
+                        if let Some(el) = shot.row_element(&loc["row"]) {
+                            let mut ax = item.clone();
+                            ax["ignored"] = json!(false);
+                            shot.freeze_accessibility(el, ax);
+                        }
+                        item["row"] = loc["row"].clone();
+                        item["tag"] = loc["tag"].clone();
+                    }
+                    if group != "namedControls" {
+                        items.push(item);
+                    }
+                }
+            }
+            if group == "unnamedControls" && !items.is_empty() {
+                summary["unnamedExamples"] = json!(
+                    items
+                        .iter()
+                        .filter(|v| v["row"].is_number())
+                        .take(3)
+                        .map(|v| json!({"role":v["role"],"tag":v["tag"],"row":v["row"]}))
+                        .collect::<Vec<_>>()
+                );
+            }
+            if group != "namedControls" {
+                groups[group] = json!({"observed":summary[group],"items":items});
+            }
+        }
+        summary["scope"] = json!("main-document");
+        // DOM box coverage differs from AX exposure. Join by row node identity.
+        let mut fields = self.on_array(&shot.object, FIELD_BOXES, Value::Null)?;
+        for item in fields["examples"]
+            .as_array_mut()
+            .ok_or("missing field samples")?
+        {
+            let Some(row) = item["row"].as_u64() else {
+                continue;
+            };
+            if let Ok(value) = self.inspect(
+                Target::Row(shot.object.clone(), row as usize),
+                &["accessibility".into()],
+            ) {
+                let ax = &value["accessibility"];
+                item["role"] = ax["role"].clone();
+                item["nameStatus"] = json!(match ax["name"].as_str() {
+                    _ if ax["ignored"] == true => "ignored",
+                    Some(s) if s.trim().is_empty() => "empty",
+                    Some(_) => "present",
+                    None => "unknown",
+                });
+            }
+        }
+        if !shot.is_current_document(self) {
+            return Err("document changed".into());
+        }
+        summary["fieldBoxes"] = fields;
+        Ok((summary, groups))
+    }
+
+    // Only the original DOM node can identify a row after a resize. A selector
+    // or a new row at the same ordinal may refer to a replacement.
+    pub(crate) fn recapture_row(&mut self, source: &Shot, row: usize) -> Result<Shot, String> {
+        if source.meta["measurementId"].is_null()
+            || row >= source.rows.len()
+            || !source.is_current_document(self)
+        {
+            return Err("need a current paired view and its measurement row".into());
+        }
+        let v = &source.meta["viewport"];
+        let mut output = None;
+        let result = self.with_viewports(|browser| {
+            browser.resize(
+                v["width"].as_f64().ok_or("width")? as u32,
+                v["height"].as_f64().ok_or("height")? as u32,
+                source.meta["dpr"].as_f64().ok_or("device scale")?,
+            )?;
+            let mut attempts = 0;
+            let (info, shot) = loop {
+                attempts += 1;
+                let info = browser.on_array(&source.object, ROW_CONTEXT, json!(row))?;
+                if !info.is_object() {
+                    return Err("original row detached, hidden or outside document".into());
+                }
+                match browser.screenshot(&json!({
+                    "region": info["region"],
+                    "freezeCss": ["position","z-index","float","display"]
+                })) {
+                    Ok(shot) => break (info, shot),
+                    Err(e) if attempts < 3 && e.starts_with("geometry changed") => {
+                        browser.settle()?;
+                    }
+                    Err(e) => return Err(e),
+                }
+            };
+            // Keep the new shot reachable for cleanup if validation or restoration fails.
+            let fresh = output.insert(shot);
+            fresh.meta["attempts"] = json!(attempts);
+            let found = browser.call(
+                "Runtime.callFunctionOn",
+                json!({
+                    "objectId": source.object,
+                    "functionDeclaration": r#"function(shot,row) {
+                    const el=this.rowRefs[row]?.deref()
+                    return el?.isConnected ? shot.refs.findIndex(r=>r.deref()===el) : -1
+                }"#,
+                    "arguments": [{"objectId":fresh.object},{"value":row}],
+                    "returnByValue": true
+                }),
+            )?;
+            let element = found["result"]["value"]
+                .as_u64()
+                .ok_or("row not present in new capture")?;
+            if !source.same_document(fresh)
+                || browser.on_array(&source.object, ROW_CONTEXT, json!(row))? != info
+            {
+                return Err("row moved during follow-up capture".into());
+            }
+            if let Ok(data) = browser.inspect(
+                Target::Shot(fresh.object.clone(), element as usize),
+                &["accessibility".into()],
+            ) {
+                fresh.freeze_accessibility(element as usize, data["accessibility"].clone());
+            }
+            fresh.meta["source"] = json!("liveRow");
+            fresh.meta["element"] = json!(element);
+            fresh.meta["documentRect"] = info["rect"].clone();
+            Ok(())
+        });
+        if let Err(e) = result {
+            if let Some(shot) = output {
+                shot.release(self)
+            }
+            return Err(e);
+        }
+        output.ok_or("no follow-up capture".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn visits_nested_headings_before_later_siblings() {
+        let nodes = [
+            json!({"nodeId":"root","childIds":["section","footer"]}),
+            json!({"nodeId":"section","parentId":"root","ignored":true,"childIds":["h1"]}),
+            json!({"nodeId":"footer","parentId":"root","childIds":["h2"]}),
+            json!({"nodeId":"h2","parentId":"footer"}),
+            json!({"nodeId":"h1","parentId":"section"}),
+        ];
+        let ids = ax_order(&nodes)
+            .iter()
+            .map(|n| n["nodeId"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["root", "section", "h1", "footer", "h2"]);
+    }
+
+    #[test]
+    fn distinguishes_unknown_names_from_empty_names_and_ignored_nodes() {
+        let nodes = [
+            json!({"ignored":false,"role":{"value":"main"}}),
+            json!({"ignored":false,"role":{"value":"heading"}}),
+            json!({"ignored":true,"role":{"value":"button"},"name":{"value":""}}),
+            json!({"ignored":false,"role":{"value":"link"},"name":{"value":" "}}),
+            json!({"ignored":false,"role":{"value":"textbox"}}),
+            json!({"ignored":false,"role":{"value":"button"},"name":{"value":"Save"}}),
+        ];
+        assert_eq!(
+            ax_summary(&nodes),
+            json!({
+                "headings":1,"landmarks":1,"controls":3,"unnamedControls":1,"unknownNames":1
+            })
+        );
+    }
+}

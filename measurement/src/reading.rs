@@ -50,6 +50,7 @@ pub(super) fn analyze(rows: &[Row]) -> Result<Reading, String> {
         .map(|r| {
             Ok(Node {
                 parent: r.parent,
+                content_box: r.content_box,
                 rect: r.input()?.rect,
                 flow: r.has_box && !matches!(r.position.as_str(), "absolute" | "fixed"),
                 section: r.section,
@@ -68,6 +69,18 @@ fn edge(line: &Line) -> bool {
 }
 
 impl Measurement {
+    /// Preserve the existing line grouping and uncertainty when a shot outlives its measurement.
+    pub fn heading_lines(&self) -> impl Iterator<Item = (usize, Option<usize>)> + '_ {
+        self.snapshot
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(id, row)| {
+                let heading = row.heading.as_ref()?;
+                Some((id, heading.lines().map(|lines| lines.len())))
+            })
+    }
+
     pub(super) fn separator(&self, id: usize) -> bool {
         let r = &self.reading.links[id];
         let current = &self.snapshot.rows[r.section.unwrap_or(id)];
@@ -88,6 +101,8 @@ impl Measurement {
                 let r=&self.reading.links[id];
                 json!({"relation":r.relation,"section":r.section.map(|p|self.reference(p)),
                     "previous":r.previous.map(|p|self.reference(p)),"following":r.following.map(|p|self.reference(p)),
+                    "beforeContentGap":r.content_gap,"previousContent":r.previous_content.map(|p|self.reference(p)),
+                    "headingBottomRule":row.heading.as_ref().map(|_|edge(&row.edges[2])),
                     "boxGap":r.box_gap,"beforeGroup":r.outer,"headingToBody":row.heading.as_ref().and(r.inner),"insideGroup":r.inner,
                     "outerMinusInner":r.outer.zip(r.inner).map(|(a,b)|a-b),
                     "labelsSection":row.heading.as_ref().is_some_and(|h|h.labels_section),
@@ -162,6 +177,15 @@ impl Measurement {
     }
 
     pub fn attention(&self, topics: &[String], limit: usize) -> Result<Value, String> {
+        self.attention_page(topics, 0, limit)
+    }
+
+    pub fn attention_page(
+        &self,
+        topics: &[String],
+        offset: usize,
+        limit: usize,
+    ) -> Result<Value, String> {
         if self.snapshot.reading_version != Some(1) {
             return Err("reading data unavailable, measure again".into());
         }
@@ -191,7 +215,7 @@ impl Measurement {
                     && (topics.is_empty() || topics.iter().any(|t| t == topic))
                 {
                     total += 1;
-                    if items.len() < limit {
+                    if total > offset && items.len() < limit {
                         items.push(json!({"topic":topic,"reason":reason,"evidence":self.evidence(topic,i)}));
                     }
                 }

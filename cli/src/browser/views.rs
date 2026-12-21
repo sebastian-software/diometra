@@ -113,32 +113,58 @@ impl Browser {
     ) -> Result<(Shot, Value), String> {
         // Discard the whole pair if a font, lazy asset or responsive transition
         // moves boxes during acquisition. Never combine evidence across retries.
-        let mut attempts = 0;
-        loop {
-            attempts += 1;
+        const MAX_ATTEMPTS: usize = 5;
+        for attempt in 1..=MAX_ATTEMPTS {
+            if attempt > 1 {
+                // A carousel transition can span several animation frames.
+                // Back off only after evidence of movement. Never replay keys.
+                std::thread::sleep(Duration::from_millis(120 << (attempt - 2)));
+            }
             self.settle()?;
-            let facts = self.measure_with(scope, hierarchy, targets)?;
-            let mut shot = match self.screenshot(screenshot) {
-                Err(e) if attempts < 3 && e.starts_with("geometry changed") => continue,
+            let retry = |e: &str| {
+                attempt < MAX_ATTEMPTS
+                    && (e.starts_with("geometry changed")
+                        || e.starts_with("hierarchy changed during capture"))
+            };
+            let facts = match self.measure_with(scope, hierarchy, targets) {
+                Err(e) if retry(&e) => continue,
                 other => other?,
             };
-            let check = self.measure_with(scope, hierarchy, targets);
-            let ok = shot.meta["viewport"]["width"] == w
+            let mut shot = match self.screenshot(screenshot) {
+                Err(e) if retry(&e) => continue,
+                other => other?,
+            };
+            let check = self
+                .measure_frame(scope, hierarchy, targets, Some(&shot.object))
+                .and_then(|mut data| {
+                    let links = data
+                        .as_object_mut()
+                        .and_then(|d| d.remove("shotElements"))
+                        .ok_or("missing frame references")?;
+                    shot.rows =
+                        serde_json::from_value(links).map_err(|_| "invalid frame references")?;
+                    Ok(data)
+                });
+            if shot.meta["viewport"]["width"] == w
                 && shot.meta["viewport"]["height"] == h
                 && facts["viewport"] == json!([w, h])
                 && facts["scroll"]
                     == json!([shot.meta["viewport"]["x"], shot.meta["viewport"]["y"]])
-                && check.as_ref() == Ok(&facts);
-            if ok {
-                shot.meta["attempts"] = json!(attempts);
+                && check.as_ref() == Ok(&facts)
+            {
+                shot.meta["attempts"] = json!(attempt);
                 return Ok((shot, facts));
             }
             shot.release(self);
-            check?;
-            if attempts == 3 {
-                return Err(format!("unstable {w}x{h} view after three attempts"));
+            if let Err(e) = check
+                && !retry(&e)
+            {
+                return Err(e);
             }
         }
+        Err(format!(
+            "unstable {w}x{h} view after {MAX_ATTEMPTS} attempts"
+        ))
     }
 
     pub fn views(&mut self, options: &Views) -> Result<Vec<(Shot, Value)>, String> {

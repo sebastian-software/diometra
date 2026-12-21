@@ -24,12 +24,318 @@ pub struct Shot {
     pub meta: Value,
     pub png: String,
     boxes: Vec<Value>,
+    // CDP identities are private. Public refs stay local to each shot.
+    epoch: u64,
+    nodes: Vec<u64>,
     styles: Vec<Value>,
-    object: String,
+    pub(super) object: String,
+    pub(super) rows: Vec<Option<usize>>,
     group: String,
 }
 
+fn inspector() -> String {
+    include_str!("inspect.js").replace("/*component*/", include_str!("component.js"))
+}
+
+fn finish_contrast(item: &mut Value) {
+    if item["contrast"]["status"] != "css-estimate" {
+        return;
+    }
+    let rgb = |k: &str| serde_json::from_value::<[u8; 3]>(item["contrast"][k].clone());
+    if let (Ok(fg), Ok(bg)) = (rgb("foreground"), rgb("background")) {
+        item["contrast"]["ratio"] = json!(diometra_core::contrast::ratio(fg, bg));
+    } else {
+        item["contrast"] = json!({"status":"unknown","reason":"unsupported-rgb"});
+    }
+}
+
 impl Shot {
+    pub fn bind_headings(&mut self, measurement: &crate::measurement::Measurement) {
+        for (row, lines) in measurement.heading_lines() {
+            if let Some(&Some(el)) = self.rows.get(row) {
+                self.boxes[el]["headingLines"] = json!(lines);
+            }
+        }
+    }
+
+    pub fn is_current_document(&self, browser: &mut Browser) -> bool {
+        let Some((epoch, registry)) = browser.node_registry.clone() else {
+            return false;
+        };
+        self.epoch == epoch
+            && browser
+                .on_array(
+                    &registry,
+                    "function(){return this.doc.deref() === document}",
+                    Value::Null,
+                )
+                .is_ok_and(|v| v == true)
+    }
+
+    pub fn same_document(&self, other: &Self) -> bool {
+        self.epoch != 0 && self.epoch == other.epoch
+    }
+
+    pub fn counterpart(&self, index: usize, other: &Self) -> Option<usize> {
+        let node = self.nodes.get(index)?;
+        if !self.same_document(other) {
+            return None;
+        }
+        other.nodes.iter().position(|v| v == node)
+    }
+
+    pub fn headings(&self) -> impl Iterator<Item = usize> + '_ {
+        self.boxes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| b.get("headingLines").map(|_| i))
+    }
+
+    pub fn heading(&self, index: usize) -> Value {
+        let b = &self.boxes[index];
+        let size = b["styleId"]
+            .as_u64()
+            .and_then(|i| self.styles.get(i as usize))
+            .map(|s| &s["typography"]["font-size"]);
+        let mut row = json!({"tag":b["tag"],"fontSize":size,"lines":b["headingLines"],"width":b["rect"]["width"]});
+        if let Some(styles) = b["textRuns"]["styles"].as_array() {
+            let mut sizes = Vec::new();
+            for run in styles {
+                if run["self"].as_u64().unwrap_or(0) > 0 && !sizes.contains(&&run["fontSize"]) {
+                    sizes.push(&run["fontSize"]);
+                }
+            }
+            row["sampledTextSizes"] = json!(sizes);
+        }
+        row
+    }
+
+    pub fn accessible_name(&self, index: usize) -> Option<&str> {
+        self.boxes.get(index)?["accessibility"]["name"].as_str()
+    }
+
+    pub(super) fn freeze_accessibility(&mut self, index: usize, data: Value) {
+        if let Some(b) = self.boxes.get_mut(index) {
+            b["accessibility"] = data;
+        }
+    }
+
+    pub(super) fn freeze_blockers(&mut self, browser: &mut Browser) {
+        let mut ids = Vec::new();
+        for b in &self.boxes {
+            if let Some(blockers) = b["visibility"]["blockers"].as_array() {
+                for blocker in blockers {
+                    if let Some(i) = blocker["element"].as_u64()
+                        && !ids.contains(&(i as usize))
+                        && ids.len() < 12
+                    {
+                        ids.push(i as usize);
+                    }
+                }
+            }
+        }
+        // Preserve labels and fields even when their AX role is generic or ignored.
+        ids.extend(
+            self.boxes
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| b["field"] == true || b["tag"] == "label")
+                .take(24)
+                .map(|(i, _)| i),
+        );
+        ids.extend(
+            self.boxes
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| {
+                    b.get("visibility").is_some()
+                        && matches!(b["tag"].as_str(), Some("button" | "a"))
+                })
+                .take(32)
+                .map(|(i, _)| i),
+        );
+        ids.sort_unstable();
+        ids.dedup();
+        if ids.is_empty() {
+            return;
+        }
+        let Ok(data) = browser.inspect_refs(
+            &self.object,
+            &ids,
+            &["geometry".into(), "accessibility".into()],
+        ) else {
+            return;
+        };
+        for (i, item) in ids
+            .into_iter()
+            .zip(data["items"].as_array().into_iter().flatten())
+        {
+            if let Ok(r) = self.geometry(i)
+                && serde_json::from_value::<Rect>(item["geometry"].clone()).ok() == Some(r)
+            {
+                self.boxes[i]["accessibility"] = item["accessibility"].clone();
+            }
+        }
+    }
+
+    pub fn component(&self, index: usize) -> Option<&Value> {
+        self.boxes.get(index)?.get("component")
+    }
+
+    pub fn overview_evidence(&self, sid: u64) -> Value {
+        let mut hints = vec![];
+        let mut sampled = 0;
+        let mut smallest = f64::INFINITY;
+        let mut lowest = f64::INFINITY;
+        let mut summary = json!({});
+        for (i, b) in self.boxes.iter().enumerate() {
+            let v = &b["visibility"];
+            if !v.is_object() {
+                continue;
+            }
+            sampled += 1;
+            // Grouped runs can pool hits across descendants. Use only a
+            // direct owner's own hit sample for the two extrema.
+            for run in b["textRuns"]["styles"].as_array().into_iter().flatten() {
+                if run["firstElement"] != i || run["ownerHit"] != true {
+                    continue;
+                }
+                let Some(size) = run["fontSize"]
+                    .as_str()
+                    .and_then(|s| s.strip_suffix("px"))
+                    .and_then(|s| s.parse::<f64>().ok())
+                else {
+                    continue;
+                };
+                if size < smallest {
+                    smallest = size;
+                    summary["smallestText"] = json!({"ref":format!("s{sid}e{i}"),"px":size});
+                }
+                if let Some(style) = b["styleId"]
+                    .as_u64()
+                    .and_then(|n| self.styles.get(n as usize))
+                    && let Some(ratio) = style["contrast"]["ratio"].as_f64()
+                    && ratio < lowest
+                {
+                    lowest = ratio;
+                    summary["lowestCssContrast"] =
+                        json!({"ref":format!("s{sid}e{i}"),"ratio":(ratio*100.).round()/100.});
+                }
+            }
+            let heading = b.get("headingLines").is_some();
+            let solid = v["solid"].as_u64().unwrap_or(0);
+            let other = v["other"].as_u64().unwrap_or(0);
+            let details = if heading {
+                self.heading(i)
+            } else {
+                Value::Null
+            };
+            let mismatch = details["sampledTextSizes"]
+                .as_array()
+                .is_some_and(|sizes| sizes.iter().any(|s| s != &details["fontSize"]));
+            let control = b["field"] == true || matches!(b["tag"].as_str(), Some("button" | "a"));
+            let possible_blocker = (heading && (solid > 0 || other > 0)) || (control && solid > 0);
+            if !mismatch && !possible_blocker {
+                continue;
+            }
+            let mut row = json!({"ref":format!("s{sid}e{i}"),"tag":b["tag"]});
+            if heading {
+                row["heading"] = details;
+            }
+            if possible_blocker {
+                row["otherHits"] = json!(other);
+                row["solidHits"] = json!(solid);
+                row["selfHits"] = v["self"].clone();
+                if let Some(id) = v["blockers"][0]["element"].as_u64() {
+                    row["blockerRef"] = json!(format!("s{sid}e{id}"));
+                    if let Some(ax) = self
+                        .boxes
+                        .get(id as usize)
+                        .and_then(|b| b.get("accessibility"))
+                    {
+                        row["blockerRole"] = ax["role"].clone();
+                    }
+                }
+            }
+            hints.push((!heading, row));
+        }
+        hints.sort_by_key(|r| r.0);
+        summary["sampled"] = json!(sampled);
+        summary["total"] = json!(hints.len());
+        summary["items"] = json!(hints.iter().take(3).map(|p| &p.1).collect::<Vec<_>>());
+        summary
+    }
+
+    pub fn row_element(&self, row: &Value) -> Option<usize> {
+        self.rows
+            .get(usize::try_from(row.as_u64()?).ok()?)
+            .copied()
+            .flatten()
+    }
+
+    fn pixels(&self, index: usize) -> Result<Rect, String> {
+        let b = self
+            .boxes
+            .get(index)
+            .ok_or("unknown element for this shot")?;
+        let r: Rect = serde_json::from_value(b["rect"].clone()).map_err(|_| "invalid element")?;
+        let c: Rect =
+            serde_json::from_value(self.meta["clip"].clone()).map_err(|_| "invalid clip")?;
+        let w = self.meta["width"].as_f64().ok_or("missing width")?;
+        let h = self.meta["height"].as_f64().ok_or("missing height")?;
+        let x = ((r.x - c.x) * w / c.width).floor().max(0.);
+        let y = ((r.y - c.y) * h / c.height).floor().max(0.);
+        let width = ((r.x + r.width - c.x) * w / c.width).ceil().min(w) - x;
+        let height = ((r.y + r.height - c.y) * h / c.height).ceil().min(h) - y;
+        if width <= 0. || height <= 0. {
+            return Err("element outside image".into());
+        }
+        Ok(Rect {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+
+    pub fn marked(&self, elements: &[usize]) -> Result<String, String> {
+        let rects = elements
+            .iter()
+            .map(|&i| self.pixels(i))
+            .collect::<Result<Vec<_>, _>>()?;
+        super::visual_crop::mark(&self.png, &rects, self.meta["dpr"].as_f64().unwrap_or(1.))
+    }
+
+    pub fn detail(&self, index: usize) -> Answer {
+        let mut r = self.pixels(index)?;
+        let dpr = self.meta["dpr"].as_f64().unwrap_or(1.);
+        let x = (r.x - 128. * dpr).floor().max(0.);
+        let y = (r.y - 80. * dpr).floor().max(0.);
+        let width = (r.x + r.width + 128. * dpr)
+            .ceil()
+            .min(self.meta["width"].as_f64().unwrap())
+            - x;
+        let height = (r.y + r.height + 80. * dpr)
+            .ceil()
+            .min(self.meta["height"].as_f64().unwrap())
+            - y;
+        let mut result = self.crop(&json!(Rect {
+            x,
+            y,
+            width,
+            height
+        }))?;
+        r.x -= x;
+        r.y -= y;
+        result["pngBase64"] = json!(super::visual_crop::mark(
+            result["pngBase64"].as_str().ok_or("missing crop")?,
+            &[r],
+            dpr
+        )?);
+        result["marker"] = json!(1);
+        Ok(result)
+    }
+
     pub fn crop(&self, region: &Value) -> Answer {
         let mut area: Rect =
             serde_json::from_value(region.clone()).map_err(|_| "invalid pixel region")?;
@@ -74,7 +380,15 @@ impl Shot {
                 .map_err(|_| "invalid indexed rectangle")?;
             if (r.x..r.x + r.width).contains(&px) && (r.y..r.y + r.height).contains(&py) {
                 let mut hit = b.clone();
-                hit.as_object_mut().unwrap().remove("styleId");
+                for field in [
+                    "styleId",
+                    "visibility",
+                    "textRuns",
+                    "accessibility",
+                    "parentIndex",
+                ] {
+                    hit.as_object_mut().unwrap().remove(field);
+                }
                 hit["element"] = json!(i);
                 hits.push(hit)
             }
@@ -82,6 +396,22 @@ impl Shot {
         hits.sort_by_key(|h| std::cmp::Reverse(h["depth"].as_u64()));
         Ok(json!({"basis":"frozenBounds","pageCss":{"x":px,"y":py},"candidates":hits}))
     }
+    pub(super) fn geometry(&self, index: usize) -> Result<Rect, String> {
+        let b = self
+            .boxes
+            .get(index)
+            .ok_or("unknown element for this shot")?;
+        let mut r: Rect =
+            serde_json::from_value(b["rect"].clone()).map_err(|_| "invalid spatial index")?;
+        r.x -= self.meta["viewport"]["x"]
+            .as_f64()
+            .ok_or("invalid viewport")?;
+        r.y -= self.meta["viewport"]["y"]
+            .as_f64()
+            .ok_or("invalid viewport")?;
+        Ok(r)
+    }
+
     /// Return only evidence stored alongside this image, even after navigation.
     pub fn frozen(&self, index: usize, fields: &[String]) -> Answer {
         let b = self
@@ -98,11 +428,31 @@ impl Shot {
             if field == "geometry" {
                 // The spatial index uses document CSS pixels. Match live inspect's
                 // viewport coordinates, including when a region has its own origin.
-                let mut rect: Rect = serde_json::from_value(b["rect"].clone())
-                    .map_err(|_| "invalid spatial index")?;
-                rect.x -= viewport["x"].as_f64().ok_or("invalid viewport")?;
-                rect.y -= viewport["y"].as_f64().ok_or("invalid viewport")?;
-                data["geometry"] = json!(rect);
+                data["geometry"] = json!(self.geometry(index)?);
+            } else if field == "component"
+                || (matches!(field.as_str(), "visibility" | "textRuns" | "accessibility")
+                    && b.get(field).is_some())
+            {
+                data[field] = b[field].clone();
+            } else if field == "layout"
+                && let Some(p) = b["parentIndex"].as_u64()
+            {
+                let parent = &self.boxes[p as usize];
+                let css = parent["styleId"]
+                    .as_u64()
+                    .and_then(|id| self.styles.get(id as usize))
+                    .map(|style| &style["css"]);
+                let mut layout = json!({"scope":"parent","parent":{"element":p,"tag":parent["tag"],"rect":self.geometry(p as usize)?}});
+                for key in ["display", "float", "position"] {
+                    if let Some(value) = css.and_then(|c| c.get(key)) {
+                        layout["parent"]["style"][key] = value.clone();
+                    }
+                }
+                data["layout"] = layout;
+            } else if field == "contrast"
+                && let Some(v) = style.and_then(|s| s.get("contrast"))
+            {
+                data["contrast"] = v.clone();
             } else if field == "typography"
                 && let Some(s) = style
             {
@@ -146,6 +496,7 @@ pub enum Target {
     Active,
     Selector(String),
     Shot(String, usize),
+    Row(String, usize),
     Note(u64),
 }
 
@@ -172,12 +523,58 @@ impl Browser {
         }
         result
     }
+    // Keep a single private WeakMap in the renderer, outside the per-shot
+    // object groups. A fresh execution context starts a new identity epoch.
+    fn indexed_frame(&mut self, frame: &str) -> Result<(u64, Value), String> {
+        for attempt in 0..2 {
+            if self.node_registry.is_none() {
+                let r = self.call(
+                    "Runtime.evaluate",
+                    json!({
+                        "expression":"({ids:new WeakMap(),next:0,doc:new WeakRef(document)})",
+                        "objectGroup":"diometra-identities"
+                    }),
+                )?;
+                let id = r["result"]["objectId"]
+                    .as_str()
+                    .ok_or("missing node registry")?;
+                self.node_registry = Some((self.id, id.to_owned()));
+            }
+            let (epoch, registry) = self.node_registry.as_ref().unwrap();
+            let epoch = *epoch;
+            let response = self.call(
+                "Runtime.callFunctionOn",
+                json!({
+                    "objectId":frame, "arguments":[{"objectId":registry}],
+                    "functionDeclaration":include_str!("identify.js"),
+                    "returnByValue":true, "timeout":5000
+                }),
+            );
+            match response {
+                Ok(mut r) if r["result"]["value"].is_object() => {
+                    return Ok((epoch, r["result"]["value"].take()));
+                }
+                Ok(r) if r["exceptionDetails"].is_object() => {
+                    return Err("geometry changed during screenshot identification".into());
+                }
+                Err(e) if attempt == 1 || e != "CDP failed at Runtime.callFunctionOn" => {
+                    return Err(e);
+                }
+                _ => {
+                    // Navigation can invalidate the old handle between captures.
+                    self.node_registry = None;
+                }
+            }
+        }
+        Err("could not identify screenshot document".into())
+    }
+
     fn take_shot(&mut self, options: &Value, indexed: bool, group: &str) -> Result<Shot, String> {
         let js = format!(
             "{}({options},{},{})",
             include_str!("frame.js").trim(),
             include_str!("../../../probes/select.js").trim(),
-            include_str!("inspect.js")
+            inspector()
         );
         let observed_at = observed_at_ms();
         let reply = self.call(
@@ -189,7 +586,19 @@ impl Browser {
             .filter(|_| reply.get("exceptionDetails").is_none())
             .ok_or("frame failed, check selector and pinch zoom")?
             .to_owned();
-        let mut data = self.on_array(&object, "function(){return this.data}", Value::Null)?;
+        let (epoch, mut data) = if indexed {
+            self.indexed_frame(&object)?
+        } else {
+            (
+                0,
+                self.on_array(&object, "function(){return this.data}", Value::Null)?,
+            )
+        };
+        let nodes: Vec<u64> = if indexed {
+            serde_json::from_value(data["nodes"].take()).map_err(|_| "invalid node index")?
+        } else {
+            vec![]
+        };
         let mut clip: Rect =
             serde_json::from_value(data["clip"].clone()).map_err(|_| "missing image clip")?;
         let dpr = data["dpr"].as_f64().ok_or("missing device scale")?;
@@ -225,6 +634,11 @@ impl Browser {
                 capture(b)
             })?
         };
+        // Chrome may acknowledge an offscreen raster before restoring its
+        // temporary surface size. Validate the index after the next paint.
+        if !within && self.in_views {
+            self.settle()?;
+        }
         if self.on_array(&object, "function(){return this.check()}", Value::Null)? != true {
             return Err("geometry changed during screenshot, retry when stable".into());
         }
@@ -255,16 +669,25 @@ impl Browser {
         let Value::Array(boxes) = data["boxes"].take() else {
             return Err("invalid spatial index".into());
         };
-        let Value::Array(styles) = data["styles"].take() else {
+        let Value::Array(mut styles) = data["styles"].take() else {
             return Err("invalid snapshot styles".into());
         };
+        for style in &mut styles {
+            finish_contrast(style);
+        }
         let meta = json!({"observedAtMs":observed_at,"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
-            "viewport":data["viewport"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
+            "viewport":data["viewport"],"overflowXPx":data["overflowX"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
+        if nodes.len() != boxes.len() {
+            return Err("inconsistent node index".into());
+        }
         Ok(Shot {
+            epoch,
+            nodes,
             meta,
             png,
             boxes,
             styles,
+            rows: vec![],
             object,
             group: group.into(),
         })
@@ -285,6 +708,10 @@ impl Browser {
                 );
                 self.call("Runtime.evaluate", json!({"expression":js,"timeout":4000}))?
             }
+            Target::Row(object,index) => self.call("Runtime.callFunctionOn",json!({
+                "objectId":object,"functionDeclaration":"function(i){return this.rowRefs[i]?.deref()}",
+                "arguments":[{"value":index}]
+            }))?,
             Target::Shot(object, index) => {
                 let params = json!({
                     "objectId":object,
@@ -310,16 +737,20 @@ impl Browser {
         let _ = self.call("Runtime.releaseObject", json!({"objectId":object}));
         result
     }
+    pub fn inspect_refs(&mut self, shot: &str, indices: &[usize], fields: &[String]) -> Answer {
+        let group = format!("diometra-refs-{}", self.id);
+        let reply=self.call("Runtime.callFunctionOn",json!({
+            "objectId":shot,"objectGroup":group,"timeout":4000,
+            "functionDeclaration":"function(ids){return Object.assign(ids.map(i=>this.refs[i]?.deref()), {matched:ids.length})}",
+            "arguments":[{"value":indices}]
+        }))?;
+        self.inspect_list(reply, group, fields)
+    }
+
     pub fn inspect_many(&mut self, selector: &str, fields: &[String], limit: usize) -> Answer {
         validate_fields(fields)?;
         if !(1..=50).contains(&limit) {
             return Err("limit must be 1..50".into());
-        }
-        if fields.iter().any(|f| {
-            f.starts_with("trace:")
-                || matches!(f.as_str(), "accessibility" | "labels" | "labels:attention")
-        }) {
-            return Err("use a single target for provenance, labels or accessibility".into());
         }
         let group = format!("diometra-list-{}", self.id);
         let expression = format!(
@@ -331,10 +762,14 @@ impl Browser {
             "Runtime.evaluate",
             json!({"expression":expression,"objectGroup":group,"timeout":4000}),
         )?;
+        self.inspect_list(reply, group, fields)
+    }
+
+    fn inspect_list(&mut self, reply: Value, group: String, fields: &[String]) -> Answer {
         let result = reply["result"]["objectId"]
             .as_str()
             .filter(|_| reply.get("exceptionDetails").is_none())
-            .ok_or("invalid selector".to_string())
+            .ok_or("invalid selector or reference list".to_string())
             .and_then(|object| self.measure_many(object, fields));
         self.call("Runtime.releaseObjectGroup", json!({"objectGroup":group}))?;
         result
@@ -342,16 +777,21 @@ impl Browser {
 
     fn measure_many(&mut self, object: &str, fields: &[String]) -> Answer {
         let code = format!(
-            "function(fields){{const read={};return {{matched:this.matched,items:this.map(el=>read.call(el,fields))}}}}",
-            include_str!("inspect.js")
+            "function(fields){{const read={};return {{matched:this.matched,items:this.map(el=>el && read.call(el,fields))}}}}",
+            inspector()
         );
         let mut data = self.on_array(object, &code, json!(fields))?;
         let items = data["items"].as_array_mut().ok_or("missing measurements")?;
+        for item in &mut *items {
+            finish_contrast(item);
+        }
         let count = items.len();
         if items.iter().any(|i| !i.is_object()) {
             return Err("element detached while measuring".into());
         }
-        if fields.iter().any(|f| f == "fonts") && count > 0 {
+        let fonts = fields.iter().any(|f| f == "fonts");
+        let accessibility = fields.iter().any(|f| f == "accessibility");
+        if (fonts || accessibility) && count > 0 {
             self.call("DOM.getDocument", json!({"depth":0}))?;
             let properties = self.call(
                 "Runtime.getProperties",
@@ -368,9 +808,21 @@ impl Browser {
                 }
             }
             let ids = self.batch("DOM.requestNode", requests)?;
-            let fonts = self.batch("CSS.getPlatformFontsForNode", ids)?;
-            for (item, mut f) in items.iter_mut().zip(fonts) {
-                item["fonts"] = f["fonts"].take()
+            if fonts {
+                let fonts = self.batch("CSS.getPlatformFontsForNode", ids.clone())?;
+                for (item, mut f) in items.iter_mut().zip(fonts) {
+                    item["fonts"] = f["fonts"].take()
+                }
+            }
+            if accessibility {
+                let requests = ids
+                    .into_iter()
+                    .map(|n| json!({"nodeId":n["nodeId"],"fetchRelatives":false}))
+                    .collect();
+                let trees = self.batch("Accessibility.getPartialAXTree", requests)?;
+                for (item, tree) in items.iter_mut().zip(trees) {
+                    item["accessibility"] = Self::ax_summary(&tree["nodes"][0]);
+                }
             }
             if self.on_array(
                 object,
@@ -378,15 +830,24 @@ impl Browser {
                 Value::Null,
             )? != true
             {
-                return Err("element detached during font lookup".into());
+                return Err("element detached during batch lookup".into());
             }
         }
         data["truncated"] = json!(data["matched"].as_u64().unwrap_or_default() > count as u64);
         Ok(data)
     }
 
+    fn ax_summary(a: &Value) -> Value {
+        let mut v =
+            json!({"name":a["name"]["value"],"role":a["role"]["value"],"ignored":a["ignored"]});
+        if a["role"]["value"] == "heading" {
+            v["level"] = json!(super::hierarchy::level(a));
+        }
+        v
+    }
+
     fn measure(&mut self, object: &str, fields: &[String]) -> Answer {
-        let mut measured = self.on_array(object, include_str!("inspect.js"), json!(fields))?;
+        let mut measured = self.on_array(object, &inspector(), json!(fields))?;
         if !measured.is_object() {
             return Err("detached element, take a new screenshot".into());
         }
@@ -421,10 +882,7 @@ impl Browser {
                     measured["labels"] = super::labels::finish(first, a, wants("labels:attention"));
                 }
                 if wants("accessibility") {
-                    measured["accessibility"] = json!({"name":a["name"]["value"],"role":a["role"]["value"],"ignored":a["ignored"]});
-                    if a["role"]["value"] == "heading" {
-                        measured["accessibility"]["level"] = json!(super::hierarchy::level(a));
-                    }
+                    measured["accessibility"] = Self::ax_summary(a);
                 }
             }
             if !traces.is_empty() {
@@ -453,6 +911,7 @@ impl Browser {
                 return Err("detached during inspection".into());
             }
         }
+        finish_contrast(&mut measured);
         Ok(measured)
     }
 }
@@ -488,6 +947,10 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
             f.as_str(),
             "geometry"
                 | "layout"
+                | "contrast"
+                | "visibility"
+                | "component"
+                | "textRuns"
                 | "typography"
                 | "lines"
                 | "fonts"
@@ -518,6 +981,9 @@ mod tests {
             meta: json!({"width":400,"height":200,"indexed":true,"clip":{"x":14,"y":82,"width":200,"height":100}}),
             png: String::new(),
             object: String::new(),
+            rows: vec![],
+            epoch: 0,
+            nodes: vec![],
             group: String::new(),
             styles: vec![],
             boxes: vec![
@@ -547,6 +1013,9 @@ mod tests {
                 "clip":{"x":24,"y":100},"dpr":2,"observedAtMs":1234}),
             png: String::new(),
             object: String::new(),
+            rows: vec![],
+            epoch: 0,
+            nodes: vec![],
             group: String::new(),
             styles: vec![
                 json!({"typography":{"font-size":"32px","font-weight":"400"},

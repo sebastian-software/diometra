@@ -1,0 +1,69 @@
+# Reference reviews with Gemini 4 Neon
+
+Gemini 4 Neon is the reference for agent-facing changes. Evaluate additional models only after they demonstrate at least comparable visual reasoning, tool selection and grounding on the same tasks. Keep cheaper model pilots as historical context. Diometra itself runs without a model.
+
+## Reproduce the live review
+
+The runner uses fresh Chrome profiles and a separate stdio MCP process for each trial. It sends the skill, tool descriptions, rendered public content, images and measurements to Google. This can incur API charges. Use an environment variable or a file outside the repository containing a line of the form `GEMINI_API_KEY=...`. Keep output under `target/`. CI runs the synthetic Chrome cases without a model or API credentials.
+
+```sh
+export CHROME=/path/to/chrome
+export GEMINI_ENV_FILE=/path/to/local.env
+cargo build --release --locked
+python3 -B tools/neon_review.py --output target/neon-20
+```
+
+By default this runs both catalogs on Hacker News, the GOV.UK passport search, Wikipedia’s Web accessibility article and Python’s argparse reference. For one trial use `wiki-review` or `wiki-full` as a positional argument. The other site names are `news`, `gov` and `docs`. Use a fresh output directory for comparisons. To isolate the budget on the same build and skill, repeat with `--calls 10 --rounds 8 --output target/neon-10`.
+
+The model receives “Review this page.” with a fixed session policy and the repository skill. The full catalog excludes the local comment channel. The eleven-tool profile enables responsive and keyboard checks. Both allow viewport changes and keyboard focus traversal in a disposable tab. The default budget allows 20 tool calls over 12 tool rounds, followed by a final answer. Each response can deliver 6,800 characters of text and eight megapixels per PNG. The runner requests temperature zero and seed 42. A mismatched provider model version stops the trial.
+
+## Ask Neon about the workflow
+
+Each completed pair triggers one separate, tool-free interview. This adds four Google requests to a full run. Each interview replays both catalogs and their visible tool outputs, PNGs, skill, policy and final answers. The order alternates by site. The replay checks model versions, skill and image hashes and matching trial settings. It never requests more browser actions. Check `feedback/<site>.json` for the prompt, version, order, usage and answer. Treat suggestions as hypotheses and verify cited call numbers. Exclude the interview from tool and timing comparisons.
+
+A single trial waits for its counterpart. To retry an incomplete interview from a trusted local run without reopening the browser, use `python3 -B tools/neon_review.py --feedback-only --output target/neon-20 wiki-review`. Existing completed interviews are skipped. The offline protocol tests use `python3 -B tools/test_neon_feedback.py` with synthetic logs and a simulated response.
+
+## Read the evidence
+
+Each trial saves `run.json`, the catalog, raw tool responses and PNGs. Check the returned version on every turn, image hashes, omitted images, truncated responses and errors. Check whether both widths and real keyboard steps reached the agent. Count successful `sameNode` comparisons separately from attempts. Verify each claim against the images and actual tool arguments. In particular, check nested title sizes, overlay evidence and whether the agent distinguishes an offscreen measurement from a visual observation.
+
+To compare completed directories offline, run `python3 -B tools/neon_summary.py target/baseline target/round1 target/round2`. Each directory needs both catalogs and interviews for the same sites. The script checks model, skill and image hashes, task, policy, seed and tool budget. It counts distinct confirmed ref pairs per trial, including paged batch replies. Missing or truncated tool responses earn no JSON evidence. `atLimit` counts trials that reached the call limit. A release call is counted separately from the records it freed. No new browser sessions or API calls are needed.
+
+A live trial is a smoke test. Content, timings and model responses vary. Reviewing four pages once cannot establish a model ranking or isolate the impact of simultaneous changes to the skill, server and budget.
+
+## First field comparison
+
+Each column covers the same four URLs. The earlier run used the previous server and skill with 10 calls and 8 rounds. The next run used the new probes, automatic paging and 20 calls in 12 rounds. The live pages could also change. This comparison cannot attribute gains to the budget alone.
+
+| Observation | Full 10 | Profile 10 | Full 20 | Profile 20 |
+| --- | ---: | ---: | ---: | ---: |
+| Both viewport images plus Tab steps | 4 | 3 | 4 | 4 |
+| At least one successful same-node comparison | 2 | 2 | 4 | 4 |
+| Tool calls | 40 | 40 | 80 | 78 |
+| Tool errors | 1 | 2 | 0 | 2 |
+| Text responses cut by the client | 2 | 9 | 0 | 2 |
+
+On GOV.UK a 32 px heading contained a label that changed from 48 to 32 px. On Wikipedia a donation callout received all nine hits over the mobile title. Both Wikipedia captures that needed a second attempt settled. The two remaining truncations followed explicit unpaged requests. Both tool errors involved accessibility in a batch inspection. After clarifying the skill and surfacing foreign hits with uncertain opacity on headings, a separate Wikipedia profile trial completed in 18 calls without either problem. It is excluded from the table.
+
+## Linked evidence and batch inspection
+
+We repeated all eight reviews at the same 20-call budget after adding fragment geometry, direct row lookups, keyboard refs and inspection batches. The same four URLs were opened in fresh profiles. Both the server and skill changed.
+
+| Observation | Previous full | Previous profile | New full | New profile |
+| --- | ---: | ---: | ---: | ---: |
+| Both viewport images plus Tab steps | 4 | 4 | 4 | 4 |
+| Successful explicit same-node comparison | 4 | 4 | 3 | 4 |
+| Tool calls | 80 | 78 | 80 | 73 |
+| Tool errors | 0 | 2 | 0 | 0 |
+| Text responses cut by the client | 0 | 2 | 0 | 0 |
+| Runs with a reference batch | 0 | 0 | 3 | 4 |
+| Runs with a selector batch including accessibility | 0 | 0 | 2 | 4 |
+| Runs with a direct report row | 0 | 0 | 2 | 3 |
+
+In the full Wikipedia run, the responsive heading summary supplied the same-node match without an explicit compare call. In both runs the title had hit samples, but its blocker lacked frozen visibility and text runs. Missing fields are separate from transport failures. Both Hacker News runs returned browser names for all 30 upvote links in one call each. On GOV.UK, the profile retrieved the mobile footer hint's row on call 4, previously call 14. These examples show different evidence coverage. Individual call numbers also depend on the order in which the agent investigates issues.
+
+## Breakpoint and component trial
+
+The four paired reviews used the same 20-call budget. The focused profile requested three boundary pairs (Hacker News at 751, GOV.UK at 641 and Python at 1024). The full catalog requested one (Python at 1024). The eight trials completed 146 calls with no tool errors or client truncations. The summary now checks both image widths and counts component queries separately from successful same-node observations.
+
+On Hacker News, Neon located the table and the login link at 750 px, then compared both refs against the 751 px shot. The table grew from 750 to 796 CSS px and moved 8 px right. The login link disappeared from the viewport. This prompted adding root horizontal overflow to subsequent captures. That field was verified separately. The trials did not authorize opening real controls. A controlled browser fixture exercises the state transition and distinguishes replaced triggers.

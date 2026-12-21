@@ -7,13 +7,26 @@ use serde::Deserialize;
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Options {
-    size: Option<[u32; 2]>,
+    pub size: Option<[u32; 2]>,
     #[serde(default)]
     hierarchy: bool,
+    #[serde(skip)]
+    compact: bool,
     pub tab_steps: Option<usize>,
+    #[serde(default)]
+    pub annotate: bool,
 }
 
 impl Options {
+    pub fn for_review(size: Option<[u32; 2]>) -> Self {
+        Self {
+            size,
+            compact: true,
+            annotate: true,
+            ..Default::default()
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if let Some([w, h]) = self.size
             && (!(1..=8192).contains(&w) || !(1..=8192).contains(&h) || w * h > 32_000_000)
@@ -32,6 +45,7 @@ pub struct Overview {
     pub measurement: Measurement,
     pub path: Option<Value>,
     pub digest: Value,
+    pub document_groups: Value,
 }
 
 fn short(value: &Value) -> Value {
@@ -53,24 +67,34 @@ fn layout(m: &Measurement) -> Answer {
         let f = &row["facts"];
         let facts = match item["topic"].as_str() {
             Some("rhythm") => {
-                json!({"beforeGroup":f["beforeGroup"],"headingToBody":f["headingToBody"],"relation":f["relation"]})
+                json!({"beforeGroup":f["beforeGroup"],"beforeContentGap":f["beforeContentGap"],"headingBottomRule":f["headingBottomRule"],"headingToBody":f["headingToBody"],"relation":f["relation"]})
             }
             Some("wrapping") => {
                 json!({"lines":f["lines"],"fontSize":f["fontSize"],"width":f["width"]})
             }
             Some("hierarchy") => json!({"comparison":f["comparison"],"peerRect":f["peer"]["rect"]}),
             Some("targets") => {
-                json!({"intersectionCount":f["intersectionCount"],"peerRect":f["examples"][0]["peer"]["rect"]})
+                let example = &f["examples"][0];
+                json!({"intersectionCount":f["intersectionCount"],"peerRect":example["peer"]["rect"],
+                    "spacing":example["spacing"]})
             }
             _ => json!({"selfHits":f["selfHits"],"samples":f["inViewportSamples"]}),
         };
-        item["evidence"] =
-            json!({"id":row["id"],"tag":row["tag"],"rect":row["rect"],"facts":facts});
+        let peer = match item["topic"].as_str() {
+            Some("targets") => &f["examples"][0]["peer"]["id"],
+            Some("hierarchy") => &f["peer"]["id"],
+            _ => &Value::Null,
+        };
+        let mut compact = json!({"id":row["id"],"tag":row["tag"],"rect":row["rect"],"facts":facts});
+        if !peer.is_null() {
+            compact["peerId"] = peer.clone();
+        }
+        item["evidence"] = compact;
     }
     Ok(hints)
 }
 
-fn keyboard(path: &Value) -> Value {
+pub fn keyboard(path: &Value) -> Value {
     let stops: Vec<_> = path["steps"]
         .as_array()
         .into_iter()
@@ -78,27 +102,56 @@ fn keyboard(path: &Value) -> Value {
         .filter(|s| s["node"].is_number())
         .map(|s| {
             json!({"step":s["step"],"name":short(&s["accessibility"]["name"]),
-            "rect":s["rect"],"segment":s["segment"]})
+            "rect":s["rect"],"segment":s["segment"],"role":s["accessibility"]["role"],
+            "focusVisible":s["focusVisible"],"element":s["shotElement"]})
         })
         .collect();
     json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
         "stops":stops,"attention":path["attention"]})
 }
 
+pub fn link_stops(keyboard: &mut Value, sid: u64) {
+    if let Some(stops) = keyboard["stops"].as_array_mut() {
+        for stop in stops {
+            if let Some(index) = stop
+                .as_object_mut()
+                .unwrap()
+                .remove("element")
+                .and_then(|v| v.as_u64())
+            {
+                stop["ref"] = json!(format!("s{sid}e{index}"));
+            }
+        }
+    }
+}
+
 impl Browser {
-    fn field_overview(&mut self, shot: &Shot) -> Value {
+    fn field_overview(&mut self, shot: &Shot, limit: usize) -> Value {
         let mut items = Vec::new();
         let count = shot.fields().count();
-        for element in shot.fields().take(6) {
+        for element in shot.fields().take(limit) {
             let result = shot
                 .reference(element)
                 .and_then(|target| self.inspect(target, &["labels:attention".into()]));
             match result {
                 Ok(data) => {
                     let l = &data["labels"];
-                    items.push(json!({"element":element,"name":short(&l["accessible"]["name"]),
+                    let name = &l["accessible"]["name"];
+                    let mut field = json!({"element":element,"name":short(name),
                         "role":l["accessible"]["role"],"visibleLabel":short(&l["comparison"]["text"]),
-                        "status":l["comparison"]["status"],"attention":l["attention"]["items"]}));
+                        "nameStatus":match name.as_str() {Some(s) if s.trim().is_empty()=>"empty",Some(_)=>"present",None=>"unknown"},
+                        "labelComparison":l["comparison"]["status"],"status":l["comparison"]["status"],"attention":l["attention"]["items"]});
+                    if let Some(basis) = l["comparison"].get("basis") {
+                        field["labelBasis"] = basis.clone();
+                    }
+                    if let Some(label) = l["candidates"]
+                        .as_array()
+                        .and_then(|list| list.iter().find(|c| c["kind"] == "label"))
+                    {
+                        field["associatedLabel"] =
+                            json!({"text":short(&label["text"]),"visibility":label["visibility"]});
+                    }
+                    items.push(field);
                 }
                 Err(_) => items.push(json!({"element":element,"status":"unavailable"})),
             }
@@ -107,7 +160,8 @@ impl Browser {
     }
 
     fn overview_at(&mut self, opts: &Options, size: [u32; 2]) -> Result<Overview, String> {
-        let (shot, raw) = self.paired_view(size, ":root", opts.hierarchy, true, &json!({}))?;
+        let (mut shot, raw) = self.paired_view(size, ":root", opts.hierarchy, true,
+            &json!({"freezeCss":["position","z-index","display","float","overflow","clip-path","background-color"]}))?;
         let prepare = || -> Result<_, String> {
             let measurement = Measurement::decode(raw)?;
             let hints = layout(&measurement)?;
@@ -131,7 +185,13 @@ impl Browser {
                 return Err(e);
             }
         };
-        digest["fields"] = self.field_overview(&shot);
+        shot.freeze_blockers(self);
+        let (document, mut document_groups) = self
+            .document_summary(&mut shot)
+            .unwrap_or_else(|_| (json!({"status":"unavailable"}), Value::Null));
+        digest["document"] = document;
+        self.discover(&shot, &mut document_groups);
+        digest["fields"] = self.field_overview(&shot, if opts.compact { 2 } else { 6 });
         let mut path = None;
         if let Some(steps) = opts.tab_steps {
             let options = tab_order::Options {
@@ -140,7 +200,7 @@ impl Browser {
                 attention: true,
                 annotate: false,
             };
-            match self.tab_order(&options) {
+            match self.tab_order_for(&options, Some(&shot)) {
                 Ok((data, _)) => {
                     digest["keyboard"] = keyboard(&data);
                     path = Some(data);
@@ -154,6 +214,7 @@ impl Browser {
             measurement,
             path,
             digest,
+            document_groups,
         })
     }
 
@@ -178,4 +239,65 @@ impl Browser {
         }
         output.ok_or("no overview".into())
     }
+}
+
+// Return the exact index order used for painting. Row IDs from the
+// measurement are never accepted as image element IDs.
+pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<usize> {
+    digest["attempts"] = shot.meta["attempts"].clone();
+    digest["overflowXPx"] = shot.meta["overflowXPx"].clone();
+    digest["presentation"] = shot.overview_evidence(sid);
+    link_stops(&mut digest["keyboard"], sid);
+    let mid = digest["measurementId"].clone();
+    let mut marks = Vec::new();
+    let mut bind = |item: &mut Value, el: usize| {
+        item["ref"] = json!(format!("s{sid}e{el}"));
+        if opts.annotate {
+            let i = marks.iter().position(|&n| n == el).unwrap_or_else(|| {
+                marks.push(el);
+                marks.len() - 1
+            });
+            item["marker"] = json!(i + 1);
+        }
+    };
+    for item in digest["layout"]["items"].as_array_mut().unwrap() {
+        item["report"] =
+            json!({"measurementId":mid,"instrument":item["topic"],"row":item["evidence"]["id"]});
+        if let Some(el) = shot.row_element(&item["evidence"]["id"]) {
+            bind(item, el);
+        }
+        if let Some(el) = shot.row_element(&item["evidence"]["peerId"]) {
+            item["peerRef"] = json!(format!("s{sid}e{el}"));
+        }
+    }
+    for field in digest["fields"]["items"].as_array_mut().unwrap() {
+        if let Some(el) = field["element"].as_u64() {
+            bind(field, el as usize);
+            if let Ok(r) = shot.geometry(el as usize) {
+                field["controlRect"] = json!([r.x, r.y, r.width, r.height]);
+            }
+        }
+    }
+    digest["markers"] = json!(marks.len());
+    // Supply real, copyable arguments. Keep choices with the agent.
+    if let Some(item) = digest["layout"]["items"]
+        .as_array()
+        .and_then(|list| list.iter().find(|i| i["ref"].is_string()))
+    {
+        digest["examples"] = json!({"crop":{"ref":item["ref"]}});
+    }
+    if let Some(field) = digest["fields"]["items"]
+        .as_array()
+        .and_then(|list| list.first())
+    {
+        digest["examples"]["inspect"] = if opts.size.is_some() {
+            json!({"ref":field["ref"],"fields":["geometry"]})
+        } else {
+            json!({"ref":field["ref"],"fields":["geometry","labels"],"source":"live"})
+        };
+    }
+    digest["guide"] = json!(
+        "Blue numbers identify elements. Verify the exact ref before a finding. controlRect excludes any extra label area. Unknown labelComparison is inconclusive. For spacing use ref and peerRef. Report measured gaps. Spacing circles are guides. Hit area overlap is unknown. Check inline exceptions."
+    );
+    marks
 }

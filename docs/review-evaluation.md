@@ -1,5 +1,7 @@
 # What do browser measurements add to a screenshot?
 
+> Historical local fixture protocol. Use the [Neon reference review](neon.md) for new agent comparisons. The local protocol tests still run offline in CI.
+
 A screenshot can show that “Email” sits above a field. Chrome can tell you whether it exposes “Email” as the field’s accessible name. This experiment asks the same local vision model the same question about each image with two different sets of evidence.
 
 The [open review experiment](open-review.md) removes the targeted questions and lets the model choose which instruments to use. It adds a third arm with Effective Web guidance.
@@ -12,7 +14,7 @@ Run from the repository root with Python 3.9+ and a local Ollama server on 127.0
 
 ```sh
 python3 -B tools/test_eval_review.py
-python3 -B tools/eval_review.py --model inkling-2-mini --output target/review-pilot
+python3 -B tools/eval_review.py --model "$LOCAL_VISION_MODEL" --output target/review-pilot
 ```
 
 Choose a new output directory for each run. Open `index.html` there to compare the answers side by side. The report embeds the images. `responses.json` records the model digest, Ollama version, seed, schema, prompts, image hashes and raw answers. `scores.json` holds the counts.

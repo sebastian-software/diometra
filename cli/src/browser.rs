@@ -1,4 +1,6 @@
 //! A single attached tab. No navigation or process management.
+mod discovery;
+mod document;
 mod hierarchy;
 mod interaction;
 mod labels;
@@ -23,6 +25,7 @@ use tungstenite::{Message, WebSocket, client, http::Uri};
 
 pub struct Browser {
     in_views: bool,
+    node_registry: Option<(u64, String)>,
     socket: WebSocket<TcpStream>,
     id: u64,
     pending: std::collections::BTreeMap<u64, Value>,
@@ -64,6 +67,7 @@ impl Browser {
         let mut b = Self {
             socket,
             in_views: false,
+            node_registry: None,
             id: 0,
             pending: Default::default(),
             session: None,
@@ -183,8 +187,17 @@ impl Browser {
         self.measure_with(scope, false, false)
     }
     pub fn measure_with(&mut self, scope: &str, hierarchy: bool, targets: bool) -> Answer {
+        self.measure_frame(scope, hierarchy, targets, None)
+    }
+    fn measure_frame(
+        &mut self,
+        scope: &str,
+        hierarchy: bool,
+        targets: bool,
+        frame: Option<&str>,
+    ) -> Answer {
         let probe = format!(
-            "{}({},{},{},{},{},{})",
+            "{}({},{},{},{},{},{},{})",
             include_str!("../../probes/measure.js").trim(),
             json!(scope),
             include_str!("../../probes/select.js").trim(),
@@ -195,12 +208,32 @@ impl Browser {
             } else {
                 "null"
             },
-            targets
+            targets,
+            if frame.is_some() {
+                "{row:el=>{links.push(index.get(el)??null);rows.push(new WeakRef(el))}}"
+            } else {
+                "null"
+            }
         );
+        // Join by node identity within the CDP object, never by row order,
+        // selectors or overlapping rectangles. The probe walks composed DOM.
+        let probe = if frame.is_some() {
+            format!(
+                "(()=>{{const links=[], rows=[], index=new WeakMap();
+                this.refs.forEach((ref,i)=>{{const el=ref.deref();if(el)index.set(el,i)}});
+                const result={probe}; this.rowRefs=rows; (result.data??result).shotElements=links;return result}})()"
+            )
+        } else {
+            probe
+        };
         if hierarchy {
-            return self.with_hierarchy(&probe);
+            return self.with_hierarchy(&probe, frame);
         }
-        let v = self.eval(&probe)?;
+        let v = if let Some(id) = frame {
+            self.on_array(id, &format!("function(){{return {probe}}}"), Value::Null)?
+        } else {
+            self.eval(&probe)?
+        };
         if let Some(matches) = v.get("matches") {
             return Err(format!("expected one scope, matched {matches}"));
         }

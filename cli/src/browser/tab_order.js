@@ -1,5 +1,6 @@
 // Hold identity only for the duration of this run, without modifying the page.
 (makePath => {
+  const elements = new WeakMap()
   const ids = new WeakMap(), seen = new Map()
   let next = 0, viewport, segment = 0, previous, imageBoxes
   const id = el => {
@@ -17,6 +18,12 @@
     return el?.matches(':focus') ? el : null
   }
   return {
+    link(shot) {
+      shot.refs.forEach((ref,i)=>{
+        const el=ref.deref()
+        if (el) elements.set(el,i)
+      })
+    },
     prepare(expected) {
       const current = active()
       if (expected !== (current ? id(current) : null) || !document.hasFocus()) return false
@@ -78,7 +85,7 @@
         domMove = previous === el ? 'same' :
           previous.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING ? 'forward' : 'backward'
       }
-      return {...base, domMove, node:id(el), chain, selector:path(el), rect, tag:el.localName,
+      return {...base, domMove, shotElement:elements.get(el), node:id(el), chain, selector:path(el), rect, tag:el.localName,
         tabIndex:el.tabIndex, focusVisible:el.matches(':focus-visible'),
         direction:style.direction, writingMode:style.writingMode,
         group:group ? path(group) : null, modal:modal ? path(modal) : null,

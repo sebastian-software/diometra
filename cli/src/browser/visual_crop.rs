@@ -111,20 +111,7 @@ pub(super) fn annotate(
     path: &[serde_json::Value],
     segment: &serde_json::Value,
 ) -> Result<String, String> {
-    const DIGITS: [[u8; 5]; 10] = [
-        [7, 5, 5, 5, 7],
-        [2, 6, 2, 2, 7],
-        [7, 1, 7, 4, 7],
-        [7, 1, 7, 1, 7],
-        [5, 5, 7, 1, 1],
-        [7, 4, 7, 1, 7],
-        [7, 4, 7, 5, 7],
-        [7, 1, 2, 2, 2],
-        [7, 5, 7, 5, 7],
-        [7, 5, 7, 1, 7],
-    ];
     let (info, mut pixels) = decode(encoded)?;
-    let channels = info.color_type.samples();
     for p in path
         .iter()
         .skip(1)
@@ -149,41 +136,198 @@ pub(super) fn annotate(
         // the left puts it on the preceding control in a tight button row.
         let cx = bound((x.max(0.) + (x + w).min(vw)) * 0.5 * sx, info.width);
         let cy = bound((y - 4.) * sy, info.height);
-        let number = p["step"].to_string();
-        for dy in -radius..=radius {
-            for dx in -radius..=radius {
-                let d = dx * dx + dy * dy;
-                let (px, py) = (cx + dx, cy + dy);
-                if d > radius * radius || px >= info.width as i32 || py >= info.height as i32 {
-                    continue;
-                }
-                let u = (dx + scale * 4 * number.len() as i32 - scale).div_euclid(2 * scale);
-                let v = (dy + 5 * scale).div_euclid(2 * scale);
-                let digit = u >= 0
-                    && (0..5).contains(&v)
-                    && u % 4 < 3
-                    && number.as_bytes().get((u / 4) as usize).is_some_and(|&n| {
-                        DIGITS[(n - b'0') as usize][v as usize] & (4 >> (u % 4)) != 0
-                    });
-                let color = if digit || d > (radius - 2 * scale).pow(2) {
-                    [255, 255, 255, 255]
-                } else {
-                    [20, 55, 176, 255]
-                };
-                let at = py as usize * info.line_size + px as usize * channels;
-                pixels[at..at + channels].copy_from_slice(&color[..channels]);
+        badge(
+            &info,
+            &mut pixels,
+            cx,
+            cy,
+            scale,
+            p["step"].as_u64().unwrap_or_default(),
+        );
+    }
+    encode(info, &pixels)
+}
+
+fn badge(info: &png::OutputInfo, pixels: &mut [u8], cx: i32, cy: i32, scale: i32, number: u64) {
+    let channels = info.color_type.samples();
+    const DIGITS: [[u8; 5]; 10] = [
+        [7, 5, 5, 5, 7],
+        [2, 6, 2, 2, 7],
+        [7, 1, 7, 4, 7],
+        [7, 1, 7, 1, 7],
+        [5, 5, 7, 1, 1],
+        [7, 4, 7, 1, 7],
+        [7, 4, 7, 5, 7],
+        [7, 1, 2, 2, 2],
+        [7, 5, 7, 5, 7],
+        [7, 5, 7, 1, 7],
+    ];
+    let radius = 13 * scale;
+    let number = number.to_string();
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            let d = dx * dx + dy * dy;
+            let (px, py) = (cx + dx, cy + dy);
+            if d > radius * radius
+                || px < 0
+                || py < 0
+                || px >= info.width as i32
+                || py >= info.height as i32
+            {
+                continue;
             }
+            let u = (dx + scale * 4 * number.len() as i32 - scale).div_euclid(2 * scale);
+            let v = (dy + 5 * scale).div_euclid(2 * scale);
+            let digit = u >= 0
+                && (0..5).contains(&v)
+                && u % 4 < 3
+                && number.as_bytes().get((u / 4) as usize).is_some_and(|&n| {
+                    DIGITS[(n - b'0') as usize][v as usize] & (4 >> (u % 4)) != 0
+                });
+            let color = if digit || d > (radius - 2 * scale).pow(2) {
+                [255, 255, 255, 255]
+            } else {
+                [20, 55, 176, 255]
+            };
+            let at = py as usize * info.line_size + px as usize * channels;
+            pixels[at..at + channels].copy_from_slice(&color[..channels]);
         }
     }
+}
+
+fn encode(info: png::OutputInfo, pixels: &[u8]) -> Result<String, String> {
     let mut out = vec![];
     let mut encoder = png::Encoder::new(&mut out, info.width, info.height);
     encoder.set_color(info.color_type);
     encoder.set_compression(png::Compression::Fast);
     encoder
         .write_header()
-        .and_then(|mut w| w.write_image_data(&pixels))
+        .and_then(|mut w| w.write_image_data(pixels))
         .map_err(|_| "annotation encoding failed")?;
     Ok(base64_simd::STANDARD.encode_to_string(out))
+}
+
+// Rectangles are clipped PNG coordinates. Place badges on alternate sides
+// when small targets are closer together than the diameter of a badge.
+pub(super) fn mark(encoded: &str, rects: &[Rect], dpr: f64) -> Result<String, String> {
+    let (info, mut pixels) = decode(encoded)?;
+    let scale = (dpr.round() as i32).clamp(1, 4);
+    let radius = 13 * scale;
+    let (width, height) = (info.width as i32, info.height as i32);
+    let channels = info.color_type.samples();
+    let mut centers = Vec::new();
+    // Prefer flat areas. A badge on a glyph can look like clipped text.
+    // Score the original raster before drawing any outlines or connectors.
+    let detail = |x: i32, y: i32| {
+        let mut edges = 0;
+        for py in (y - radius).max(0)..=(y + radius).min(height - 1) {
+            for px in (x - radius).max(1)..=(x + radius).min(width - 1) {
+                if (px - x).pow(2) + (py - y).pow(2) > radius * radius {
+                    continue;
+                }
+                let i = py as usize * info.line_size + px as usize * channels;
+                if (0..3).any(|c| {
+                    pixels[i + c].abs_diff(pixels[i + c - channels]) > 20
+                        || (py > 0 && pixels[i + c].abs_diff(pixels[i + c - info.line_size]) > 20)
+                }) {
+                    edges += 1;
+                }
+            }
+        }
+        edges
+    };
+    let mut outlines = Vec::new();
+    for r in rects {
+        let (left, top, right, bottom) = (
+            r.x.floor() as i32,
+            r.y.floor() as i32,
+            (r.x + r.width).ceil() as i32 - 1,
+            (r.y + r.height).ceil() as i32 - 1,
+        );
+        let x = (left + right) / 2;
+        let y = (top + bottom) / 2;
+        let pad = radius + 7 * scale;
+        let choices = [
+            (x, top - pad),
+            (x, bottom + pad),
+            (left - pad, y),
+            (right + pad, y),
+            (left + pad, top - pad),
+            (right - pad, top - pad),
+            (left + pad, bottom + pad),
+            (right - pad, bottom + pad),
+        ];
+        let (cx, cy) = choices
+            .into_iter()
+            .map(|(a, b)| {
+                (
+                    a.clamp(radius, (width - 1 - radius).max(radius)),
+                    b.clamp(radius, (height - 1 - radius).max(radius)),
+                )
+            })
+            .min_by_key(|&(a, b)| {
+                let collisions = centers
+                    .iter()
+                    .filter(|&&(u, v): &&(i32, i32)| {
+                        (a - u).abs() < 2 * radius && (b - v).abs() < 2 * radius
+                    })
+                    .count();
+                let overlaps = rects
+                    .iter()
+                    .filter(|r| {
+                        (a + radius) as f64 > r.x
+                            && ((a - radius) as f64) < r.x + r.width
+                            && (b + radius) as f64 > r.y
+                            && ((b - radius) as f64) < r.y + r.height
+                    })
+                    .count();
+                (collisions, overlaps, detail(a, b))
+            })
+            .unwrap();
+        centers.push((cx, cy));
+        outlines.push((left, top, right, bottom));
+    }
+    let mut paint = |x: i32, y: i32, white: bool| {
+        if (0..width).contains(&x) && (0..height).contains(&y) {
+            let i = y as usize * info.line_size + x as usize * channels;
+            let color = if white {
+                [255, 255, 255, 255]
+            } else {
+                [20, 55, 176, 255]
+            };
+            pixels[i..i + channels].copy_from_slice(&color[..channels]);
+        }
+    };
+    for (&(cx, cy), (left, top, right, bottom)) in centers.iter().zip(outlines) {
+        let dx = cx.clamp(left, right) - cx;
+        let dy = cy.clamp(top, bottom) - cy;
+        let len = dx.abs().max(dy.abs()).max(1);
+        for k in 0..=len {
+            for d in -scale..=scale {
+                paint(
+                    cx + dx * k / len + if dy != 0 { d } else { 0 },
+                    cy + dy * k / len + if dy == 0 { d } else { 0 },
+                    false,
+                );
+            }
+        }
+        // Two-tone outline outside the target, preserving the interior.
+        for d in 0..3 * scale {
+            let white = d >= 2 * scale;
+            for x in left - d..=right + d {
+                paint(x, top - d, white);
+                paint(x, bottom + d, white);
+            }
+            for y in top - d..=bottom + d {
+                paint(left - d, y, white);
+                paint(right + d, y, white);
+            }
+        }
+    }
+    for (i, (x, y)) in centers.into_iter().enumerate() {
+        badge(&info, &mut pixels, x, y, scale, (i + 1) as u64);
+    }
+    encode(info, &pixels)
 }
 
 #[cfg(test)]
@@ -216,6 +360,73 @@ mod tests {
             assert_eq!(pixel(center + 16, 40), [20, 55, 176]);
         }
         assert_eq!(pixel(138, 92), [255, 255, 255]);
+    }
+
+    #[test]
+    fn marked_copies_keep_the_raster_and_target_interior() {
+        let mut bytes = Vec::new();
+        let mut encoder = png::Encoder::new(&mut bytes, 200, 120);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&vec![246; 200 * 120 * 4])
+            .unwrap();
+        let png = base64_simd::STANDARD.encode_to_string(bytes);
+        let rects = [68., 84., 100., 116.].map(|x| Rect {
+            x,
+            y: 55.,
+            width: 10.,
+            height: 10.,
+        });
+        let marked = mark(&png, &rects, 1.).unwrap();
+        let (info, p) = decode(&marked).unwrap();
+        let pixel =
+            |x: usize, y: usize| &p[y * info.line_size + x * 4..y * info.line_size + x * 4 + 4];
+        assert_eq!(dimensions(&marked).unwrap(), (200, 120));
+        for x in [68, 84, 100, 116] {
+            assert_eq!(pixel(x, 55), [20, 55, 176, 255]);
+            assert_eq!(pixel(x + 4, 59), [246; 4]);
+        }
+        // Neighboring badges in a dense row alternate above and below.
+        for (x, y) in [(72, 35), (88, 84), (104, 35), (120, 84)] {
+            assert_eq!(pixel(x + 8, y), [20, 55, 176, 255]);
+        }
+        assert_eq!(pixel(0, 0), [246; 4]);
+    }
+
+    #[test]
+    fn badge_avoids_text_in_the_row_above() {
+        let mut bytes = Vec::new();
+        let mut pixels = vec![255; 100 * 100 * 3];
+        for y in 23..33 {
+            for x in (43..57).step_by(2) {
+                let i = (y * 100 + x) * 3;
+                pixels[i..i + 3].fill(0);
+            }
+        }
+        let mut encoder = png::Encoder::new(&mut bytes, 100, 100);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&pixels)
+            .unwrap();
+        let png = base64_simd::STANDARD.encode_to_string(bytes);
+        let result = mark(
+            &png,
+            &[Rect {
+                x: 45.,
+                y: 48.,
+                width: 10.,
+                height: 10.,
+            }],
+            1.,
+        )
+        .unwrap();
+        let (_, marked) = decode(&result).unwrap();
+        assert_eq!(marked[..40 * 300], pixels[..40 * 300]);
+        assert_ne!(marked[66 * 300..], pixels[66 * 300..]);
     }
 
     #[test]

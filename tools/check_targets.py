@@ -39,7 +39,7 @@ def live(record):
     assert (summary["excluded"], summary["inline"], summary["hitMismatch"], summary["unsampled"]) == (3, 1, 1, 1)
 
     def report(group):
-        return m.tool("report", measurementId=mid, instrument="targets", group=group, limit=20)["items"]
+        return m.tool("report", measurementId=mid, instrument="targets", group=group, limit=20, full=True)["items"]
 
     facts = report("intersection")[0]["facts"]
     assert facts["examples"][0]["circleClearance"] == -4

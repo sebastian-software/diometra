@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 pub enum Record {
     Capture(Snapshot),
     Graph(Graph),
-    Measurement(Box<crate::measurement::Measurement>),
+    Measurement(Box<crate::measurement::Measurement>, Value),
     Screenshot(Shot),
     Inspection(Value),
     TabOrder(Value),
@@ -49,6 +49,20 @@ impl Store {
             _ => Err("expected shotId".into()),
         }
     }
+    pub fn paired(&self, mid: &Value) -> Option<(u64, &Shot)> {
+        self.entries.iter().find_map(|(&k, r)| match r {
+            Record::Screenshot(s) if &s.meta["measurementId"] == mid => Some((k, s)),
+            _ => None,
+        })
+    }
+
+    pub fn previous_view(&self, id: u64) -> Option<(u64, &Shot)> {
+        self.entries.range(..id).rev().find_map(|(&k, r)| match r {
+            Record::Screenshot(s) if s.meta["measurementId"].is_number() => Some((k, s)),
+            _ => None,
+        })
+    }
+
     pub fn inspection(&self, id: &Value) -> Result<&Value, String> {
         match self.get(id)? {
             Record::Inspection(v) => Ok(v),
@@ -88,6 +102,24 @@ pub fn diff(a: &Value, b: &Value) -> Value {
                     out,
                 )
             }
+        } else if matches!(path, "/visibility/blockers" | "/textRuns/styles")
+            && let (Some(a), Some(b)) = (a, b)
+        {
+            // Array items can carry shot-local indexes. They are useful for
+            // lookup within a shot but cannot identify changes across shots.
+            let comparable = |v: &Value| {
+                let mut rows = v.clone();
+                if let Some(items) = rows.as_array_mut() {
+                    for item in items.iter_mut().filter_map(Value::as_object_mut) {
+                        item.remove("element");
+                        item.remove("firstElement");
+                    }
+                }
+                rows
+            };
+            if comparable(a) != comparable(b) {
+                out.push(json!({"path":path,"before":a,"after":b,"capturedBefore":true,"capturedAfter":true}))
+            }
         } else {
             out.push(json!({"path":path,"before":a,"after":b,"capturedBefore":a.is_some(),"capturedAfter":b.is_some()}))
         }
@@ -119,6 +151,15 @@ mod tests {
             json!([])
         );
         assert_eq!(diff(&json!(104.5), &json!(104))[0]["before"], 104.5);
+    }
+    #[test]
+    fn diff_ignores_shot_local_indexes() {
+        let row = |i, size| json!({"textRuns":{"styles":[{"firstElement":i,"fontSize":size}]},"visibility":{"blockers":[{"element":i}]}});
+        assert_eq!(diff(&row(7, 12), &row(9, 12)), json!([]));
+        assert_eq!(
+            diff(&row(7, 12), &row(9, 13))[0]["path"],
+            "/textRuns/styles"
+        );
     }
     #[test]
     fn diff_preserves_missing_fields() {

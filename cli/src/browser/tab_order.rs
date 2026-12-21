@@ -82,6 +82,14 @@ impl Browser {
     }
 
     pub fn tab_order(&mut self, opts: &Options) -> Result<(Value, Vec<Shot>), String> {
+        self.tab_order_for(opts, None)
+    }
+
+    pub(crate) fn tab_order_for(
+        &mut self,
+        opts: &Options,
+        shot: Option<&Shot>,
+    ) -> Result<(Value, Vec<Shot>), String> {
         let capacity = opts.capacity()?;
         let expr = format!(
             "{}({})",
@@ -95,7 +103,16 @@ impl Browser {
         let tracker = r["result"]["objectId"]
             .as_str()
             .ok_or("cannot initialize focus path")?;
-        let result = self.walk_tabs(tracker, opts, capacity);
+        let result = (|| {
+            if let Some(shot) = shot {
+                let linked=self.call("Runtime.callFunctionOn",json!({"objectId":tracker,
+                    "functionDeclaration":"function(shot){this.link(shot)}","arguments":[{"objectId":shot.object}]}))?;
+                if linked.get("exceptionDetails").is_some() {
+                    return Err("cannot link keyboard document".into());
+                }
+            }
+            self.walk_tabs(tracker, opts, capacity)
+        })();
         let _ = self.call("Runtime.releaseObject", json!({"objectId":tracker}));
         result
     }

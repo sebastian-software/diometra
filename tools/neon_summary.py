@@ -1,0 +1,131 @@
+"""Audit completed paired Neon reviews offline. Count evidence, not design quality."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import struct
+
+MODEL = "gemini-4-neon"
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def trial(folder, skill, url):
+    run = read(folder / "run.json")
+    if (not run.get("answer") or run["url"] != url or run["skillHash"] != skill
+            or not run["turns"] or any(t["version"] != MODEL for t in run["turns"])):
+        raise ValueError(f"Incomplete or mismatched trial in {folder}")
+    budget = re.search(r"up to (\d+) tool calls", run["system"])
+    if not budget or len(run["events"]) > int(budget[1]):
+        raise ValueError(f"Unknown or exceeded tool budget in {folder}")
+    events = run["events"]
+    widths = set()
+    keyboard = False
+    comparisons = set()
+    batches = releases = released = recaptures = 0
+    boundaries = component_reads = observations = 0
+    for event in events:
+        if event["error"]:
+            continue
+        for image in event.get("images", []):
+            path = folder / image["file"]
+            if digest(path) != image["hash"]:
+                raise ValueError(f"Image changed: {path}")
+            if not image.get("oversize"):
+                widths.add(struct.unpack(">II", path.read_bytes()[16:24]))
+        # Only count JSON evidence the client received in full.
+        if event["truncated"]:
+            continue
+        data = read(folder / event["file"])
+        tool = event["name"]
+        if data.get("keyboard", {}).get("attempted", 0) or (tool == "tab_order" and data.get("attempted", 0)):
+            keyboard = True
+        if tool == "boundary":
+            at = event["args"]["at"]
+            views = data["views"]
+            images = event.get("images", [])
+            expected = [at - 1, at]
+            if (data["at"] != at or [v["viewport"]["width"] for v in views] != expected
+                    or len({v["shotId"] for v in views}) != 2 or len(images) != 2
+                    or [struct.unpack(">I", (folder / i["file"]).read_bytes()[16:20])[0]
+                        for i in images] != expected):
+                raise ValueError(f"Invalid boundary pair in {folder}")
+            boundaries += int(all(not i.get("oversize") for i in images))
+        if tool == "observe":
+            observations += int(data["observation"]["status"] == "sameNode")
+        if ((tool == "report" and event["args"].get("group") == "components")
+                or (tool in ("inspect", "compare") and "component" in event["args"].get("fields", []))):
+            component_reads += 1
+        if tool == "compare":
+            for item in data.get("items", [data]):
+                if item["status"] == "sameNode":
+                    comparisons.add((item["before"]["ref"], item["after"]["ref"]))
+            if len(event["args"].get("refs", [])) > 1:
+                batches += 1
+        if tool == "release":
+            releases += 1
+            released += len(data["released"]) if isinstance(data["released"], list) else 1
+        if tool == "crop" and "liveRow" in event["args"]:
+            source = data["contextOf"]
+            if (data["source"] != "liveRow" or source["row"] != event["args"]["liveRow"]
+                    or source["shotId"] != event["args"]["shotId"] or source["shotId"] == data["shotId"]):
+                raise ValueError(f"Invalid recapture in {folder}")
+            recaptures += int(any(not i.get("oversize") for i in event.get("images", [])))
+    return {
+        "calls": len(events),
+        "errors": sum(e["error"] for e in events),
+        "truncated": sum(e["truncated"] for e in events),
+        "bothViews": {(1280, 757), (390, 844)} <= widths,
+        "keyboard": keyboard,
+        "matchedPairs": len(comparisons),
+        "batchCalls": batches,
+        "recaptures": recaptures,
+        "boundaryPairs": boundaries,
+        "componentQueries": component_reads,
+        "matchedObservations": observations,
+        "releaseCalls": releases,
+        "releasedRecords": released,
+        "atLimit": len(events) == int(budget[1]),
+    }, (run["task"], run["system"], run["seed"])
+
+
+def summarize(roots):
+    if len({root.name for root in roots}) != len(roots):
+        raise ValueError("Use distinct directory names for comparisons")
+    sites = read(roots[0] / "sites.json")
+    results = {}
+    policy = None
+    for root in roots:
+        if read(root / "sites.json") != sites:
+            raise ValueError(f"Sites changed in {root}")
+        skill = digest(root / "SKILL.md")
+        rows = {}
+        for site, url in sites.items():
+            feedback = read(root / "feedback" / (site + ".json"))
+            if (feedback["version"] != MODEL or feedback["skillHash"] != skill
+                    or feedback["site"] != site or not feedback["answer"]):
+                raise ValueError(f"Missing or mismatched interview for {site} in {root}")
+            for arm in ("review", "full"):
+                row, settings = trial(root / arm / "runs" / (site + "-skill"), skill, url)
+                if policy is not None and settings != policy:
+                    raise ValueError(f"Changed task, policy or seed in {root}")
+                policy = settings
+                rows[f"{site}-{arm}"] = row
+        results[root.name] = {
+            "trials": rows,
+            "totals": {key: sum(row[key] for row in rows.values()) for key in next(iter(rows.values()))},
+        }
+    return results
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("roots", type=Path, nargs="+")
+    print(json.dumps(summarize(parser.parse_args().roots), indent=2))

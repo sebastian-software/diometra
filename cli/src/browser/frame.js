@@ -1,7 +1,7 @@
 // The returned object stays in a CDP object group. Only the frozen
 // projection crosses the wire. Retaining a shot must not pin detached nodes.
 ((options, select, inspect) => {
-  const fields = ['typography', ...(options.freezeCss || []).map(name => 'css:' + name)]
+  const fields = ['typography','contrast', ...(options.freezeCss || []).map(name => 'css:' + name)]
   function sample() {
     const view = visualViewport
     if (view.scale !== 1) throw Error('pinch zoom unsupported')
@@ -22,8 +22,8 @@
     // values (e.g. data URLs) into every frame or leaking them through locate.
     let remaining = 4_000_000
     function styleId(el) {
-      const {typography, css} = inspect.call(el, fields)
-      const style = {typography, css}
+      const {typography, css, contrast} = inspect.call(el, fields)
+      const style = {typography, css, contrast}
       if (css) for (const [name, value] of Object.entries(css)) {
         if (value.length > 4096) delete css[name]
       }
@@ -43,6 +43,7 @@
           if (css.visibility === 'visible' && css.opacity !== '0') {
             boxes.push({tag:el.localName, host:el.getRootNode().host?.localName, part:el.getAttribute('part')||undefined,
               field:el.matches('input,textarea,select,[role="textbox"],[role="combobox"]') || undefined,
+              component:inspect.call(el,['component']).component || undefined,
               depth, rect, pointerEvents:css.pointerEvents, styleId:styleId(el)})
             refs.push(new WeakRef(el))
           }
@@ -52,10 +53,50 @@
       }
     }
     if (options.index !== false) visit(document,0)
-    return {refs, data:{clip,viewport,dpr:devicePixelRatio,boxes,styles}}
+    // Bound the viewport work even for a full-page raster. Prefer titles
+    // and controls. The identical second pass detects changing overlays.
+    const index=new Map(refs.map((ref,i)=>[ref.deref(),i]))
+    const priority=[[],[],[]]
+    for (const [el,i] of index) {
+      const parent=el.assignedSlot || el.parentElement || el.getRootNode().host
+      if(index.has(parent)) boxes[i].parentIndex=index.get(parent)
+      const r=boxes[i].rect
+      if (r.x>=viewport.x+viewport.width || r.y>=viewport.y+viewport.height ||
+          r.x+r.width<=viewport.x || r.y+r.height<=viewport.y) continue
+      const level=el.matches('h1,h2,h3,h4,h5,h6,[role="heading"]') ? 0 :
+        el.matches('a,button,input,select,textarea,[tabindex],[role="button"],label') ? 1 : 2
+      priority[level].push(i)
+    }
+    const sampleElement = i => {
+      const el=refs[i].deref()
+      const {visibility,textRuns}=inspect.call(el,['visibility','textRuns'],index)
+      boxes[i].visibility=visibility
+      boxes[i].textRuns=textRuns
+    }
+    const primary=priority.flat().slice(0,160)
+    primary.forEach(sampleElement)
+    // Keep a separate bounded allowance for hit elements such as a tooltip
+    // appended after a long article. Do not follow blocker chains recursively.
+    const extra=new Set()
+    for (const i of primary) {
+      for (const {element} of boxes[i].visibility.blockers) {
+        if (element!==undefined && !boxes[element].visibility && extra.size<12) extra.add(element)
+      }
+    }
+    extra.forEach(sampleElement)
+    const root=document.scrollingElement || document.documentElement
+    const overflowX=Math.max(0,root.scrollWidth-root.clientWidth)
+    return {refs, data:{clip,viewport,dpr:devicePixelRatio,overflowX,boxes,styles}}
   }
   const first = sample()
-  return {refs:first.refs,data:first.data,check() {
+  // Indexed component signals travel with the exact boxes checked at capture.
+  // Keep weak keys so a retained shot cannot pin detached controls.
+  const components=new WeakMap()
+  first.refs.forEach((weak,i)=>{
+    const el=weak.deref()
+    if (el) components.set(el,first.data.boxes[i].component || null)
+  })
+  return {refs:first.refs,components,data:first.data,check() {
     const last = sample()
     const stable = first.refs.length === last.refs.length &&
       first.refs.every((r,i) => r.deref() === last.refs[i].deref()) &&

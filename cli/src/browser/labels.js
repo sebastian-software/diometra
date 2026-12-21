@@ -8,7 +8,7 @@ function (makePath) {
   let truncated = false
   function candidate(el, kind, owner) {
     if (candidates.length >= 16) { truncated = true; return }
-    const fragments = [], parts = []
+    const fragments = [], parts = [], segments = []
     let hidden = false, uncertain = false, remaining = 512, budget = 256
     const range = document.createRange()
     function visit(n) {
@@ -16,7 +16,7 @@ function (makePath) {
       if (n.nodeType === Node.TEXT_NODE) {
         const p = n.parentElement
         if (!p || !n.data.trim()) {
-          if (parts.length && n.data) parts.push(' ')
+          if (parts.length && n.data) { parts.push(' '); segments.push({text:' ',visibility:'rendered'}) }
           return
         }
         range.selectNodeContents(n)
@@ -25,18 +25,27 @@ function (makePath) {
           hidden = true
           return
         }
+        let reason
         for (let a = n.assignedSlot || p; a; a = parent(a)) {
           const s = getComputedStyle(a)
+          if (s.clipPath === 'inset(50%)' ||
+              (['absolute','fixed'].includes(s.position) && s.clip === 'rect(0px, 0px, 0px, 0px)')) {
+            reason='clipped'
+            break
+          }
           if (s.clipPath !== 'none' || s.clip !== 'auto' || s.opacity === '0' ||
-              s.visibility !== 'visible') uncertain = true
+              s.visibility !== 'visible') reason='uncertain'
           if (s.overflowX !== 'visible' || s.overflowY !== 'visible') {
             const b = a.getBoundingClientRect()
             if (boxes.some(r => r.top < b.top-1 || r.bottom > b.bottom+1 ||
-                                r.left < b.left-1 || r.right > b.right+1)) uncertain = true
+                                r.left < b.left-1 || r.right > b.right+1)) reason="uncertain"
           }
         }
         if (n.data.length > remaining || fragments.length + boxes.length > 64) truncated = true
-        parts.push(n.data.slice(0,remaining))
+        if (reason) uncertain = true
+        const part = n.data.slice(0,remaining)
+        parts.push(part)
+        segments.push({text:part,visibility:reason || 'rendered'})
         remaining -= Math.min(remaining,n.data.length)
         fragments.push(...boxes.slice(0,64-fragments.length).map(bounds))
         return
@@ -44,7 +53,7 @@ function (makePath) {
       if (n.nodeType !== Node.ELEMENT_NODE) return
       if (n !== el && (n === owner || n === target || n.matches('input,textarea,select,button,output,[contenteditable]'))) return
       if (n.matches('script,style,template,textarea,select,output,[contenteditable]')) return
-      if (n.matches('br')) { parts.push(' '); return }
+      if (n.matches('br')) { parts.push(' '); segments.push({text:' ',visibility:'rendered'}); return }
       const assigned = n instanceof HTMLSlotElement ? n.assignedNodes({flatten:true}) : []
       for (const child of assigned.length ? assigned : (n.shadowRoot || n).childNodes) {
         visit(child)
@@ -53,7 +62,9 @@ function (makePath) {
     }
     visit(el)
     const text = parts.join('').replace(/\s+/gu,' ').trim()
-    candidates.push({kind,owner:path(owner),selector:path(el),text,fragments,
+    candidates.push({kind,owner:path(owner),selector:path(el),text,fragments,...(uncertain ? {segments} : {}),
+      ...(uncertain && !hidden && !truncated && segments.every(s=>s.visibility!=='uncertain')
+        ? {renderedText:segments.filter(s=>s.visibility==='rendered').map(s=>s.text).join('').replace(/\s+/gu,' ').trim()} : {}),
       visibility:uncertain || (text && hidden) ? 'uncertain' : text ? 'rendered' : hidden ? 'hidden' : 'empty'})
   }
   function collect(owner, isHost) {

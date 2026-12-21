@@ -5,6 +5,7 @@ pub struct Node {
     pub parent: Option<usize>,
     pub rect: Rect,
     pub flow: bool,
+    pub content_box: bool,
     pub section: Option<[f64; 2]>,
     pub heading: bool,
     pub labels_section: bool,
@@ -16,6 +17,8 @@ pub struct Node {
 pub struct Rhythm {
     pub section: Option<usize>,
     pub previous: Option<usize>,
+    pub previous_content: Option<usize>,
+    pub content_gap: Option<f64>,
     pub following: Option<usize>,
     pub relation: &'static str,
     pub outer: Option<f64>,
@@ -211,6 +214,33 @@ pub fn analyze(nodes: &[Node]) -> Reading {
             }
         }
         result.links.push(r);
+    }
+    // Fold child edges into their preceding parent in reverse tree order.
+    // Keep an inner edge separate from the existing container measurement.
+    let mut last: Vec<Option<usize>> = vec![None; nodes.len()];
+    let bottom = |i: usize| nodes[i].rect.y + nodes[i].rect.height;
+    for (i, n) in nodes.iter().enumerate().rev() {
+        if !n.flow {
+            continue;
+        }
+        if n.content_box && last[i].is_none() {
+            last[i] = Some(i);
+        }
+        if let (Some(p), Some(child)) = (n.parent, last[i])
+            && last[p].is_none_or(|a| bottom(a) < bottom(child))
+        {
+            last[p] = Some(child);
+        }
+    }
+    for (i, link) in result.links.iter_mut().enumerate() {
+        if let Some(content) = link.previous.and_then(|p| last[p]) {
+            let a = nodes[content].rect;
+            let b = nodes[i].rect;
+            if same_column(a, b) {
+                link.previous_content = Some(content);
+                link.content_gap = Some(b.y - bottom(content));
+            }
+        }
     }
     result
 }
