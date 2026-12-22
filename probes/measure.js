@@ -53,6 +53,24 @@
   }
   let sampled = 0
   const stack = blocked ? [] : [[root, null, parentDisplay]]
+  // Private to paired overviews. Intern computed values and sample on both
+  // sides of the PNG so a changing style invalidates the entire pair.
+  const repeats = options?.repeats && {nodes:[], styles:[], limited:false}
+  const styleIds = new Map()
+  function record(el,c,box) {
+    if (repeats.nodes.length>=16384) {repeats.limited=true; return}
+    if (!box) {repeats.nodes.push(null);return}
+    const values=[c.fontSize,c.fontWeight,c.lineHeight,c.letterSpacing,c.padding,c.margin,
+      c.backgroundColor,c.borderRadius,c.gap].map(v=>v && v.length<=128 ? v : null)
+    const key=JSON.stringify(values)
+    if (!styleIds.has(key)) styleIds.set(key,repeats.styles.push(values)-1)
+    const state=['aria-current','aria-selected','aria-pressed','aria-expanded','aria-checked']
+      .map(k=>el.getAttribute(k)).concat(el.matches(':disabled'),el.matches(':checked'))
+    const classes=Array.from(el.classList).filter(k=>k.length<=64).sort().slice(0,8)
+    const host=el.getRootNode().host?.localName
+    repeats.nodes.push({classes,host,inline:c.display==='inline',style:styleIds.get(key),state,
+      type:el.localName==='input' ? el.type : undefined})
+  }
   const effects = ['transform','translate','rotate','scale','filter','backdrop-filter',
     'perspective','clip-path','mask-image','mask-border-source']
   while (stack.length) {
@@ -119,6 +137,7 @@
           Array.prototype.some.call(content.childNodes,n=>n.nodeType===3 && n.data.trim())))
         extra.contentBox=true
       if (hierarchy) elements.push(el)
+      if (repeats) record(el,c,box)
       options?.row?.(el)
       rows.push({
         ...extra,
@@ -139,6 +158,7 @@
       stack.push([children[i], next, c.display === 'contents' ? display : c.display])
   }
   const data = {schema:'diometra.measurement/1',readingVersion:1,scope,viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],rows}
+  if (repeats) data.repeats=repeats
   if (targets) data.targetsVersion=1
   return hierarchy ? hierarchy(data, elements, path, composedParent) : data
 })

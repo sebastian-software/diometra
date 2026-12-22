@@ -28,6 +28,9 @@ def trial(folder, skill, url):
     events = run["events"]
     suggested = {}
     pattern_reports = replays = chosen = relations = 0
+    families = exceptions = siblings = overflow = traced = 0
+    linked_refs, linked_rows = set(), set()
+    followed = 0
     widths = set()
     keyboard = False
     comparisons = set()
@@ -66,6 +69,15 @@ def trial(folder, skill, url):
         if tool == "screenshot" and event["args"].get("fullPage") and any(
                 not i.get("oversize") for i in event.get("images", [])):
             full_images += 1
+        if tool in ("overview", "page_review", "boundary", "views"):
+            for view in data.get("views", [data]):
+                scan = view.get("overflowX", {})
+                if scan.get("matchesEdge"):
+                    leading = scan["items"][0]
+                    if abs(leading["excess"] - view["overflowXPx"]) > .5:
+                        raise ValueError(f"Inconsistent overflow candidate in {folder}")
+                    overflow += 1
+                    traced += int(bool(leading.get("declarations")))
         if tool in ("overview", "page_review"):
             for view in data.get("views", [data]):
                 hint = view.get("breakpoints", {}).get("capture")
@@ -81,6 +93,24 @@ def trial(folder, skill, url):
         if tool == "report" and event["args"].get("instrument") == "document":
             pattern_reports += int(event["args"].get("group") == "patterns"
                                    or "patterns" in event["args"].get("groups", []))
+            listed = data["groups"] if "groups" in event["args"] else {event["args"].get("group"): data}
+            families += int("componentFamilies" in listed)
+            exceptions += int("componentOutliers" in listed)
+            siblings += int("styleOutliers" in listed)
+            for item in listed.get("componentOutliers", {}).get("items", []):
+                if item["peerCount"] < 3 or item["value"] == item["peerValue"]:
+                    raise ValueError(f"Invalid component difference in {folder}")
+                for key in ("ref", "peerRef"):
+                    if key in item:
+                        linked_refs.add(item[key])
+                for key in ("recapture", "peerRecapture"):
+                    if key in item:
+                        linked_rows.add((item[key]["shotId"], item[key]["liveRow"]))
+        if tool in ("inspect", "compare", "crop"):
+            args = event["args"]
+            refs = args.get("refs", [args.get("ref")])
+            followed += int(any(ref in linked_refs for ref in refs)
+                            or (args.get("shotId"), args.get("liveRow")) in linked_rows)
         if tool == "boundary":
             at = event["args"]["at"]
             views = data["views"]
@@ -132,6 +162,12 @@ def trial(folder, skill, url):
         "boundaryPairs": boundaries,
         "suggestedPairs": chosen,
         "patternReports": pattern_reports,
+        "componentFamilyReports": families,
+        "componentOutlierReports": exceptions,
+        "componentEvidenceFollowUps": followed,
+        "styleOutlierReports": siblings,
+        "overflowEdgeMatches": overflow,
+        "overflowWithDeclarations": traced,
         "matchedViewportReads": replays,
         "hitRelationExamples": relations,
         "componentQueries": component_reads,

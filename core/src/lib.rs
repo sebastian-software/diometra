@@ -2,6 +2,7 @@
 //! Optional review heuristics are isolated in attention. No browser or serialization dependencies.
 pub mod attention;
 pub mod contrast;
+pub mod families;
 pub mod hierarchy;
 pub mod instruments;
 pub mod labels;

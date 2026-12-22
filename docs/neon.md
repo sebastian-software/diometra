@@ -100,3 +100,18 @@ We repeated the same four URLs in both catalogs, keeping the 20-call and 12-roun
 Each Hacker News review requested the patterns group once instead of paging the unnamed controls twice. The sample contained 30 links with a vote-arrow child, a logo link and a search field. The latter was last in AX order. The short catalog exposed a changed desktop sample again on Wikipedia. Replaying a viewport cannot reconstruct an earlier DOM.
 
 The offline summary counts successfully delivered pairs that match a previously offered capture for that measurement, pattern group requests, verified live viewport reads and examples with missed-point relations. These counters describe evidence delivered to the agent. Inspect its final answer separately.
+
+## Recurring components, sibling styles and horizontal overflow
+
+We repeated the four public pages with both catalogs, the same general prompt and the 20-call budget. All eight reviews checked the suggested boundary. They used 139 calls in total, up from 136. One Wikipedia inspection mixed references from two shots and was rejected. Three reviews reached the call limit.
+
+| Page | Families at 1280 / 390 | Unusual CSS values at 1280 / 390 | Evidence requested by Neon |
+| --- | --- | --- | --- |
+| Hacker News | 7 / 7 | 0 / 0 | Both boundary captures supplied the source of the 796 px minimum width at 751 px. |
+| GOV.UK passport search | 14 / 13 | 3 / 3 | Both reviews checked the component inventory and differences. Both distinguished the cookie link from ten search result links. |
+| Python argparse | 39 / 38 | 22 / 22 | Both reviews queried component differences. A separate visual check showed a warning with a different background from six other callouts. |
+| Wikipedia Web accessibility | 57 / 34 | 7 / 11 | Both reviews requested component and sibling comparisons. The sibling scan returned four desktop and three mobile property differences in the direct checks. |
+
+The table uses separate paired browser checks for the counts. Live content and CSS can change. One property on one element contributes one difference. The GOV.UK cookie link alone accounted for all three differences. Assessing purpose still requires context. The controlled Chrome test in `tools/check_isolation.py` places one exception among 24 cards under two parents and checks the heading, responsive padding, comparison target and offscreen image.
+
+`componentFamilyReports`, `componentOutlierReports` and `styleOutlierReports` count delivered groups. `componentEvidenceFollowUps` counts later inspect, compare or crop calls referencing a previously returned exception or peer. References may also have been available elsewhere. `overflowEdgeMatches` and `overflowWithDeclarations` count delivered views with a matching edge and the subset including CSS source declarations. Delivery alone does not establish that the agent used the evidence in its conclusion.

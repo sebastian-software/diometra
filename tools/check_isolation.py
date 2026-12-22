@@ -5,6 +5,66 @@ import tempfile
 from chrome_mcp import m, session
 
 
+def families(page):
+    page.write_text("""<!doctype html><meta charset="utf-8">
+        <style>
+        article {padding:8px} article h2 {margin:0;font:18px sans-serif}
+        article.rare {padding:22px} .rare h2 {font-size:21px}
+        @media(max-width:500px){article.rare{padding:8px}}
+        x-card {display:block;padding:4px} x-card:last-of-type {padding:9px}
+        </style>
+        <h1>Catalog</h1><section></section><div style="height:1500px"></div><aside></aside>
+        <script>
+        for (let i=0;i<24;i++) {
+          const card = document.createElement('article')
+          card.className = i===23 ? "rare card" : "card"
+          card.id = 'item-'+i
+          card.innerHTML = '<h2>Title '+i+'</h2><p>Price</p>'
+          document.querySelector(i<3 ? 'section' : 'aside').append(card)
+        }
+        document.querySelector('aside').insertAdjacentHTML('beforeend',
+          '<article class="card rare" hidden><h2>Hidden</h2><p>Hidden</p></article>'+
+          '<article class="card rare" aria-expanded="true"><h2>Open</h2><p>Price</p></article>'+
+          '<article class="card rare"><p>Different structure</p></article>')
+        const table=document.createElement("table")
+        table.innerHTML="<tr><td></td><td class='meta'>Date</td></tr>".repeat(4)+
+          "<tr><td></td><td class='pagination' style='font-size:30px'>More</td></tr>"
+        document.body.append(table)
+        for(let i=0;i<4;i++){
+          const host=document.createElement('x-card')
+          host.attachShadow({mode:'open'}).innerHTML='<slot></slot>'
+          host.innerHTML='<button>Button '+i+'</button>'
+          document.body.append(host)
+        }
+        </script>""")
+    with session(page.as_uri(),width=1000,review="--review=responsive"):
+        desktop,mobile=m.tool("page_review")["views"]
+        for view in (desktop,mobile):
+            args=dict(instrument="document",measurementId=view["measurementId"])
+            inventory=m.tool("report",group="componentFamilies",**args)
+            assert not inventory["limited"] and inventory["scope"]=="composed-document"
+            assert next(i for i in inventory["items"] if i["tag"]=="tr")["instances"]==4
+            cards=next(i for i in inventory["items"] if i["class"]=="card")
+            assert cards["instances"]==24 and cards["parents"]==2 and cards["indexed"]==3, cards
+            assert cards["children"]==["h2","p"]
+            rows=m.tool("report",group="componentOutliers",**args)
+            assert len(rows["items"])==view["repeated"]["outliers"]
+            assert any(r["tag"]=="x-card" and r["property"]=="padding" for r in rows["items"]), rows
+            odd={r["property"]:r for r in rows["items"] if r["family"]==cards["family"]}
+            expected={"padding","font-size"} if view==desktop else {"font-size"}
+            assert set(odd)==expected, rows
+            h=odd["font-size"]
+            assert h["peerCount"]==23 and h["value"]=="21px" and h["peerValue"]=="18px"
+            assert h["rootRow"]!=h["row"] and "ref" not in h and "peerRef" in h
+            assert m.tool("inspect",ref=h["peerRef"],fields=["typography"])["data"]["typography"]["font-size"]=="18px"
+            shot=m.tool("crop",**h["recapture"])
+            assert shot["documentRect"][1]>1400
+            assert m.tool("report",group="componentOutliers",**args)==rows
+            m.tool("release",id=view["shotId"])
+            again=m.tool("report",group="componentOutliers",**args)["items"]
+            assert all("peerRef" not in i and "recapture" not in i and "peerRecapture" not in i for i in again)
+
+
 def outliers(page):
     page.write_text("""<!doctype html><meta charset="utf-8"><style>
         body {margin:0;font:16px sans-serif}
@@ -276,6 +336,7 @@ def interactive(page):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "review.html"
+        families(page)
         outliers(page)
         patterns(page)
         batches(page)

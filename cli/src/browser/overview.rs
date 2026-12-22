@@ -170,8 +170,9 @@ impl Browser {
     }
 
     fn overview_at(&mut self, opts: &Options, size: [u32; 2]) -> Result<Overview, String> {
-        let (mut shot, raw) = self.paired_view(size, ":root", opts.hierarchy, true,
-            &json!({"freezeCss":["position","z-index","display","float","overflow","clip-path","background-color","padding","margin"]}))?;
+        let (mut shot, mut raw) = self.paired_view(size, ":root", opts.hierarchy, true,
+            &json!({"freezeCss":["position","z-index","display","float","overflow","clip-path","background-color","padding","margin"]}),true)?;
+        let repeats = super::families::summarize(&mut raw, &shot);
         let prepare = || -> Result<_, String> {
             let measurement = Measurement::decode(raw)?;
             let hints = layout(&measurement)?;
@@ -201,6 +202,7 @@ impl Browser {
             .unwrap_or_else(|_| (json!({"status":"unavailable"}), Value::Null));
         digest["document"] = document;
         self.discover(&shot, &mut document_groups);
+        repeats.attach(&mut digest, &mut document_groups);
         let styles = shot.style_outliers();
         if styles["observed"] != 0 {
             digest["styleOutliers"] = styles["observed"].clone();

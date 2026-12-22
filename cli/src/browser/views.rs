@@ -140,6 +140,7 @@ impl Browser {
         hierarchy: bool,
         targets: bool,
         screenshot: &Value,
+        repeats: bool,
     ) -> Result<(Shot, Value), String> {
         // Discard the whole pair if a font, lazy asset or responsive transition
         // moves boxes during acquisition. Never combine evidence across retries.
@@ -156,7 +157,7 @@ impl Browser {
                     && (e.starts_with("geometry changed")
                         || e.starts_with("hierarchy changed during capture"))
             };
-            let facts = match self.measure_with(scope, hierarchy, targets) {
+            let facts = match self.measure_frame(scope, hierarchy, targets, None, repeats) {
                 Err(e) if retry(&e) => continue,
                 other => other?,
             };
@@ -165,7 +166,7 @@ impl Browser {
                 other => other?,
             };
             let check = self
-                .measure_frame(scope, hierarchy, targets, Some(&shot.object))
+                .measure_frame(scope, hierarchy, targets, Some(&shot.object), repeats)
                 .and_then(|mut data| {
                     let links = data
                         .as_object_mut()
@@ -212,6 +213,7 @@ impl Browser {
                     options.hierarchy,
                     options.targets,
                     &json!({"fullPage":options.full_page,"freezeCss":options.freeze_css}),
+                    false,
                 )?);
             }
             Ok(())

@@ -66,6 +66,22 @@ Use `report {"measurementId":2,"instrument":"document","group":"styleOutliers"}`
 
 These are differences within one image. A selected item, end margin or heading can be intentionally different. Siblings outside the index may change the pattern. No severity or preferred CSS value is assigned.
 
+### Compare recurring components across the page
+
+Start with `repeated` in an overview or a view from `page_review`. It counts candidate families and unusual property values, including those outside the screenshot. Use the measurement ID for that viewport.
+
+```json
+{"measurementId":2,"instrument":"document","groups":["componentFamilies","componentOutliers"]}
+```
+
+Join the two groups by `family` within one measurement. Check `instances`, distinct `parents` and the example before assuming a common purpose. A difference identifies a `row`, its `rootRow` and the corresponding `peerRow` and `peerRootRow`. Compare the stored pixels with `ref` and `peerRef` when available. For offscreen evidence, pass `recapture` or `peerRecapture` to `crop` in a responsive session. This takes a new picture. A later observation may differ.
+
+Diometra groups at least three rendered roots with the same kind and ordered direct child kinds in the composed document. Kind includes tag, role, input type, shadow host tag and selected control states. Roots normally share a class. Extra modifiers are allowed. Larger groups take precedence when class tokens overlap. Custom elements and some classless structures can match by shape alone. Plain inline text can be a part. Text content, URLs, IDs and the CSS values under comparison do not determine membership. Common utility classes can still group unrelated elements. Compare purpose and context visually.
+
+For four or more instances, Rust compares each root and corresponding child position separately. One computed value must differ from at least three unanimous peers. The nine properties are font size, weight, line height, letter spacing, padding, margin, background color, border radius and gap. A row and property count once, including nested groups. `propertiesCompared` counts complete comparisons. Several differences can describe one element. A deliberate variant can be unique.
+
+The scan includes open shadow roots and mounted offscreen content. It considers up to 24 direct children per candidate and the first eight sorted class tokens of at most 64 characters. Beyond 16,384 sampled rows, `limited` indicates a partial inventory and suppresses differences. Each group retains up to 128 entries. Check `observed` and `truncated` before paging. The separate `styleOutliers` report can find local exceptions even when there is no shared component shape.
+
 ## Inspect component states
 
 Read `components.kinds` and list `report` with `instrument: "document"`, `group: "components"` and the measurement ID. The first 128 rendered signals can include open shadow roots. Signals include summary controls, ARIA expansion, popup and dialog triggers, popovers, dialogs and tooltips associated through `aria-describedby`. Each row describes a signal, so a trigger and an open panel can both appear. Hidden or dynamically created content without a declarative relationship can escape detection. A rendered panel may be covered or outside the viewport.

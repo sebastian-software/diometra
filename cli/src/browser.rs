@@ -2,6 +2,7 @@
 mod discovery;
 mod document;
 mod exercise;
+mod families;
 mod hierarchy;
 mod interaction;
 mod isolation;
@@ -189,7 +190,7 @@ impl Browser {
         self.measure_with(scope, false, false)
     }
     pub fn measure_with(&mut self, scope: &str, hierarchy: bool, targets: bool) -> Answer {
-        self.measure_frame(scope, hierarchy, targets, None)
+        self.measure_frame(scope, hierarchy, targets, None, false)
     }
     fn measure_frame(
         &mut self,
@@ -197,6 +198,7 @@ impl Browser {
         hierarchy: bool,
         targets: bool,
         frame: Option<&str>,
+        repeats: bool,
     ) -> Answer {
         let probe = format!(
             "{}({},{},{},{},{},{},{})",
@@ -211,10 +213,12 @@ impl Browser {
                 "null"
             },
             targets,
-            if frame.is_some() {
-                "{row:el=>{links.push(index.get(el)??null);rows.push(new WeakRef(el))}}"
-            } else {
-                "null"
+            match (frame.is_some(), repeats) {
+                (false, false) => "null".to_owned(),
+                (false, true) => "{repeats:true}".to_owned(),
+                (true, _) => format!(
+                    "{{repeats:{repeats},row:el=>{{links.push(index.get(el)??null);rows.push(new WeakRef(el))}}}}"
+                ),
             }
         );
         // Join by node identity within the CDP object, never by row order,

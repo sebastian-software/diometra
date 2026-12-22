@@ -120,6 +120,7 @@ impl Browser {
                     false,
                     false,
                     &json!({"freezeCss":["display","position","overflow","z-index"]}),
+                    false,
                 )?;
                 shots.push(shot);
                 let current = shots.last_mut().unwrap();
