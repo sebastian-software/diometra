@@ -7,6 +7,16 @@
   const root = roots[0]
   const section = 'section,article,fieldset,[role="region"],[role="group"]'
   const heading = 'h1,h2,h3,h4,h5,h6,legend,[role="heading"]'
+  const controls = 'button,input,textarea,select,summary,a[href],[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"]'
+  // Bracketed actions such as [edit] may have a separate span for
+  // each bracket. Keep wrappers with prose as ordinary body text.
+  function wrapsAction(el) {
+    if (!el.previousElementSibling?.matches(heading)) return false
+    const action = el.querySelector(controls)
+    if (!action || !action.checkVisibility({opacityProperty:true,visibilityProperty:true})) return false
+    return Array.from(el.childNodes).every(n =>
+      n.matches?.(controls) || !/[\p{L}\p{N}]/u.test(n.textContent))
+  }
   const chain = []
   let active = document.activeElement
   while (active) {
@@ -116,7 +126,11 @@
       if (el===active && el.matches(':focus')) extra.focus={
         chain,focusVisible:el.matches(':focus-visible'),samples:samplesFor(el),outlineOffset:c.outlineOffset
       }
-      const control = el.matches('button,input,textarea,select,summary,a[href],[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"]')
+      const control = el.matches(controls)
+      if (box && c.display.startsWith('inline')) {
+        extra.inline=true
+        if (control || wrapsAction(el)) extra.inlineAction=true
+      }
       if (targets && box && (control || el.matches('area[href],[role="radio"],[role="menuitem"],[role="option"],[role="slider"],[role="combobox"]'))) {
         let inert=false
         for(let p=el;p;p=composedParent(p)) if(p.inert) {inert=true;break}

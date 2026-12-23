@@ -27,6 +27,10 @@ struct Row {
     has_box: bool,
     #[serde(default)]
     content_box: bool,
+    #[serde(default)]
+    inline: bool,
+    #[serde(default)]
+    inline_action: bool,
     rect: [f64; 4],
     fill: String,
     image: bool,

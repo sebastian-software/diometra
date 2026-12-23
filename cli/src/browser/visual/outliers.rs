@@ -3,7 +3,8 @@ use diometra_core::outliers::{Extension, contributors, singleton};
 use std::collections::BTreeMap;
 
 pub(super) fn overflow(mut scan: Value, px: f64) -> Value {
-    let Some(Value::Array(samples)) = scan.as_object_mut().and_then(|o| o.remove("samples")) else {
+    let Some(Value::Array(mut samples)) = scan.as_object_mut().and_then(|o| o.remove("samples"))
+    else {
         return json!({"matchesEdge":false,"items":[],"limited":true});
     };
     let edges: Vec<_> = samples
@@ -16,6 +17,9 @@ pub(super) fn overflow(mut scan: Value, px: f64) -> Value {
     let ids = contributors(&edges, px);
     scan["candidates"] = json!(ids.len());
     scan["matchesEdge"] = json!(ids.first().is_some_and(|&i| edges[i].excess.round() == px));
+    for &i in ids.iter().take(3) {
+        samples[i]["cascadeStatus"] = json!("unverified");
+    }
     scan["items"] = json!(ids.iter().take(3).map(|&i| &samples[i]).collect::<Vec<_>>());
     scan
 }
@@ -79,11 +83,20 @@ impl Shot {
                 declaration["startLine"] = json!(line);
             }
             if declaration["value"].is_string() {
+                // A resolved source can differ from the winning declaration
+                // (inherit/revert). A matched cascade is not proof of cause.
+                declaration["winnerStatus"] = json!(if t["winner"] == *src {
+                    "matched"
+                } else {
+                    "indirect"
+                });
                 declarations[name] = declaration;
             }
         }
         if declarations != json!({}) {
-            self.meta["overflowX"]["items"][0]["declarations"] = declarations;
+            let item = &mut self.meta["overflowX"]["items"][0];
+            item["declarations"] = declarations;
+            item["cascadeStatus"] = json!("declared");
         }
     }
 

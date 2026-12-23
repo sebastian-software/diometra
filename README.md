@@ -4,6 +4,8 @@
 
 Diometra is a Rust CLI and MCP server for frontend teams and coding agents. Compare what people see with the headings Chrome exposes, the names it gives form controls and the path the Tab key takes. When a layout looks wrong, trace the rendered values back to CSS.
 
+[Try a native build or install the skill separately](docs/release.md). The CLI works on its own. In a review, let the agent use Diometra for browser evidence and apply the project's design and accessibility guidance when it interprets the results.
+
 ## Start with a screenshot
 
 [See a review of Diometra’s own homepage](https://diometra.dev/#review). A section label looked clickable. The agent compared its styling with a real link, measured the offset from its heading and checked the same area again after the edit.

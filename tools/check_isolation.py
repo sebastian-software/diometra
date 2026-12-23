@@ -5,6 +5,8 @@ import tempfile
 from chrome_mcp import m, session
 from check_context import check as check_context
 from check_batches import check as check_batches
+from check_edges import check as check_edges
+from check_queries import check as check_queries
 
 
 def families(page):
@@ -340,6 +342,8 @@ def interactive(page):
 if __name__ == "__main__":
     check_context()
     check_batches()
+    check_edges()
+    check_queries()
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "review.html"
         families(page)

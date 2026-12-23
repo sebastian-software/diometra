@@ -1,6 +1,12 @@
 //! Bound list replies at row boundaries. Never shorten the stored record.
 use serde_json::{Value, json};
 
+pub(super) fn report_target(row: &mut Value, args: &Value) {
+    compact_target(row);
+    row["report"] =
+        json!({"measurementId":args["measurementId"],"instrument":"targets","row":row["id"]});
+}
+
 fn compact_target(row: &mut Value) {
     if row["selector"].as_str().is_some_and(|s| s.len() > 80) {
         row.as_object_mut().unwrap().remove("selector");
@@ -173,8 +179,7 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
                 if hint {
                     compact_target(&mut row["evidence"]);
                 } else {
-                    compact_target(row);
-                    row["report"] = json!({"measurementId":args["measurementId"],"instrument":"targets","row":row["id"]});
+                    report_target(row, args);
                 }
                 v["compactTargets"] = json!(true);
             }

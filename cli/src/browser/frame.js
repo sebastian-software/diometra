@@ -111,17 +111,38 @@
         parents.set(el,v)
         return v
       }
-      const samples=[]
+      const samples=[], offscreenControls=[]
+      let controlsObserved=0
       for (const {el,rect} of overhangs) {
         const c=getComputedStyle(el)
         const p=context(el.assignedSlot || el.parentElement || el.getRootNode().host)
         if (p.contained || c.position==='fixed') { excluded++; continue }
+        // The root edge is in document coordinates. A horizontally scrolled
+        // viewport can already show a control beyond that original edge.
+        const left=viewport.x, right=left+clientWidth
+        const beyond=rtl ? rect.x<left : rect.x+rect.width>right
+        if (beyond && rect.y<viewport.y+viewport.height && rect.y+rect.height>viewport.y &&
+            el.matches('a[href],button,input,textarea,select,summary,[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"],[role="menuitem"]') &&
+            el.checkVisibility({opacityProperty:true,visibilityProperty:true})) {
+          controlsObserved++
+          if (offscreenControls.length<3) {
+            const outside=rtl ? rect.x+rect.width<=left : rect.x>=right
+            // Do not export form values or the option list of a select.
+            const label=el.getAttribute('aria-label') ||
+              (el.matches('a,button,summary') ? el.innerText : '')
+            const text=label?.trim().replace(/\s+/g,' ').slice(0,64)
+            offscreenControls.push({tag:el.localName.slice(0,48), element:index.get(el), rect,
+              state:outside?'outside':'partial', text:text || undefined})
+          }
+        }
         samples.push({tag:el.localName.slice(0,48), element:index.get(el), rect,
           excess:edge(rect),ancestor:p.ancestor,width:c.width,minWidth:c.minWidth,
           ...(c.transform!=='none' && {transform:c.transform.slice(0,96)}),
           ...(c.whiteSpace==='nowrap' && {whiteSpace:c.whiteSpace})})
       }
-      overflow={clientWidth,side:rtl?'left':'right',observed,excluded,limited:observed>overhangs.length,samples}
+      overflow={clientWidth,side:rtl?'left':'right',observed,excluded,limited:observed>overhangs.length,samples,
+        controlsObserved,controlsLimited:observed>overhangs.length || controlsObserved>offscreenControls.length,
+        offscreenControls}
     }
     return {refs, data:{clip,viewport,dpr:devicePixelRatio,overflowX,overflow,boxes,styles}}
   }

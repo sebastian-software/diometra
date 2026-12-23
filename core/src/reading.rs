@@ -1,13 +1,15 @@
 //! Structural relationships and rendered geometry. Row IDs are local to one capture.
 use crate::{Rect, instruments::Index};
 
-pub struct Node {
+pub struct Node<'a> {
     pub parent: Option<usize>,
     pub rect: Rect,
     pub flow: bool,
     pub content_box: bool,
+    pub inline_action: bool,
     pub section: Option<[f64; 2]>,
     pub heading: bool,
+    pub heading_fragments: Option<&'a [[f64; 4]]>,
     pub labels_section: bool,
     pub lines: Option<Vec<f64>>,
     pub focused: bool,
@@ -20,6 +22,7 @@ pub struct Rhythm {
     pub previous_content: Option<usize>,
     pub content_gap: Option<f64>,
     pub following: Option<usize>,
+    pub inline_action: Option<usize>,
     pub relation: &'static str,
     pub outer: Option<f64>,
     pub inner: Option<f64>,
@@ -62,7 +65,32 @@ fn same_column(a: Rect, b: Rect) -> bool {
     a.x < b.x + b.width && b.x < a.x + a.width
 }
 
-fn boundary(nodes: &[Node], id: usize, prev: usize) -> Rhythm {
+// Adjacent text fragments can share a line while the union of a wrapped
+// heading intersects an action. Preserve real collisions and unknowns.
+fn beside_heading(heading: &Node<'_>, action: &Node<'_>) -> bool {
+    if !action.inline_action
+        || action.parent != heading.parent
+        || action.heading
+        || action.section.is_some()
+    {
+        return false;
+    }
+    let Some(fragments) = heading.heading_fragments else {
+        return false;
+    };
+    let a = action.rect;
+    let center = a.y + a.height / 2.;
+    let mut beside = false;
+    for &[x, y, width, height] in fragments {
+        if a.y < y + height && y < a.y + a.height && a.x < x + width && x < a.x + a.width {
+            return false;
+        }
+        beside |= y <= center && center < y + height;
+    }
+    beside
+}
+
+fn boundary(nodes: &[Node<'_>], id: usize, prev: usize) -> Rhythm {
     let a = &nodes[prev];
     let b = &nodes[id];
     let siblings = a.section.is_some();
@@ -84,7 +112,7 @@ fn boundary(nodes: &[Node], id: usize, prev: usize) -> Rhythm {
     r
 }
 
-pub fn analyze(nodes: &[Node]) -> Reading {
+pub fn analyze(nodes: &[Node<'_>]) -> Reading {
     let mut result = Reading::default();
     let mut prev = vec![None; nodes.len()];
     let mut next = prev.clone();
@@ -161,8 +189,7 @@ pub fn analyze(nodes: &[Node]) -> Reading {
             if n.flow {
                 let section = owner[i];
                 let lead = section.filter(|&s| first[s] == Some(i));
-                let neighbor = |links: &[Option<usize>]| {
-                    let mut at = i;
+                let neighbor = |mut at: usize, links: &[Option<usize>]| {
                     while Some(at) != section {
                         if let Some(p) = links[at] {
                             return Some(p);
@@ -183,14 +210,21 @@ pub fn analyze(nodes: &[Node]) -> Reading {
                 } else {
                     r.section = section;
                     r.relation = "flow-neighbors";
-                    r.previous = neighbor(&prev);
+                    r.previous = neighbor(i, &prev);
                     r.outer = r.previous.and_then(|p| {
                         let a = nodes[p].rect;
                         same_column(a, n.rect).then_some(n.rect.y - a.y - a.height)
                     });
                 }
-                r.following =
-                    neighbor(&next).filter(|&p| !nodes[p].heading && nodes[p].section.is_none());
+                let mut after = neighbor(i, &next);
+                while let Some(p) = after {
+                    if !beside_heading(n, &nodes[p]) {
+                        break;
+                    }
+                    r.inline_action.get_or_insert(p);
+                    after = neighbor(p, &next);
+                }
+                r.following = after.filter(|&p| !nodes[p].heading && nodes[p].section.is_none());
                 r.inner = r.following.and_then(|p| {
                     let b = nodes[p].rect;
                     same_column(n.rect, b).then_some(b.y - n.rect.y - n.rect.height)
@@ -248,6 +282,41 @@ pub fn analyze(nodes: &[Node]) -> Reading {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inline_actions_beside_text_are_not_the_body() {
+        let row = |x, y, width, height| Node {
+            rect: Rect::new(x, y, width, height).unwrap(),
+            parent: None,
+            flow: true,
+            content_box: true,
+            inline_action: false,
+            heading: false,
+            heading_fragments: None,
+            section: None,
+            labels_section: false,
+            lines: None,
+            focused: false,
+        };
+        let mut nodes = [
+            row(0., 0., 100., 40.),
+            row(50., 23., 20., 16.),
+            row(0., 45., 100., 20.),
+        ];
+        nodes[0].heading = true;
+        nodes[0].heading_fragments = Some(&[[0., 0., 100., 20.], [0., 20., 45., 20.]]);
+        nodes[1].inline_action = true;
+        let reading = analyze(&nodes);
+        let link = &reading.links[0];
+        assert_eq!(
+            (link.inline_action, link.following, link.inner),
+            (Some(1), Some(2), Some(5.))
+        );
+        nodes[1].rect.x = 40.;
+        assert_eq!(analyze(&nodes).links[0].inner, Some(-17.));
+        nodes[1].rect.y = 42.;
+        assert_eq!(analyze(&nodes).links[0].inner, Some(2.));
+    }
+
     #[test]
     fn fragments_are_not_lines() {
         assert_eq!(
