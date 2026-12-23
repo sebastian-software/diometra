@@ -134,6 +134,21 @@ impl Shot {
                 }
             }
         }
+        if !items.is_empty() {
+            let mut rows = vec![None; self.boxes.len()];
+            for (row, element) in self.rows.iter().enumerate() {
+                if let Some(index) = element {
+                    rows[*index] = Some(row);
+                }
+            }
+            for item in &mut items {
+                for (id, key) in [("element", "row"), ("peerElement", "peerRow")] {
+                    if let Some(row) = item[id].as_u64().and_then(|i| rows[i as usize]) {
+                        item[key] = json!(row);
+                    }
+                }
+            }
+        }
         json!({"observed":observed,"scope":"indexed-siblings","propertiesCompared":compared,"items":items})
     }
 }

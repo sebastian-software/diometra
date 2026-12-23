@@ -29,7 +29,8 @@ def trial(folder, skill, url):
     suggested = {}
     pattern_reports = replays = chosen = relations = 0
     families = exceptions = siblings = overflow = traced = 0
-    linked_refs, linked_rows = set(), set()
+    linked_refs, linked_rows, measured_rows = set(), set(), set()
+    row_reads = batches_complete = batches_paged = batches_compact = named_pairs = 0
     followed = 0
     widths = set()
     keyboard = False
@@ -85,6 +86,25 @@ def trial(folder, skill, url):
                     suggested[hint["measurementId"]] = hint["at"]
                 examples = view.get("layout", {}).get("targetsCoverage", {}).get("hitMismatchExamples", [])
                 relations += sum(bool(e.get("hitRelations")) for e in examples)
+        if tool == "inspect" and "measurementId" in event["args"]:
+            context = data["contextOf"]
+            if data["source"] != "live" or any(
+                    context[key] != event["args"][key] for key in ("measurementId", "row")):
+                raise ValueError(f"Incorrect row context in {folder}")
+            row_reads += 1
+        if tool == "inspect" and 2 <= len(event["args"].get("refs", [])) <= 10:
+            refs = event["args"]["refs"]
+            returned = [r["ref"] for r in data["data"]["items"]]
+            if returned != refs[:len(returned)] or not returned:
+                raise ValueError(f"Incorrect inspection order in {folder}")
+            if len(returned) == len(refs):
+                batches_complete += 1
+            else:
+                batches_paged += 1
+            if data.get("compactFields"):
+                if len(returned) != len(refs) or data["details"]["id"] != data["inspectionId"]:
+                    raise ValueError(f"Invalid abbreviated batch in {folder}")
+                batches_compact += 1
         if tool == "inspect" and event["args"].get("atShotViewport"):
             if (data.get("source") != "live" or data.get("matchesShotViewport") is not True
                     or data["viewport"] != data["shotViewport"] or data["dpr"] != data["shotDpr"]):
@@ -100,6 +120,9 @@ def trial(folder, skill, url):
             for item in listed.get("componentOutliers", {}).get("items", []):
                 if item["peerCount"] < 3 or item["value"] == item["peerValue"]:
                     raise ValueError(f"Invalid component difference in {folder}")
+                named_pairs += int(bool(item.get("name") and item.get("peerName")))
+                for key in ("row", "peerRow"):
+                    measured_rows.add((event["args"]["measurementId"], item[key]))
                 for key in ("ref", "peerRef"):
                     if key in item:
                         linked_refs.add(item[key])
@@ -110,7 +133,8 @@ def trial(folder, skill, url):
             args = event["args"]
             refs = args.get("refs", [args.get("ref")])
             followed += int(any(ref in linked_refs for ref in refs)
-                            or (args.get("shotId"), args.get("liveRow")) in linked_rows)
+                            or (args.get("shotId"), args.get("liveRow")) in linked_rows
+                            or (args.get("measurementId"), args.get("row")) in measured_rows)
         if tool == "boundary":
             at = event["args"]["at"]
             views = data["views"]
@@ -153,6 +177,11 @@ def trial(folder, skill, url):
         "keyboard": keyboard,
         "matchedPairs": len(comparisons),
         "batchCalls": batches,
+        "liveRowReads": row_reads,
+        "smallInspectionsComplete": batches_complete,
+        "smallInspectionsPaged": batches_paged,
+        "smallInspectionsCompact": batches_compact,
+        "namedComponentDifferences": named_pairs,
         "recaptures": recaptures,
         "multiGroupCalls": multi_groups,
         "multiPointCalls": multi_points,

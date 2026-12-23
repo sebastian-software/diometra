@@ -4,6 +4,34 @@ use super::{
     *,
 };
 
+use std::collections::{BTreeMap, BTreeSet};
+
+const COMPONENT_REPORTS: [&str; 4] = [
+    "components",
+    "componentFamilies",
+    "componentOutliers",
+    "styleOutliers",
+];
+
+fn add_context(item: &mut Value, node: &Value, peer: bool) {
+    let (role, name, truncated, ignored) = if peer {
+        ("peerRole", "peerName", "peerNameTruncated", "peerIgnored")
+    } else {
+        ("role", "name", "nameTruncated", "ignored")
+    };
+    if node["ignored"] == true {
+        item[ignored] = json!(true);
+    } else if node["ignored"] == false {
+        item[role] = node["role"]["value"].clone();
+        if let Some(value) = node["name"]["value"].as_str() {
+            item[name] = json!(value.chars().take(80).collect::<String>());
+            if value.chars().nth(80).is_some() {
+                item[truncated] = json!(true);
+            }
+        }
+    }
+}
+
 const FIELD_BOXES: &str = r#"function(){
   let total=0, outside=0
   const examples=[]
@@ -191,7 +219,102 @@ impl Browser {
         result
     }
 
-    pub(super) fn document_summary(&mut self, shot: &mut Shot) -> Result<(Value, Value), String> {
+    // A long page may have more controls than the AX location sample.
+    // Resolve only the retained report rows still missing from that sample.
+    // Reuse the same AX tree, even for elements outside the screenshot.
+    fn component_ids(&mut self, shot: &Shot, rows: &[u64]) -> Result<BTreeMap<u64, u64>, String> {
+        let group = format!("diometra-components-{}", self.id);
+        let result = (|| {
+            let handles = self.call(
+                "Runtime.callFunctionOn",
+                json!({
+                    "objectId":shot.object,"objectGroup":group,"arguments":[{"value":rows}],
+                    "functionDeclaration":r#"function(rows) {
+                    return rows.map(i => {
+                        const el=this.rowRefs[i]?.deref()
+                        return el?.isConnected && el.ownerDocument===document ? el : null
+                    })
+                }"#
+                }),
+            )?;
+            let props = self.call("Runtime.getProperties",json!({
+                "objectId":handles["result"]["objectId"].as_str().ok_or("missing component list")?,
+                "ownProperties":true
+            }))?;
+            let targets = props["result"]
+                .as_array()
+                .ok_or("missing component handles")?
+                .iter()
+                .filter_map(|p| {
+                    let row = rows.get(p["name"].as_str()?.parse::<usize>().ok()?)?;
+                    Some((*row, p["value"]["objectId"].as_str()?))
+                })
+                .collect::<Vec<_>>();
+            let mut ids = BTreeMap::new();
+            for chunk in targets.chunks(64) {
+                let args = chunk
+                    .iter()
+                    .map(|(_, id)| json!({"objectId":id,"depth":0}))
+                    .collect();
+                for ((row, _), info) in chunk.iter().zip(self.batch("DOM.describeNode", args)?) {
+                    if let Some(id) = info["node"]["backendNodeId"].as_u64() {
+                        ids.insert(id, *row);
+                    }
+                }
+            }
+            Ok(ids)
+        })();
+        let _ = self.call("Runtime.releaseObjectGroup", json!({"objectGroup":group}));
+        result
+    }
+
+    fn freeze_component_context<'a>(
+        &mut self,
+        shot: &Shot,
+        reports: &mut Value,
+        nodes: &'a [Value],
+        mut contexts: BTreeMap<u64, &'a Value>,
+    ) -> Result<(), String> {
+        // Each group retains at most 128 items. A row can recur in
+        // several groups and for several CSS properties.
+        let missing: BTreeSet<_> = COMPONENT_REPORTS
+            .iter()
+            .flat_map(|key| reports[*key]["items"].as_array().into_iter().flatten())
+            .flat_map(|item| [item["row"].as_u64(), item["peerRow"].as_u64()])
+            .flatten()
+            .filter(|row| !contexts.contains_key(row))
+            .collect();
+        if !missing.is_empty()
+            && let Ok(ids) = self.component_ids(shot, &missing.into_iter().collect::<Vec<_>>())
+        {
+            for node in nodes {
+                if let Some(row) = node["backendDOMNodeId"]
+                    .as_u64()
+                    .and_then(|id| ids.get(&id))
+                {
+                    contexts.insert(*row, node);
+                }
+            }
+        }
+        if !shot.is_current_document(self) {
+            return Err("document changed".into());
+        }
+        for key in COMPONENT_REPORTS {
+            if let Some(items) = reports.get_mut(key).and_then(|g| g["items"].as_array_mut()) {
+                for item in items {
+                    for (field, peer) in [("row", false), ("peerRow", true)] {
+                        if let Some(node) = item[field].as_u64().and_then(|row| contexts.get(&row))
+                        {
+                            add_context(item, node, peer);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn document_summary(&mut self, shot: &mut Shot, reports: &mut Value) -> Answer {
         let tree = self.call("Accessibility.getFullAXTree", json!({}))?;
         let nodes = tree["nodes"]
             .as_array()
@@ -200,6 +323,7 @@ impl Browser {
         let mut summary = ax_summary(nodes);
         let mut groups = json!({});
         let ordered = ax_order(nodes);
+        let mut contexts = BTreeMap::new();
         for group in ["unnamedControls", "landmarks", "headings", "namedControls"] {
             let mut selected = ordered
                 .iter()
@@ -238,6 +362,9 @@ impl Browser {
                             ax["ignored"] = json!(false);
                             ax["domRole"] = loc["domRole"].clone();
                             shot.freeze_accessibility(el, ax);
+                        }
+                        if let Some(row) = loc["row"].as_u64() {
+                            contexts.insert(row, *n);
                         }
                         item["row"] = loc["row"].clone();
                         item["tag"] = loc["tag"].clone();
@@ -291,11 +418,13 @@ impl Browser {
                 });
             }
         }
-        if !shot.is_current_document(self) {
-            return Err("document changed".into());
-        }
+        self.freeze_component_context(shot, reports, nodes, contexts)?;
         summary["fieldBoxes"] = fields;
-        Ok((summary, groups))
+        reports
+            .as_object_mut()
+            .ok_or("missing document reports")?
+            .append(groups.as_object_mut().unwrap());
+        Ok(summary)
     }
 
     // Only the original DOM node can identify a row after a resize. A selector
@@ -380,6 +509,25 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn component_context_bounds_names_and_distinguishes_ignored_from_unnamed() {
+        let mut item = json!({});
+        let node = json!({"ignored":false,"role":{"value":"link"},"name":{"value":"é".repeat(81)}});
+        add_context(&mut item, &node, true);
+        assert_eq!(item["peerName"], "é".repeat(80));
+        assert_eq!(item["peerNameTruncated"], true);
+        add_context(&mut item, &json!({"ignored":true}), false);
+        assert_eq!(item["ignored"], true);
+        assert!(item.get("name").is_none());
+        let mut unnamed = json!({});
+        add_context(
+            &mut unnamed,
+            &json!({"ignored":false,"role":{"value":"button"},"name":{"value":""}}),
+            false,
+        );
+        assert_eq!(unnamed, json!({"role":"button","name":""}));
+    }
 
     #[test]
     fn separates_roles_and_missing_evidence_and_keeps_source_offsets() {

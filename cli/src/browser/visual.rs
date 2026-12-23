@@ -507,6 +507,15 @@ impl Shot {
             .filter_map(|(i, b)| (b["field"] == true).then_some(i))
     }
 
+    pub fn row_reference(&self, row: &Value) -> Result<Target, String> {
+        let index = row
+            .as_u64()
+            .and_then(|i| usize::try_from(i).ok())
+            .filter(|&i| i < self.rows.len())
+            .ok_or("unknown row for this measurement")?;
+        Ok(Target::Row(self.object.clone(), index))
+    }
+
     pub fn reference(&self, index: usize) -> Result<Target, String> {
         if index >= self.boxes.len() {
             return Err("unknown element for this shot".into());

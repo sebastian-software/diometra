@@ -3,6 +3,8 @@ from pathlib import Path
 import tempfile
 
 from chrome_mcp import m, session
+from check_context import check as check_context
+from check_batches import check as check_batches
 
 
 def families(page):
@@ -78,8 +80,8 @@ def outliers(page):
         <h1>Overview</h1>
         <div class="scroll"><div class="wide"></div></div><div class="fixed"></div>
         <main><div><div>Inherited width</div></div></main>
-        <section><article>A</article><article class="odd">B</article>
-        <article>C</article><article>D</article></section>
+        <section><article aria-label="A">A</article><article class="odd" aria-label="B">B</article>
+        <article aria-label="C">C</article><article aria-label="D">D</article></section>
         <section><article>E</article><article>F</article><article>G</article></section>""")
     with session(page.as_uri(), width=900, review="--review=responsive"):
         desktop, mobile = m.tool("page_review")["views"]
@@ -90,6 +92,8 @@ def outliers(page):
         assert set(changed) == {"font-size","padding"}, group
         size = changed["font-size"]
         assert size["peerCount"] == 3 and size["value"] == "20px" and size["peerValue"] == "16px"
+        assert size["name"] == "B" and size["peerName"] in ("A", "C", "D"), size
+        assert size["role"] == size["peerRole"] == "article"
         refs = [size["ref"], size["peerRef"]]
         items = m.tool("inspect",refs=refs,fields=["typography"])["data"]["items"]
         assert [i["typography"]["font-size"] for i in items] == ["20px","16px"]
@@ -334,6 +338,8 @@ def interactive(page):
 
 
 if __name__ == "__main__":
+    check_context()
+    check_batches()
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "review.html"
         families(page)

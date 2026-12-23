@@ -197,10 +197,7 @@ impl Browser {
             }
         };
         shot.freeze_blockers(self);
-        let (document, mut document_groups) = self
-            .document_summary(&mut shot)
-            .unwrap_or_else(|_| (json!({"status":"unavailable"}), Value::Null));
-        digest["document"] = document;
+        let mut document_groups = json!({});
         self.discover(&shot, &mut document_groups);
         repeats.attach(&mut digest, &mut document_groups);
         let styles = shot.style_outliers();
@@ -208,6 +205,9 @@ impl Browser {
             digest["styleOutliers"] = styles["observed"].clone();
         }
         document_groups["styleOutliers"] = styles;
+        digest["document"] = self
+            .document_summary(&mut shot, &mut document_groups)
+            .unwrap_or_else(|_| json!({"status":"unavailable"}));
         for item in document_groups["unnamedControls"]["items"]
             .as_array_mut()
             .into_iter()

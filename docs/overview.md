@@ -32,6 +32,10 @@ Use `report` with a measurement ID, one instrument and up to six unique groups. 
 
 Use `locate {"shotId":3,"points":[{"x":10,"y":22},{"x":85,"y":40}]}` for up to twelve PNG positions. Each result preserves input order and lists the three deepest bounds matches. Use a single point for all candidates. For live `inspect`, request `labels` on up to five refs from one shot or a selector with a limit of five. Trace queries still require one element.
 
+For `inspect` with 2–10 refs, Diometra first tries to send all requested fields within 6.5 KiB. If necessary it summarizes field groups in order until all refs fit. `compactFields` identifies the affected groups. Labels can omit source and candidate details, line fragments can become a count, layout can omit siblings and secondary styles, and typography or text runs can omit font family and other style details. Explicit `css:*`, accessibility, geometry and hit counts stay intact. If the summary still exceeds the budget, the original rows are paged.
+
+Use `read` with `details.id` and offset zero for the unabridged fields and follow any next offset. The stored inspection is always complete. For exports, `full: true` bypasses both summarization and paging.
+
 When the response grows, `compact` indicates that details have been dropped. `markersOnly` signals a shorter field list with marker identities. Use the linked report objects and inspect the refs to verify a finding. Large individual records may exceed a client's limit.
 
 ## Inspect responsive boundaries
@@ -138,9 +142,19 @@ The accessibility field distinguishes the author’s `domRole` from Chrome’s c
 
 The sample also reports unnamed landmarks and repeated combinations of role and name. An empty landmark name alone is not a failure. Unnamed controls with a matched measurement row include selector and rectangle. In `targetsCoverage`, check hit mismatch and spacing examples by ref. At most two offscreen fields receive an initial label comparison. Uncertain label comparisons can include text segments with visibility evidence.
 
+The `components`, `componentFamilies`, `componentOutliers` and `styleOutliers` reports include Chrome's `name` and `role` when available. Compare `peerName` and `peerRole` on differences. These names are limited to 80 Unicode characters. Check `nameTruncated` and `peerNameTruncated`. An empty string records an empty accessible name. An absent field means the reading was unavailable. Check `ignored` and `peerIgnored` for nodes ignored by Chrome. This context stays with the measurement when a screenshot is released.
+
 ## Follow an element
 
-- `document.unnamedExamples` provides up to three distinct mapped patterns, largest first. Inspect an indexed `ref` or follow `recapture` with resize permission. A count can exceed the number of examples when Chrome exposes no corresponding measurement row.
+For a fresh reading of a measured node, even outside the image, call `inspect` directly. Use the actual measurement ID and `row` or pass a comparison's `peerRow` as `row`.
+
+```json
+{"measurementId":2,"row":770,"source":"live","fields":["geometry","accessibility","labels"]}
+```
+
+This needs the measurement and its paired shot. It uses the original DOM node, with no crop or scroll by default. A replacement at the same location cannot stand in for the original. `contextOf` identifies the earlier measurement. The live result has its own timestamp and inspection ID. Check `matchesShotViewport` before relating it to the image. When resize is authorized, `atShotViewport: true` temporarily restores dimensions, scale and scroll. A viewport replay can trigger page handlers. The DOM can still differ from the original.
+
+- `document.unnamedExamples` provides up to three distinct mapped patterns, largest first. Inspect an indexed `ref` or measured row. Follow `recapture` with resize permission when you need an image. A count can exceed the number of examples when Chrome exposes no corresponding measurement row.
 - `inspect` with `fields: ["layout"]` on a frozen ref gives a partial layout with `scope: "parent"` if the composed parent was indexed. Read `parent.ref` for the parent in this shot. Overview saves its display, float and position. Live layout adds details about siblings and alignment.
 - `beforeContentGap` measures from the bottom of the previous flow subtree’s lowest content box to the heading. A content box owns text or represents media or a control. A descendant takes precedence over its enclosing box. Check `previousContent` in the rhythm report and `headingBottomRule` for a visible border style. Missing data or a lack of horizontal overlap yields null. The value describes boxes, including any padding, and cannot prove that text is visible through clipping or overlays. The optional proximity hint skips a nonnegative container-gap inversion or tie when the measured content gap exceeds the inner gap. Negative gaps remain visible as overlap leads. `beforeGroup` retains its container meaning.
 - `compare` accepts `refs` for 1–20 elements of a single source shot and one destination `shotId`. Follow `page.nextOffset` as `offset` with unchanged arguments. Check each item's status independently. Batches share the viewport metadata and return only changed values, refs and unavailable fields. A single ref returns both full readings.

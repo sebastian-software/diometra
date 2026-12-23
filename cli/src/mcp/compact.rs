@@ -25,6 +25,105 @@ fn compact_target(row: &mut Value) {
     }
 }
 
+// Small reference batches are often one row over the ordinary paging
+// threshold. Keep the requested fields intact whenever they fit. Try
+// shorter field groups only when this would avoid a round trip entirely.
+// The stored inspection and all read pages always contain the original.
+fn fit_refs(v: &mut Value) -> bool {
+    // 6.5 KiB leaves room below the review client's 6,800-character limit.
+    const LIMIT: usize = 6656;
+    if v.to_string().len() <= LIMIT {
+        return true;
+    }
+    let mut reply = v.clone();
+    reply["details"] = json!({"tool":"read","id":v["inspectionId"],"offset":0});
+    let mut fields = Vec::new();
+    for field in ["labels", "lines", "layout", "typography", "textRuns"] {
+        let mut changed = false;
+        for (i, row) in reply["data"]["items"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .enumerate()
+        {
+            if let Some(value) = row.get_mut(field) {
+                shorten(field, value);
+                changed |= *value != v["data"]["items"][i][field];
+            }
+        }
+        if changed {
+            fields.push(field);
+            reply["compactFields"] = json!(fields);
+            if reply.to_string().len() <= LIMIT {
+                *v = reply;
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn shorten(field: &str, value: &mut Value) {
+    let Some(map) = value.as_object_mut() else {
+        return;
+    };
+    match field {
+        "labels" => {
+            map.remove("target");
+            if let Some(ax) = map.get_mut("accessible").and_then(Value::as_object_mut) {
+                ax.remove("sources");
+            }
+            if let Some(items) = map.get_mut("candidates").and_then(Value::as_array_mut) {
+                for candidate in items.iter_mut().filter_map(Value::as_object_mut) {
+                    for key in ["selector", "owner", "fragments"] {
+                        candidate.remove(key);
+                    }
+                }
+            }
+        }
+        "lines" => {
+            if let Some(items) = map.get("fragments").and_then(Value::as_array)
+                && items.len() > 2
+            {
+                let count = items.len();
+                map.remove("fragments");
+                map.insert("fragmentCount".into(), json!(count));
+            }
+        }
+        "layout" => {
+            map.remove("previous");
+            map.remove("next");
+            if let Some(style) = map.get_mut("self").and_then(Value::as_object_mut) {
+                style.retain(|k, _| {
+                    matches!(
+                        k.as_str(),
+                        "display" | "float" | "position" | "margin" | "padding"
+                    )
+                });
+            }
+            if let Some(parent) = map.get_mut("parent").and_then(Value::as_object_mut)
+                && let Some(style) = parent.get_mut("style").and_then(Value::as_object_mut)
+            {
+                style.retain(|k, _| matches!(k.as_str(), "display" | "float" | "position" | "gap"));
+            }
+        }
+        "typography" => map.retain(|k, _| {
+            matches!(
+                k.as_str(),
+                "font-size" | "font-weight" | "line-height" | "letter-spacing" | "font-style"
+            )
+        }),
+        "textRuns" => {
+            if let Some(items) = map.get_mut("styles").and_then(Value::as_array_mut) {
+                for style in items.iter_mut().filter_map(Value::as_object_mut) {
+                    style.remove("fontFamily");
+                }
+            }
+        }
+        _ => unreachable!(),
+    }
+}
+
 pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
     let inspection = matches!(name, "inspect" | "read");
     if !inspection && !matches!(name, "attention" | "report" | "compare") {
@@ -39,6 +138,14 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
     } else {
         v["total"].as_u64().unwrap_or_default() as usize
     };
+    if name == "inspect"
+        && args["full"] != true
+        && args["refs"].is_array()
+        && (2..=10).contains(&total)
+        && fit_refs(v)
+    {
+        return;
+    }
     let offset = if name == "inspect" {
         0
     } else {
@@ -102,6 +209,54 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn small_ref_batches_keep_css_and_link_back_to_exact_rows() {
+        let refs: Vec<_> = (0..6).map(|i| format!("s3e{i}")).collect();
+        let args = json!({"refs":refs,"fields":["typography","css:font-family","geometry"]});
+        let rows: Vec<_> = refs
+            .iter()
+            .map(|r| {
+                json!({"ref":r,"geometry":{"width":13.5},
+            "typography":{"font-size":"14px","font-family":"woff,".repeat(110)},
+            "css":{"font-family":"woff,".repeat(110)},"unavailable":[] })
+            })
+            .collect();
+        let original = json!({"inspectionId":42,"data":{"items":rows}});
+        let mut reply = original.clone();
+        page("inspect", &args, &mut reply);
+        assert_eq!(reply["compactFields"], json!(["typography"]));
+        assert_eq!(reply["details"], json!({"id":42,"tool":"read","offset":0}));
+        assert!(reply.get("page").is_none());
+        for (i, row) in rows.iter().enumerate() {
+            let item = &reply["data"]["items"][i];
+            for key in ["ref", "geometry", "css", "unavailable"] {
+                assert_eq!(item[key], row[key]);
+            }
+            assert_eq!(item["typography"]["font-size"], "14px");
+        }
+
+        for (tool, args) in [
+            ("read", reply["details"].clone()),
+            ("inspect", json!({"refs":refs,"full":true})),
+        ] {
+            let mut detailed = original.clone();
+            page(tool, &args, &mut detailed);
+            assert!(detailed.get("compactFields").is_none());
+            assert_eq!(detailed["data"]["items"][0], rows[0]);
+        }
+    }
+
+    #[test]
+    fn unsuitable_projection_keeps_full_paginated_rows() {
+        let row = json!({"ref":"s2e7","lines":{"fragments":[1,2,3]},
+            "accessibility":{"name":"x".repeat(1500)}});
+        let mut batch = json!({"inspectionId":2,"data":{"items":vec![row.clone();5]}});
+        page("inspect", &json!({"refs":vec!["s2e7";5]}), &mut batch);
+        assert!(batch.get("compactFields").is_none() && batch.get("details").is_none());
+        assert_eq!(batch["page"]["tool"], "read");
+        assert_eq!(batch["data"]["items"][0], row);
+    }
+
     #[test]
     fn replay_does_not_skip_or_split_a_row() {
         let rows: Vec<_> = (0..12)
