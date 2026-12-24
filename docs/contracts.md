@@ -55,3 +55,23 @@ python3 -B tools/neon_contracts.py --effective-web /path/to/effective-web
 Adding `--run` to the last command sends the synthetic screenshots, measurements, current Diometra skill and selected Effective Web documents to Gemini. It makes 24 independent evaluations and one follow-up interview, which can incur charges. Use the credentials described in [Neon reviews](neon.md). Save the cases and evaluation directory together. Use a fresh output directory for changed inputs.
 
 The twelve local reductions cover six intended fixes and six misleading changes from four site contexts. Each arm gets identical screenshots and raw contract measurements including keys, attributes, focus and native label counts. The second arm also gets the computed diff. The answer key stays out of all grading requests. Alternate which arm goes first and lock all decisions before the separate interview. Score uncertain responses separately. This isolates the incremental value of the diff given targeted measurements. It does not evaluate autonomous target discovery, production websites or actual edits to upstream code.
+
+## Test dense lists with selective reads
+
+The second experiment scales to 30, 45, 60, 80 and 100 controls in each of four local site contexts. Selectors match at most 50 elements each. Stable IDs identify individual entries within each group. Sorting stays within groups. These pages isolate individual behaviors from public reviews. They do not model production routing, search services or authentication.
+
+```sh
+python3 -B tools/check_dense.py
+python3 -B tools/dense_cases.py
+python3 -B tools/neon_dense.py --effective-web /path/to/effective-web
+```
+
+The first command exercises Chrome, the independent checks and simulated provider replies in a temporary directory. The second saves the captures in `target/dense-cases`. The third checks the supplied recordings offline. Run the third command with `--run` and the credentials from [Neon reviews](neon.md) for a paid evaluation. Use only locally generated test data. The runner sends the selected skill guides and synthetic measurements to Google. Screenshots are saved locally for inspection and excluded from both model inputs.
+
+The runner sends one requirement in each independent conversation. The raw arm receives both complete contracts. The delta arm starts with just the full CLI comparison. Both arms can request up to two projected reads of the stored snapshots. This is an evaluation adapter implemented in Python. It returns one to three fields for selected IDs or all controls. It does not evaluate conditions, supply pass flags or change the page.
+
+Use `target/dense-neon/results.json` for the masked decisions, exact ID checks and costs. `feedback.json` records the separate self-interview after scoring. Repeating a completed request reuses a saved answer only when the model and request digest match. Supply a new `--out` directory for a fresh run. The maximum is 120 grading calls and one interview before retries.
+
+- Count a rejected defective case as detected. Report whether all affected IDs matched exactly as a separate outcome. A moved focus or replaced ID has two affected keys. Uncertain decisions are distinct from rejections.
+- Sum provider prompt tokens for every turn, including resubmitted context. Report the first request separately. Compare the median of summed API times per case. The API requests run concurrently, so this is not a controlled latency benchmark.
+- One pair per task measures this suite. It cannot establish repeated-run consistency, autonomous discovery of targets or performance on an unfiltered site.
