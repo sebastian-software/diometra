@@ -1,6 +1,6 @@
 ---
 name: diometra
-description: Gather visual evidence for UI reviews of live websites and apps or recorded browser snapshots. Compare screenshots across breakpoints, measure spacing, wrapping and hit targets, verify accessible names and keyboard order, and trace CSS and design tokens. Use for the inspection part of a design or accessibility review, including when another skill guides the critique.
+description: Gather visual evidence for UI reviews of live websites and apps or recorded browser snapshots. Verify UI changes across builds, compare screenshots across breakpoints, measure spacing, wrapping and hit targets, verify accessible names and keyboard order, and trace CSS and design tokens. Use for the inspection part of a design or accessibility review, including when another skill guides the critique.
 ---
 
 # Measure with Diometra
@@ -92,6 +92,12 @@ Call measure once with {} or a unique scope such as `{"scope":"main"}`. Keep the
 - For overlays use stacking with overlap, inactiveZ or underOverflow. Read parentContext and overlapScanTruncated. Verify clipping and actual visibility in the browser.
 
 Report replays frozen evidence. Use the returned selector for live inspect with fields like `["trace:box-shadow"]` only if the page state still matches. Row numbers are local to the measurement. Measure again after changing state and release unused records.
+
+## Verify an edit across builds
+
+Use compare for the same node in one document. For a reload or replacement use the full MCP catalog's contract tool before editing. Pick stable logical keys, user-visible tasks and properties to preserve. For example, send `{"fixture":"stories-v1","state":"signed-out","build":"base","targets":[{"key":"vote","selector":"a.vote","by":"data-story-id"},{"key":"query","selector":"input[type=search]","attributes":["name"]}]}`. Use public hooks only. Have the authorized harness reproduce the same state and viewport on the candidate build. Capture again with the new build label and call contract_diff with before and after contract IDs. For separate processes use `diometra contract SESSION PLAN.json` on each build and `diometra contract-diff BASE.json HEAD.json` offline.
+
+Check comparable, issues and coverage before changes. Follow page.nextOffset as offset with the same arguments. Verify any missing targets against the new selectors. Check hitGaps even when overflow disappears. For repeated actions, confirm the name still identifies the right item. A shared name alone is not a failure. Verify one plausible counterexample to the proposed fix and report evidence gaps.
 
 ## Compare widths and states
 

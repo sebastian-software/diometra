@@ -130,7 +130,66 @@ fn shorten(field: &str, value: &mut Value) {
     }
 }
 
+// A contract can have several long arrays. Keep group indexes stable across pages.
+// Partial exports must never masquerade as full offline snapshots.
+fn contract_page(args: &Value, v: &mut Value, snapshot: bool) {
+    const BUDGET: usize = 5900;
+    let offset = args["offset"].as_u64().unwrap_or_default() as usize;
+    if args["full"] == true || (offset == 0 && v.to_string().len() <= BUDGET) {
+        return;
+    }
+    let paths = if snapshot {
+        v["schema"] = json!("diometra.contract-page/1");
+        (0..v["groups"].as_array().unwrap().len())
+            .map(|i| format!("/groups/{i}"))
+            .collect::<Vec<_>>()
+    } else {
+        [
+            "/issues",
+            "/coverage",
+            "/duplicateNames",
+            "/hitGaps",
+            "/changes",
+        ]
+        .map(String::from)
+        .to_vec()
+    };
+    let mut all = vec![];
+    for path in &paths {
+        let list = v.pointer_mut(path).unwrap().as_array_mut().unwrap();
+        all.extend(list.drain(..).map(|row| (path, row)));
+    }
+    let total = all.len();
+    let mut bytes = v.to_string().len();
+    let mut returned = 0;
+    for (path, row) in all.into_iter().skip(offset) {
+        let size = row.to_string().len() + 1;
+        if returned > 0 && bytes + size > BUDGET {
+            break;
+        }
+        bytes += size;
+        v.pointer_mut(path)
+            .unwrap()
+            .as_array_mut()
+            .unwrap()
+            .push(row);
+        returned += 1;
+    }
+    let mut page =
+        json!({"offset":offset,"total":total,"returned":returned,"oversize":bytes>BUDGET});
+    if offset.saturating_add(returned) < total {
+        page["nextOffset"] = json!(offset + returned);
+        if snapshot {
+            page["id"] = args["id"].clone();
+        }
+    }
+    v["page"] = page;
+}
+
 pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
+    if name == "contract_diff" || (name == "read" && v["schema"] == "diometra.contract/1") {
+        return contract_page(args, v, name == "read");
+    }
     let inspection = matches!(name, "inspect" | "read");
     if !inspection && !matches!(name, "attention" | "report" | "compare") {
         return;

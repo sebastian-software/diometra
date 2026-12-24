@@ -825,6 +825,15 @@ impl Browser {
 
     pub fn inspect_many(&mut self, selector: &str, fields: &[String], limit: usize) -> Answer {
         validate_fields(fields)?;
+        self.inspect_batch(selector, fields, limit)
+    }
+
+    pub(super) fn inspect_batch(
+        &mut self,
+        selector: &str,
+        fields: &[String],
+        limit: usize,
+    ) -> Answer {
         if !(1..=50).contains(&limit) {
             return Err("limit must be 1..50".into());
         }

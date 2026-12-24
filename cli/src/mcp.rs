@@ -46,10 +46,13 @@ fn tools() -> Value {
     let key = json!({"type":"string","description":"A key from the specified capture"});
     let rev = json!({"type":"integer","minimum":1});
     let tool = |name: &str, description: &str, mut props: Value, required: Value| {
-        if matches!(name, "report" | "attention" | "read" | "inspect") {
+        if matches!(
+            name,
+            "report" | "attention" | "read" | "inspect" | "contract_diff"
+        ) {
             props["full"] = json!({"type":"boolean","description":"For exports only. Omit in reviews to avoid truncation. Follow page.nextOffset with page.tool."});
         }
-        if matches!(name, "attention" | "read" | "compare") {
+        if matches!(name, "attention" | "read" | "compare" | "contract_diff") {
             props["offset"] = json!({"type":"integer","minimum":0});
         }
         json!({
@@ -81,8 +84,10 @@ fn tools() -> Value {
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass x and y for all hits or points for up to 12 coordinates with three deepest refs each.",json!({"shotId":rev,"x":coord,"y":coord,"points":{"type":"array","minItems":1,"maxItems":12,"items":{"type":"object","properties":{"x":coord,"y":coord},"required":["x","y"],"additionalProperties":false}}}),json!(["shotId"])),
         tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. For small batches compactFields flags summarized fields. Use read with details.id for original evidence. For offscreen elements use measurementId + a returned row (never guess) with source=live, without cropping. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Live batches support accessibility and labels (up to 5 elements for labels). Trace requires one target. Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Contrast estimates plain sRGB text over a solid ancestor fill. Check status. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"measurementId":rev,"row":{"type":"integer","minimum":0},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"atShotViewport":{"type":"boolean","description":"With source=live and shot refs, a measurement row or selector + shotId, temporarily restore shot dimensions, DPR and scroll. A selector resolves fresh with unverified shot identity. May trigger responsive handlers."},"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
-        tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome. Follow page.nextOffset as offset for remaining steps.",json!({"id":rev}),json!(["id"])),
+        tool("read","Replay a stored contract, inspection, keyboard path or screenshot by ID without touching Chrome. Follow page.nextOffset as offset for remaining steps.",json!({"id":rev}),json!(["id"])),
         tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|component|css:[-_a-zA-Z0-9]+)$"}}}),json!(["shotId"])),
+        tool("contract","Freeze keyed controls in this build. Use a fixed fixture and state, one logical key per selector. For repeated controls specify by (id or a stable data-* attribute). Only request public attributes. Returns contractId for contract_diff.",json!({"fixture":string,"state":string,"build":string,"targets":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"key":string,"selector":string,"by":string,"attributes":{"type":"array","items":string,"maxItems":12}},"required":["key","selector"],"additionalProperties":false}}}),json!(["fixture","state","build","targets"])),
+        tool("contract_diff","Compare two contract IDs across reloads or builds. Check comparable, issues and coverage. Repeat with page.nextOffset as offset for large comparisons. No browser access.",json!({"before":rev,"after":rev}),json!(["before","after"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
         tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. Use id or ids to free several together. IDs are never reused.",json!({"id":rev,"ids":{"type":"array","items":rev,"minItems":1,"maxItems":64,"uniqueItems":true}}),json!([])),
         tool("capture","Add a snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
@@ -887,6 +892,7 @@ impl State {
                         v["shotId"] = a["id"].clone();
                         Ok(v)
                     }
+                    Record::Contract(c) => Ok(json!(c)),
                     Record::TabOrder(v) => {
                         let mut v = v.clone();
                         v["pathId"] = a["id"].clone();
@@ -901,6 +907,20 @@ impl State {
                 };
             }
             "compare" => return compare::element(&self.store, a),
+            "contract" => {
+                let plan = crate::browser::contract::Plan::parse(a.clone())?;
+                self.store.room()?;
+                let data = self.connect()?.contract(plan)?;
+                let id = self.store.insert(Record::Contract(Box::new(data)))?;
+                return Ok(json!({"contractId":id}));
+            }
+            "contract_diff" => {
+                let get = |v: &Value| match self.store.get(v)? {
+                    Record::Contract(c) => Ok(c.as_ref()),
+                    _ => Err("expected contractId".to_string()),
+                };
+                return crate::browser::contract::compare(get(&a["before"])?, get(&a["after"])?);
+            }
             "diff" => {
                 let before = self.store.inspection(&a["before"])?;
                 let after = self.store.inspection(&a["after"])?;

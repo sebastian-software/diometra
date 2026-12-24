@@ -4,14 +4,12 @@ import argparse
 import base64
 import hashlib
 import json
-import os
 import struct
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 from chrome_mcp import m, session
+from neon_client import connect
 from neon_feedback import OVERSIZE, interview, visible_text
 
 sites = {
@@ -66,39 +64,10 @@ for filename, content in [
     if path.exists() and path.read_text() != content:
         parser.error("Use a new output directory for changed inputs")
     path.write_text(content)
-key = os.environ.pop("GEMINI_API_KEY", None)
-if not key:
-    path = os.environ.pop("GEMINI_ENV_FILE", None)
-    if path:
-        for line in Path(path).read_text().splitlines():
-            if line.startswith("GEMINI_API_KEY="):
-                key = line.split("=", 1)[1].strip().strip('"').strip("'")
-                break
-    if not key:
-        parser.error("Set GEMINI_API_KEY or GEMINI_ENV_FILE")
-url = (
-    "https://generativelanguage.googleapis.com/v1beta/models/"
-    + model
-    + ":generateContent"
-)
-
-
-def ask(body):
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(body).encode(),
-        headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-    )
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(req, timeout=140) as response:
-                return json.load(response)
-        except urllib.error.HTTPError as ex:
-            if ex.code in (429, 500, 502, 503) and attempt < 2:
-                time.sleep(6 * (attempt + 1))
-                continue
-            error = ex.read().decode(errors="replace").replace(key, "[redacted]")
-            raise RuntimeError(f"API error {ex.code} {error[:540]}") from None
+try:
+    ask = connect(model)
+except ValueError as exc:
+    parser.error(str(exc))
 
 
 def rpc(method, params):

@@ -65,6 +65,6 @@ def session(url, ready="h1", width=1440, *, review=None, isolate=False):
                     break
                 else:
                     raise RuntimeError("Fixture not ready")
-                yield
+                yield endpoint
             finally:
                 m.server.stdin.close()
