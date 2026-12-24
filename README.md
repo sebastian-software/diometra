@@ -6,7 +6,7 @@ Diometra is a Rust CLI and MCP server for frontend teams and coding agents. Comp
 
 [Try a native build or install the skill separately](docs/release.md). The CLI works on its own. In a review, let the agent use Diometra for browser evidence and apply the project's design and accessibility guidance when it interprets the results.
 
-[Compare two builds](docs/contracts.md) to check which controls, names, focus states and form hooks changed after an edit.
+[Compare two builds](docs/contracts.md) to check which controls, names, focus states and form hooks changed after an edit. [Read selected fields](docs/contracts.md#check-an-absolute-requirement) to find unchanged problems, such as a single low-contrast link in an otherwise improved list.
 
 ## Start with a screenshot
 

@@ -47,6 +47,30 @@ struct Environment {
     user_agent: String,
 }
 
+mod fields;
+pub use fields::Query;
+
+fn supported_attribute(s: &str) -> bool {
+    matches!(
+        s,
+        "id" | "name"
+            | "type"
+            | "role"
+            | "for"
+            | "form"
+            | "method"
+            | "target"
+            | "required"
+            | "autocomplete"
+            | "aria-controls"
+            | "aria-labelledby"
+            | "aria-describedby"
+    ) || (s.starts_with("data-")
+        && (6..=80).contains(&s.len())
+        && s.bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-' || c == b'_'))
+}
+
 impl Plan {
     pub fn parse(v: Value) -> Result<Self, String> {
         let plan: Self = serde_json::from_value(v).map_err(|e| e.to_string())?;
@@ -73,27 +97,10 @@ impl Plan {
                 return Err("targets require distinct keys and nonempty selectors".into());
             }
             if t.attributes.len() > 12
-                || t.attributes.iter().chain(&t.by).any(|s| {
-                    !matches!(
-                        s.as_str(),
-                        "id" | "name"
-                            | "type"
-                            | "role"
-                            | "for"
-                            | "form"
-                            | "method"
-                            | "target"
-                            | "required"
-                            | "autocomplete"
-                            | "aria-controls"
-                            | "aria-labelledby"
-                            | "aria-describedby"
-                    ) && !(s.starts_with("data-")
-                        && (6..=80).contains(&s.len())
-                        && s.bytes().all(|c| {
-                            c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-' || c == b'_'
-                        }))
-                })
+                || t.attributes
+                    .iter()
+                    .chain(&t.by)
+                    .any(|s| !supported_attribute(s))
             {
                 return Err("use supported control attributes or explicit data-* hooks".into());
             }
@@ -228,6 +235,19 @@ fn duplicates(rows: &Index) -> Value {
 }
 
 pub fn compare(a: &Contract, b: &Contract) -> Result<Value, String> {
+    compare_fields(a, b, None)
+}
+
+pub fn compare_fields(
+    a: &Contract,
+    b: &Contract,
+    fields: Option<&[String]>,
+) -> Result<Value, String> {
+    if let Some(fields) = fields {
+        fields::validate(fields)?;
+    }
+    let project = |row: &Value| fields.map_or_else(|| row.clone(), |f| fields::subset(row, f));
+    let mut summaries = vec![];
     a.validate()?;
     b.validate()?;
     let mut issues = vec![];
@@ -276,6 +296,9 @@ pub fn compare(a: &Contract, b: &Contract) -> Result<Value, String> {
                 continue;
             }
             coverage.push(json!({"target":key,"selectors":[t.selector,u.selector],"counts":[left.len(),right.len()]}));
+            if let Some(fields) = fields {
+                summaries.extend(fields::summaries(key, left, right, fields));
+            }
             let (old, new) = (duplicates(left), duplicates(right));
             if old != json!({}) || new != json!({}) {
                 names.push(json!({"target":key,"before":old,"after":new}));
@@ -294,7 +317,11 @@ pub fn compare(a: &Contract, b: &Contract) -> Result<Value, String> {
                             hit_gaps.push(json!({"target":key,"key":entry["key"],
                                 "before":before["visibility"], "after":after["visibility"]}));
                         }
-                        let delta = crate::diff::diff(before, after);
+                        let delta = if fields.is_some() {
+                            crate::diff::diff(&project(before), &project(after))
+                        } else {
+                            crate::diff::diff(before, after)
+                        };
                         if delta == json!([]) {
                             continue;
                         }
@@ -303,11 +330,11 @@ pub fn compare(a: &Contract, b: &Contract) -> Result<Value, String> {
                     }
                     (Some(row), None) => {
                         entry["status"] = json!("removed");
-                        entry["before"] = json!(row)
+                        entry["before"] = project(row)
                     }
                     (None, Some(row)) => {
                         entry["status"] = json!("added");
-                        entry["after"] = json!(row)
+                        entry["after"] = project(row)
                     }
                     _ => unreachable!(),
                 }
@@ -315,13 +342,16 @@ pub fn compare(a: &Contract, b: &Contract) -> Result<Value, String> {
             }
         }
     }
-    Ok(
-        json!({"schema":"diometra.contract-diff/1","builds":[a.plan.build,b.plan.build],
+    let mut result = json!({"schema":"diometra.contract-diff/1","builds":[a.plan.build,b.plan.build],
         "fixture":a.plan.fixture,"state":a.plan.state,"comparable":issues.is_empty(),"issues":issues,
         "contextChanges":crate::diff::diff(&json!(a.environment),&json!(b.environment)),
         "overflowXPx":ready.then_some([a.overflow_x_px,b.overflow_x_px]),
-        "matched":matched,"hitGaps":hit_gaps,"coverage":coverage,"duplicateNames":names,"changes":changes}),
-    )
+        "matched":matched,"hitGaps":hit_gaps,"coverage":coverage,"duplicateNames":names,"changes":changes});
+    if let Some(fields) = fields {
+        result["fields"] = json!(fields);
+        result["summaries"] = json!(summaries);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

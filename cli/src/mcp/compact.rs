@@ -143,16 +143,21 @@ fn contract_page(args: &Value, v: &mut Value, snapshot: bool) {
         (0..v["groups"].as_array().unwrap().len())
             .map(|i| format!("/groups/{i}"))
             .collect::<Vec<_>>()
+    } else if v["schema"] == "diometra.contract-read/1" {
+        vec!["/items".into(), "/missingKeys".into()]
     } else {
         [
             "/issues",
             "/coverage",
+            "/summaries",
             "/duplicateNames",
             "/hitGaps",
             "/changes",
         ]
+        .into_iter()
+        .filter(|p| v.pointer(p).is_some())
         .map(String::from)
-        .to_vec()
+        .collect()
     };
     let mut all = vec![];
     for path in &paths {
@@ -187,7 +192,9 @@ fn contract_page(args: &Value, v: &mut Value, snapshot: bool) {
 }
 
 pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
-    if name == "contract_diff" || (name == "read" && v["schema"] == "diometra.contract/1") {
+    if matches!(name, "contract_diff" | "contract_read")
+        || (name == "read" && v["schema"] == "diometra.contract/1")
+    {
         return contract_page(args, v, name == "read");
     }
     let inspection = matches!(name, "inspect" | "read");

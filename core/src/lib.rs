@@ -9,6 +9,7 @@ pub mod labels;
 pub mod outliers;
 pub mod reading;
 pub mod shadow;
+pub mod statistics;
 pub mod targets;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {

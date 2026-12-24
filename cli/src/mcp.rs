@@ -48,11 +48,14 @@ fn tools() -> Value {
     let tool = |name: &str, description: &str, mut props: Value, required: Value| {
         if matches!(
             name,
-            "report" | "attention" | "read" | "inspect" | "contract_diff"
+            "report" | "attention" | "read" | "inspect" | "contract_diff" | "contract_read"
         ) {
             props["full"] = json!({"type":"boolean","description":"For exports only. Omit in reviews to avoid truncation. Follow page.nextOffset with page.tool."});
         }
-        if matches!(name, "attention" | "read" | "compare" | "contract_diff") {
+        if matches!(
+            name,
+            "attention" | "read" | "compare" | "contract_diff" | "contract_read"
+        ) {
             props["offset"] = json!({"type":"integer","minimum":0});
         }
         json!({
@@ -60,6 +63,8 @@ fn tools() -> Value {
             "inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}
         })
     };
+    let contract_fields = json!({"type":"array","minItems":1,"maxItems":16,"uniqueItems":true,"items":string,
+        "description":"Recorded fields, e.g. control.focused, control.labels, control.disabled, control.tabIndex, contrast.ratio, visibility.self, accessibility.name, geometry.width, fontSize or attributes.data-id."});
     let freeze_css = json!({"type":"array","maxItems":16,"items":{"type":"string","maxLength":128,"pattern":"^[-_a-zA-Z0-9]+$"},
         "description":"Extra computed CSS names to store for every indexed element, e.g. color. Geometry and typography are automatic."});
     let coord = json!({"type":"number","minimum":0});
@@ -87,7 +92,8 @@ fn tools() -> Value {
         tool("read","Replay a stored contract, inspection, keyboard path or screenshot by ID without touching Chrome. Follow page.nextOffset as offset for remaining steps.",json!({"id":rev}),json!(["id"])),
         tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|component|css:[-_a-zA-Z0-9]+)$"}}}),json!(["shotId"])),
         tool("contract","Freeze keyed controls in this build. Use a fixed fixture and state, one logical key per selector. For repeated controls specify by (id or a stable data-* attribute). Only request public attributes. Returns contractId for contract_diff.",json!({"fixture":string,"state":string,"build":string,"targets":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"key":string,"selector":string,"by":string,"attributes":{"type":"array","items":string,"maxItems":12}},"required":["key","selector"],"additionalProperties":false}}}),json!(["fixture","state","build","targets"])),
-        tool("contract_diff","Compare two contract IDs across reloads or builds. Check comparable, issues and coverage. Repeat with page.nextOffset as offset for large comparisons. No browser access.",json!({"before":rev,"after":rev}),json!(["before","after"])),
+        tool("contract_read","Read selected fields from a frozen contract ID. Optional target and keys narrow the rows. Empty keys returns all. Values follow field order. Check missingKeys and follow page.nextOffset.",json!({"id":rev,"fields":contract_fields,"target":string,"keys":{"type":"array","maxItems":128,"uniqueItems":true,"items":string}}),json!(["id","fields"])),
+        tool("contract_diff","Compare two contract IDs across reloads or builds. Pass fields to restrict changes and include per-target distributions for all rows, even unchanged ones. Check comparable, issues and coverage. Repeat with page.nextOffset as offset for large comparisons. No browser access.",json!({"before":rev,"after":rev,"fields":contract_fields}),json!(["before","after"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
         tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. Use id or ids to free several together. IDs are never reused.",json!({"id":rev,"ids":{"type":"array","items":rev,"minItems":1,"maxItems":64,"uniqueItems":true}}),json!([])),
         tool("capture","Add a snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
@@ -914,12 +920,33 @@ impl State {
                 let id = self.store.insert(Record::Contract(Box::new(data)))?;
                 return Ok(json!({"contractId":id}));
             }
+            "contract_read" => {
+                let Record::Contract(c) = self.store.get(&a["id"])? else {
+                    return Err("expected contractId".into());
+                };
+                let mut query = a.clone();
+                for k in ["id", "full", "offset"] {
+                    query.as_object_mut().unwrap().remove(k);
+                }
+                let query: crate::browser::contract::Query =
+                    serde_json::from_value(query).map_err(|e| e.to_string())?;
+                return c.read_fields(query);
+            }
             "contract_diff" => {
                 let get = |v: &Value| match self.store.get(v)? {
                     Record::Contract(c) => Ok(c.as_ref()),
                     _ => Err("expected contractId".to_string()),
                 };
-                return crate::browser::contract::compare(get(&a["before"])?, get(&a["after"])?);
+                let fields = a
+                    .get("fields")
+                    .map(|v| serde_json::from_value::<Vec<String>>(v.clone()))
+                    .transpose()
+                    .map_err(|e| e.to_string())?;
+                return crate::browser::contract::compare_fields(
+                    get(&a["before"])?,
+                    get(&a["after"])?,
+                    fields.as_deref(),
+                );
             }
             "diff" => {
                 let before = self.store.inspection(&a["before"])?;

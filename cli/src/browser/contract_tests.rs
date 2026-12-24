@@ -102,3 +102,74 @@ fn disappearing_overflow_does_not_hide_unchanged_misses() {
     assert_eq!(d["overflowXPx"], json!([53, 0]));
     assert_eq!(d["changes"], json!([]));
 }
+
+#[test]
+fn scoped_stats_include_unchanged_values_and_keep_coverage() {
+    let mut a = snapshot();
+    let mut b = snapshot();
+    for c in [&mut a, &mut b] {
+        c.groups[0][0]["contrast"] = json!({"status":"css-estimate","ratio":4.478089453577214});
+        c.groups[0][1]["control"]["labels"] = Value::Null;
+        c.groups[0][1]["visibility"] = json!({"self":0,"outside":0,"skipped":"no-visible-box"});
+    }
+    b.groups[0][0]["geometry"]["width"] = json!(50);
+    b.groups[0][0]["control"]["labels"] = json!(0);
+    let fields = [
+        "contrast.ratio",
+        "control.labels",
+        "visibility.self",
+        "control.focused",
+    ]
+    .map(String::from);
+    let d = compare_fields(&a, &b, Some(&fields)).unwrap();
+    let s = &d["summaries"];
+    assert_eq!(s[0]["after"]["min"], json!(4.478089453577214));
+    assert_eq!(s[0]["after"]["missing"], 1);
+    assert_eq!(s[0]["after"]["buckets"][0]["examples"], json!(["a"]));
+    assert_eq!(s[1]["after"]["null"], 1);
+    assert_eq!(s[1]["after"]["min"], 0.0);
+    assert_eq!(s[2]["after"]["skipped"], 1);
+    assert_eq!(s[2]["after"]["min"], 9.0);
+    assert_eq!(s[3]["after"]["buckets"][0]["value"], false);
+    assert_eq!(d["changes"][0]["fields"].as_array().unwrap().len(), 1);
+    assert_eq!(d["changes"][0]["fields"][0]["path"], "/control/labels");
+    assert_eq!(d["changes"][0]["fields"][0]["capturedBefore"], false);
+    assert!(compare(&a, &b).unwrap().get("summaries").is_none());
+    b.environment.width += 1;
+    let d = compare_fields(&a, &b, Some(&fields)).unwrap();
+    assert_eq!(d["comparable"], false);
+    assert_eq!(d["summaries"], json!([]));
+}
+
+#[test]
+fn selective_reads_respect_targets_and_reject_invalid_queries() {
+    let mut c = snapshot();
+    c.groups.push(c.groups[0].clone());
+    c.plan.targets.push(
+        serde_json::from_value(json!({"key":"other","selector":"b","by":"data-id"})).unwrap(),
+    );
+    c.groups[1][0]["control"]["labels"] = Value::Null;
+    let read = |q| c.read_fields(serde_json::from_value(q).unwrap());
+    let d = read(json!({"keys":["a","z"],"fields":["accessibility.name"]})).unwrap();
+    assert_eq!(d["items"].as_array().unwrap().len(), 2);
+    assert_eq!(d["missingKeys"], json!(["z"]));
+    let d=read(json!({"target":"other","keys":["a"],"fields":["control.labels","control.tabIndex","accessibility.name"]})).unwrap();
+    assert_eq!(
+        d["items"],
+        json!([{"target":"other","key":"a","values":[null,{"unavailable":"missing"},"a"]}])
+    );
+    for query in [
+        json!({"fields":[]}),
+        json!({"fields":["tag","tag"]}),
+        json!({"fields":["attributes.value"]}),
+        json!({"fields":["control.value"]}),
+        json!({"target":"unknown","fields":["tag"]}),
+    ] {
+        assert!(read(query).is_err());
+    }
+    c.groups[1][1]["attributes"]["data-id"] = json!("a");
+    assert!(
+        c.read_fields(serde_json::from_value(json!({"fields":["tag"]})).unwrap())
+            .is_err()
+    );
+}

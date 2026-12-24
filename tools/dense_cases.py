@@ -31,7 +31,17 @@ CASES = {
     "19": ("Python argparse", 80, "label", "shuffle", True),
     "20": ("Python argparse", 100, "colour", "same", False),
 }
+# One unchanged violation per pair, with real improvements on other rows.
+INHERITED = {
+    "21": ("Hacker News", 30, "hit", "same", False),
+    "22": ("GOV.UK", 45, "label", "same", False),
+    "23": ("Wikipedia", 60, "enabled", "same", False),
+    "24": ("Python argparse", 80, "colour", "same", False),
+    "25": ("GOV.UK", 100, "reachable", "same", False),
+}
+CASES.update(INHERITED)
 TASKS = {
+    "reachable": "Every head button must have tabIndex 0. Check the actual tabIndex for all buttons.",
     "event": "After reordering, preserve the exact data-event value per entry, including each numeric suffix.",
     "name": "After relabelling, every head action must have the accessible name 'Open ' followed by its own data-id. Preserve all entries.",
     "hit": "After restyling the controls, every head control must receive all nine hit samples itself. Verify the absolute count.",
@@ -63,7 +73,7 @@ def render(case, head):
         elif head and layout == "reverse":
             indices.reverse()
         for i in indices:
-            bad = head and not ok and i == victim
+            bad = (head or case in INHERITED) and not ok and i == victim
             key = ids[i]
             if bad and kind == "membership":
                 key = 99999
@@ -79,6 +89,8 @@ def render(case, head):
                 attrs.append(f'data-event="open-{hook}"')
             if kind == "panel":
                 attrs.append(f'aria-controls="panel-{hook}" aria-expanded="false"')
+            if kind == "reachable" and (bad or (not head and i % 9 == 4)):
+                attrs.append('tabindex="-1"')
             if kind == "tab":
                 excluded = (i % 9 == 4) ^ bad
                 attrs.append('tabindex="-1"' if excluded else 'tabindex="0"')
@@ -143,6 +155,8 @@ def violations(kind, base, head):
             fail = row["accessibility"]["name"] != "Open "+key
         elif kind == "hit":
             fail = row["visibility"]["self"] != 9
+        elif kind == "reachable":
+            fail = row["control"]["tabIndex"] != 0
         elif kind == "tab":
             fail = row["control"]["tabIndex"] != prev["control"]["tabIndex"]
         elif kind == "label":
@@ -158,10 +172,10 @@ def violations(kind, base, head):
     return sorted(bad)
 
 
-def collect(out):
+def collect(out, cases=CASES):
     with tempfile.TemporaryDirectory() as work:
         page = Path(work)/"dense.html"
-        for case, (_, n, kind, _, ok) in CASES.items():
+        for case, (_, n, kind, _, ok) in cases.items():
             dest = out/case
             dest.mkdir(parents=True, exist_ok=True)
             data = []
@@ -179,6 +193,10 @@ def collect(out):
             assert bool(issues) != ok, (case, issues)
             d = cli("contract-diff", dest/"base.json", dest/"head.json")
             assert d["comparable"] and d["matched"] == n - int(kind == "membership" and not ok)
+            if case in INHERITED:
+                assert len(issues) == 1 and d["changes"]
+                assert indexed(data[0])[issues[0]] == indexed(data[1])[issues[0]]
+                assert all(row["key"] != issues[0] for row in d["changes"])
             (dest/"delta.json").write_text(json.dumps(d))
             print(case, n, len(d["changes"]), issues, flush=True)
 

@@ -57,7 +57,37 @@ def check_paging(page):
                 offset = data["page"]["nextOffset"]
             assert offset > 0
             assert rows == (expected["changes"] if tool == "contract_diff" else expected["groups"][0])
+        fields = ["attributes.data-event", "geometry", "accessibility.name", "visibility.self",
+                  "control.labels", "control.disabled", "contrast.ratio", "control.focused"]
+        left, right = page.parent/"old.json", page.parent/"new.json"
+        left.write_text(json.dumps(base))
+        right.write_text(json.dumps(m.tool("read", id=new, full=True)))
+        for tool, params, arrays, expected in (
+            ("contract_diff", dict(**args, fields=fields),
+             ("issues", "coverage", "summaries", "duplicateNames", "hitGaps", "changes"),
+             cli("contract-diff", left, right, *fields)),
+            ("contract_read", dict(id=new, fields=fields), ("items", "missingKeys"),
+             cli("contract-read", right, json.dumps(dict(fields=fields))))):
+            assert m.tool(tool, full=True, **params) == expected
+            offset = 0
+            joined = {k: [] for k in arrays}
+            while True:
+                result = m.tool(tool, offset=offset, **params)
+                for k in arrays:
+                    joined[k].extend(result[k])
+                if "nextOffset" not in result["page"]:
+                    break
+                assert result["page"]["nextOffset"] > offset
+                offset = result["page"]["nextOffset"]
+            assert offset and all(joined[k] == expected[k] for k in arrays)
+        query = dict(target="vote", fields=fields[:1], keys=["27","absent"])
+        assert m.tool("contract_read", id=old, **query)["items"][0]["values"] == ["vote"]
+        head = m.tool("contract_read", id=new, **query)
+        assert head["items"][0]["values"] == [None] and head["missingKeys"] == ["absent"]
+        m.call("contract_read", id=new, fields=["value"], expect_error=True)
+        m.call("contract_diff", **args, fields=[], expect_error=True)
         m.tool("release", ids=[old, new])
+        m.call("contract_read", id=old, fields=fields, expect_error=True)
         m.call("contract_diff", expect_error=True, **args)
 
 
