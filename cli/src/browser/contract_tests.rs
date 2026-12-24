@@ -173,3 +173,85 @@ fn selective_reads_respect_targets_and_reject_invalid_queries() {
             .is_err()
     );
 }
+
+#[test]
+fn filters_intersect_on_one_row_and_preserve_missing_keys() {
+    let mut c = snapshot();
+    for row in &mut c.groups[0] {
+        row["contrast"] = json!({"status":"css-estimate","ratio":4.499999999});
+        row["control"]["disabled"] = json!(false);
+    }
+    c.groups[0][1]["control"]["disabled"] = json!(true);
+    let query = json!({"fields":["tag"],"keys":["a","b","z"],"where":[
+        {"field":"contrast.ratio","op":"lt","value":4.5},
+        {"field":"control.disabled","op":"eq","value":false}
+    ]});
+    let read = |c: &Contract| {
+        c.read_fields(serde_json::from_value(query.clone()).unwrap())
+            .unwrap()
+    };
+    let result = read(&c);
+    assert_eq!(
+        result["items"],
+        json!([{"target":"vote","key":"a","values":["a"]}])
+    );
+    assert_eq!(result["missingKeys"], json!(["z"]));
+    assert_eq!(
+        result["selection"],
+        json!({"candidates":2,"matched":1,"excluded":1,"unknown":0})
+    );
+    assert_eq!(result["fieldCoverage"].as_array().unwrap().len(), 3);
+    c.groups[0][0]["contrast"]["ratio"] = json!(4.5);
+    assert_eq!(read(&c)["selection"]["matched"], 0);
+    c.groups[0][0]["contrast"] = json!({"status":"unknown"});
+    c.groups[0][1]["contrast"] = json!({"status":"unknown"});
+    assert_eq!(
+        read(&c)["selection"],
+        json!({"candidates":2,"matched":0,"excluded":1,"unknown":1})
+    );
+}
+
+#[test]
+fn coverage_reports_incomplete_measurements_by_build() {
+    let a = snapshot();
+    let mut b = snapshot();
+    b.groups[0][1]["visibility"]["skipped"] = json!("no-visible-box");
+    b.groups[0][0]["control"]["labels"] = Value::Null;
+    let d = compare(&a, &b).unwrap();
+    let cov = &d["coverage"][0];
+    let captured = cov["capturedFields"].as_array().unwrap();
+    assert!(captured.contains(&json!("attributes.data-id")));
+    assert!(!captured.contains(&json!("visibility.self")));
+    assert_eq!(cov["fieldGaps"]["visibility.self"]["after"]["skipped"], 1);
+    assert_eq!(cov["fieldGaps"]["control.labels"]["before"]["missing"], 2);
+    assert_eq!(cov["fieldGaps"]["control.labels"]["after"]["null"], 1);
+    for (field, op, key) in [
+        ("control.labels", "isNull", "a"),
+        ("control.labels", "isMissing", "b"),
+        ("visibility.self", "isSkipped", "b"),
+    ] {
+        let q = json!({"fields":["tag"],"where":[{"field":field,"op":op}]});
+        let r = b.read_fields(serde_json::from_value(q).unwrap()).unwrap();
+        assert_eq!(r["selection"]["matched"], 1);
+        assert_eq!(r["items"][0]["key"], key);
+    }
+}
+
+#[test]
+fn filter_conditions_are_bounded_and_typed() {
+    let c = snapshot();
+    let invalid = |conditions: Value| {
+        let query = json!({"fields":["tag"],"where":conditions});
+        assert!(
+            c.read_fields(serde_json::from_value(query).unwrap())
+                .is_err()
+        );
+    };
+    invalid(json!([{"field":"control.disabled","op":"eq","value":"false"}]));
+    invalid(json!([{"field":"geometry","op":"lt","value":3}]));
+    invalid(json!([{"field":"attributes.value","op":"isNull"}]));
+    invalid(json!([{"field":"control.focused","op":"unsupported"}]));
+    invalid(json!([{"field":"contrast.ratio","op":"lt"}]));
+    invalid(json!([{"field":"contrast.ratio","op":"isMissing","value":1}]));
+    invalid(json!(vec![json!({"field":"tag","op":"eq","value":"a"}); 9]));
+}

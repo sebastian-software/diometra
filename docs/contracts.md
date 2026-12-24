@@ -60,6 +60,33 @@ Pass that object to `contract_diff`. Pass the next one to `contract_read`.
 - `contract_read` requires fields. Each item includes its target, key (null for a singleton) and values in field order. An unavailable value is marked with `{"unavailable":"missing"}` or `{"unavailable":"skipped"}`. Omit keys or supply an empty array for all rows. Otherwise supply up to 128 distinct keys. Without a target the same key can return several items across groups. Only keys absent from the entire selection appear in `missingKeys`. Unknown targets and ambiguous identities fail. Follow pagination for both tools.
 - Supported fields include `tag`, `fontSize`, `geometry` and its x, y, width and height, `attributes.<name>` for supported hooks, `accessibility.{name,role,domRole,ignored}`, `control.{focused,labels,disabled,tabIndex,pressed,expanded}`, `contrast.{ratio,status,foreground,background}` and `visibility.{self,outside,solid,other,unknown,skipped,basis,truncated,fragments}`. Use one path per field, such as `control.disabled`.
 
+## Find rows that meet several conditions
+
+Two lists can each have 80 enabled buttons and 80 buttons with a zero tab index. The entries in those sets can differ. Use `where` with `contract_read` to test the relationship on each element of a stored recording.
+
+```json
+{
+  "id": 2,
+  "fields": ["control.disabled", "control.tabIndex"],
+  "where": [
+    {"field":"control.disabled","op":"eq","value":false},
+    {"field":"control.tabIndex","op":"ne","value":0}
+  ]
+}
+```
+
+The same query runs offline. Omit the MCP ID and use the file as the first argument.
+
+```sh
+diometra contract-read head.json '{"fields":["accessibility.name"],"where":[{"field":"contrast.ratio","op":"lt","value":4.5}]}'
+```
+
+- Select up to eight conditions. They all apply to the same row. The field used for filtering can differ from the columns returned. Omit `where` or pass an empty list to keep every candidate.
+- `eq` and `ne` compare numbers, booleans and exact strings. Ordered comparisons (`lt`, `lte`, `gt`, `gte`) require numbers. Use a typed JSON value. For example, `control.disabled` is boolean and `control.expanded` is an attribute string. Numeric strings are never converted. Use scalar components such as `geometry.width` for comparisons.
+- Use `isNull`, `isMissing` or `isSkipped` without a value to locate unavailable measurements. For ordinary comparisons these states are unknown, even with `ne`. A definite false condition excludes the row. Otherwise any unknown condition leaves the result unknown. Only definite matches populate `items`.
+- Key and target selection happen first. A key that exists but fails a predicate stays out of `missingKeys`. Check `selection` for the candidate, matched, excluded and unknown counts. The counts apply to the entire selection across pages. Concatenate `fieldCoverage` entries across pages. Each field counts the measured, null, missing and skipped cells before filtering, including fields used only in conditions.
+- In `contract_diff`, each comparable target in `coverage` now lists `capturedFields` that have a measured value on every row on both sides. For all other requested fields, `fieldGaps` lists separate counts per build. A target with one empty side has no fully observed fields. With an unscoped diff, the list covers the supported standard fields and the attributes in that target's plan. With a projection it covers the selected fields only. Check issues and counts first. An empty set of matches with unknowns cannot prove compliance.
+
 ## Interpret the results
 
 - Check `comparable`, `issues` and `coverage` first. The fixture and state labels are supplied by the caller. The browser reports viewport, scroll position, DPR, browser identity, language and media preferences. A context mismatch suppresses the element comparison. Equal labels cannot prove equal data, fonts or timing. Measurements span multiple browser calls. The capture checks context and overflow before and after, without freezing app updates.
@@ -85,7 +112,7 @@ The twelve local reductions cover six intended fixes and six misleading changes 
 
 ## Test dense lists with selective reads
 
-The second experiment scales to 30, 45, 60, 80 and 100 controls in each of four local site contexts. Selectors match at most 50 elements each. Stable IDs identify individual entries within each group. Sorting stays within groups. These pages isolate individual behaviors from public reviews. They do not model production routing, search services or authentication.
+The second experiment scales to 30–100 controls across four local site contexts. Selectors match at most 50 elements each. Stable IDs identify individual entries within each group. Sorting stays within groups. These pages isolate individual behaviors from public reviews. They do not model production routing, search services or authentication.
 
 ```sh
 python3 -B tools/check_dense.py
@@ -97,9 +124,13 @@ The first command exercises Chrome, the independent checks and simulated provide
 
 The runner sends one requirement per independent conversation. The 20 original pairs cover ten valid and ten defective changes. In cases 21–25 other entries improve while one defective row stays identical as a JSON value across builds. The checks verify that this row is absent from the change list. These cases cover partial hits, missing labels, disabled controls, contrast and Tab eligibility.
 
-The delta arm starts with the full comparison. The summary arm gets the comparison projected onto one field chosen by requirement before scoring, including summaries. Both can ask for up to two reads of one to three fields by ID or for all controls. The adapter uses the same Rust CLI as the offline workflow. It repacks rows by the globally unique fixture IDs. This measures the combined effect of field selection and summaries. It does not test autonomous field choice, MCP pagination by the model or the isolated contribution of either feature. Add `--raw` for a third arm with both complete recordings.
+Cases 26–30 retain six to ten unchanged errors each in one group, beyond the limit of three example keys. Cases 31–35 check two fields together. The paired controls (31/32 and 33/34) have identical individual value distributions but opposite outcomes. The offline checks verify these distributions, unchanged rows, and exact matching IDs against independent checks over the full recordings.
 
-Use `target/dense-stats/results.json` for the masked decisions, exact ID checks and costs. `feedback.json` records the separate self-interview after scoring. Repeating a completed request reuses a saved answer only when the model and request digest match. Supply a new `--out` directory for a fresh run. The maximum is 150 grading calls (225 with `--raw`) and one interview before retries.
+The default experiment compares two presentations of the same input. Both start with summaries for the task fields, except for event, panel and tab preservation tasks where both get the full diff. The `summary` arm omits the explicit coverage metadata and allows reads by field and ID. The `filtered` arm adds coverage and lets the model choose up to three typed comparisons per read. Both arms can make up to two reads of one to three fields. The adapter passes the model's conditions to the Rust CLI and repacks the results by globally unique fixture ID. It uses up to ten IDs per read and per answer. The model receives selection totals for filtered reads. Answer keys and fixture classifications stay out of grading requests.
+
+This measures the joint effect of filter access, field coverage and the associated instructions. It does not test autonomous field selection or MCP pagination. Add `--raw` for complete recordings or `--delta` for full comparisons on every task. Regenerate comparisons when changing CLI versions.
+
+Use `target/dense-filtered/results.json` for decisions, exact ID checks and costs. `feedback.json` records the separate self-interview after scoring. Repeating a completed request reuses a saved answer only when the model and request digest match. Supply a new `--out` directory for a fresh run. The default maximum is 210 grading calls plus one interview before retries. Each optional arm adds up to 105 calls.
 
 - Count a rejected defective case as detected. Report whether all affected IDs matched exactly as a separate outcome. A moved focus or replaced ID has two affected keys. Uncertain decisions are distinct from rejections.
 - Sum provider prompt tokens for every turn, including resubmitted context. Report the first request separately. Compare the median of summed API times per case. The API requests run concurrently, so this is not a controlled latency benchmark.

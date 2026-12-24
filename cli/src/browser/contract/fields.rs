@@ -1,6 +1,42 @@
 use super::{BTreeSet, Contract, Deserialize, Index, Value, index, json};
 use diometra_core::statistics::{Cell, project, summarize};
 
+mod filter;
+use diometra_core::predicate::Outcome;
+
+const STANDARD: &[&str] = &[
+    "tag",
+    "fontSize",
+    "geometry",
+    "geometry.x",
+    "geometry.y",
+    "geometry.width",
+    "geometry.height",
+    "accessibility.name",
+    "accessibility.role",
+    "accessibility.domRole",
+    "accessibility.ignored",
+    "control.focused",
+    "control.labels",
+    "control.disabled",
+    "control.tabIndex",
+    "control.pressed",
+    "control.expanded",
+    "contrast.status",
+    "contrast.ratio",
+    "contrast.foreground",
+    "contrast.background",
+    "visibility.self",
+    "visibility.outside",
+    "visibility.solid",
+    "visibility.other",
+    "visibility.unknown",
+    "visibility.skipped",
+    "visibility.basis",
+    "visibility.truncated",
+    "visibility.fragments",
+];
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Query {
@@ -8,6 +44,8 @@ pub struct Query {
     #[serde(default)]
     keys: Vec<String>,
     target: Option<String>,
+    #[serde(default, rename = "where")]
+    conditions: Vec<filter::Condition>,
 }
 
 pub(super) fn validate(fields: &[String]) -> Result<(), String> {
@@ -20,41 +58,7 @@ pub(super) fn validate(fields: &[String]) -> Result<(), String> {
         let attr = f
             .strip_prefix("attributes.")
             .is_some_and(super::supported_attribute);
-        if !attr
-            && !matches!(
-                f.as_str(),
-                "tag"
-                    | "fontSize"
-                    | "geometry"
-                    | "geometry.x"
-                    | "geometry.y"
-                    | "geometry.width"
-                    | "geometry.height"
-                    | "accessibility.name"
-                    | "accessibility.role"
-                    | "accessibility.domRole"
-                    | "accessibility.ignored"
-                    | "control.focused"
-                    | "control.labels"
-                    | "control.disabled"
-                    | "control.tabIndex"
-                    | "control.pressed"
-                    | "control.expanded"
-                    | "contrast.status"
-                    | "contrast.ratio"
-                    | "contrast.foreground"
-                    | "contrast.background"
-                    | "visibility.self"
-                    | "visibility.outside"
-                    | "visibility.solid"
-                    | "visibility.other"
-                    | "visibility.unknown"
-                    | "visibility.skipped"
-                    | "visibility.basis"
-                    | "visibility.truncated"
-                    | "visibility.fragments"
-            )
-        {
+        if !attr && !STANDARD.contains(&f.as_str()) {
             return Err(format!("unsupported contract field: {f}"));
         }
     }
@@ -126,10 +130,89 @@ pub(super) fn subset(row: &Value, fields: &[String]) -> Value {
     out
 }
 
+// Counts are mutually exclusive. Null means captured absence, missing means
+// the field was not recorded. Neither establishes a usable numeric measurement.
+#[derive(Default, Clone, Copy)]
+struct Counts {
+    measured: usize,
+    null: usize,
+    missing: usize,
+    skipped: usize,
+}
+impl Counts {
+    fn record(&mut self, row: &Value, field: &str) {
+        match cell(row, field) {
+            Cell::Value(_) => self.measured += 1,
+            Cell::Null => self.null += 1,
+            Cell::Missing => self.missing += 1,
+            Cell::Skipped => self.skipped += 1,
+        }
+    }
+
+    fn json(self) -> Value {
+        json!({"measured":self.measured,"null":self.null,"missing":self.missing,"skipped":self.skipped})
+    }
+}
+
+pub(super) fn coverage(
+    target: &super::Target,
+    left: &Index,
+    right: &Index,
+    fields: Option<&[String]>,
+) -> Value {
+    let names = match fields {
+        Some(names) => names.to_vec(),
+        None => STANDARD
+            .iter()
+            .map(|s| s.to_string())
+            .chain(
+                target
+                    .attributes
+                    .iter()
+                    .chain(&target.by)
+                    .map(|name| format!("attributes.{name}")),
+            )
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+    };
+    let mut complete = vec![];
+    let mut gaps = serde_json::Map::new();
+    for field in names {
+        let [a, b] = [left, right].map(|rows| {
+            let mut counts = Counts::default();
+            for r in rows.values() {
+                counts.record(r, &field);
+            }
+            counts
+        });
+        if a.measured == left.len()
+            && b.measured == right.len()
+            && !left.is_empty()
+            && !right.is_empty()
+        {
+            complete.push(field);
+        } else {
+            gaps.insert(field, json!({"before":a.json(),"after":b.json()}));
+        }
+    }
+    json!({"capturedFields":complete,"fieldGaps":gaps})
+}
+
 impl Contract {
     pub fn read_fields(&self, query: Query) -> Result<Value, String> {
         self.validate()?;
         validate(&query.fields)?;
+        let predicates = filter::compile(&query.conditions)?;
+        let mut counts = query
+            .fields
+            .iter()
+            .map(String::as_str)
+            .chain(predicates.iter().map(|(f, _)| *f))
+            .map(|field| (field, Counts::default()))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let mut excluded = 0usize;
+        let mut unknown = 0usize;
         if query.keys.len() > 128
             || query.keys.iter().any(|k| k.trim().is_empty())
             || query.keys.iter().collect::<BTreeSet<_>>().len() != query.keys.len()
@@ -149,8 +232,22 @@ impl Contract {
             }
             let rows = index(t, group).map_err(|msg| format!("{}: {msg}", t.key))?;
             targets.push(&t.key);
-            for (key, cells) in project(rows, &query.keys, &query.fields, cell) {
+            let candidates = rows.into_iter().filter(|(key, row)| {
+                if !query.keys.is_empty() && !query.keys.iter().any(|k| k == key) {
+                    return false;
+                }
                 missing.remove(key);
+                for (field, counts) in &mut counts {
+                    counts.record(row, field);
+                }
+                match filter::evaluate(row, &predicates) {
+                    Outcome::Match => return true,
+                    Outcome::Excluded => excluded += 1,
+                    Outcome::Unknown => unknown += 1,
+                }
+                false
+            });
+            for (key, cells) in project(candidates, &[], &query.fields, cell) {
                 let values = cells.into_iter().map(value).collect::<Vec<_>>();
                 items.push(json!({"target":t.key,"key":t.by.as_ref().map(|_|key),"values":values}));
             }
@@ -158,8 +255,18 @@ impl Contract {
         if targets.is_empty() {
             return Err("unknown contract target".into());
         }
+        let coverage = counts
+            .into_iter()
+            .map(|(field, n)| {
+                let mut row = n.json();
+                row["field"] = json!(field);
+                row
+            })
+            .collect::<Vec<_>>();
+        let matched = items.len();
         Ok(
-            json!({"schema":"diometra.contract-read/1","build":self.plan.build,
+            json!({"schema":"diometra.contract-read/1","fieldCoverage":coverage,
+            "selection":{"candidates":matched+excluded+unknown,"matched":matched,"excluded":excluded,"unknown":unknown},"build":self.plan.build,
             "fields":query.fields,"targets":targets,"items":items,"missingKeys":missing}),
         )
     }

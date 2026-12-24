@@ -5,20 +5,27 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import random
+import subprocess
 from statistics import median
 import time
 
 from contract_cases import cli
-from dense_cases import CASES, INHERITED, ROOT, TASKS, indexed, violations
+from dense_cases import CASES, ROOT, TASKS, check_inherited, indexed, violations
 from neon_client import connect
 from neon_contracts import MODEL, encode, load, query
 
-ARMS = ("delta", "summary")
+ARMS = ("summary", "filtered")
+# Probe coverage without a projected summary on preservation tasks.
+FULL_DIFF = {"event", "panel", "tab"}
 # Fixed by requirement, independent of the measurements and outcome.
 COLUMNS = dict(event="attributes.data-event", panel="attributes.aria-controls",
                membership="attributes.data-id", name="accessibility.name", hit="visibility.self",
                focus="control.focused", label="control.labels", enabled="control.disabled",
                colour="contrast.ratio", tab="control.tabIndex", reachable="control.tabIndex")
+COLUMNS = {k: [v] for k, v in COLUMNS.items()}
+COLUMNS.update(enabledTab=["control.disabled", "control.tabIndex"],
+               tabHits=["control.tabIndex", "visibility.self"],
+               enabledLabel=["control.disabled", "control.labels"])
 FIELDS = ("attributes.data-id", "attributes.data-event", "attributes.aria-controls", "control.tabIndex",
           "control.disabled", "control.focused", "control.labels", "accessibility.name",
           "visibility.self", "contrast.ratio", "geometry")
@@ -38,7 +45,17 @@ For reject, keys must list ONLY the violating data-id(s). For a changed focus gi
 for lost/replaced entries include the affected IDs. For accept/uncertain use keys=[].
 Cite specific evidence in German in at most 50 words. Do not infer hidden causes."""
 
-def schema(allow):
+FILTER_PROMPT = """
+For this run, coverage.capturedFields lists fields measured on every row on both sides.
+fieldGaps details incomplete fields. You may add where to a read with up to 3 conditions.
+Each condition has field, op (eq/ne/lt/lte/gt/gte) and a typed value (boolean, string or number).
+All conditions must hold on the SAME record. Selection counts cover all candidate rows before filtering.
+Check unknown counts. Use a selective read when examples are incomplete or separate histograms
+cannot prove a relationship. Keep keys empty to consider every ID."""
+PLAIN_PROMPT = "\nFor this run reads support fields and keys only. No where filters are available."
+
+
+def schema(allow, filtered=False):
     choices = ["accept", "reject", "uncertain"] + (["read"] if allow else [])
     props = dict(decision=dict(type="STRING", enum=choices),
                  keys=dict(type="ARRAY", items=dict(type="STRING"), maxItems=10),
@@ -46,21 +63,41 @@ def schema(allow):
     if allow:
         props["build"] = dict(type="STRING", enum=["base", "head", "both"])
         props["fields"] = dict(type="ARRAY", items=dict(type="STRING", enum=list(FIELDS)), maxItems=3)
+        if filtered:
+            props["where"] = dict(type="ARRAY", maxItems=3, items=dict(
+                type="OBJECT", required=["field", "op", "value"], properties=dict(
+                    field=dict(type="STRING", enum=list(FIELDS)),
+                    op=dict(type="STRING", enum=["eq", "ne", "lt", "lte", "gt", "gte"]),
+                    value=dict(anyOf=[dict(type=t) for t in ("NUMBER", "STRING", "BOOLEAN")]))))
     return dict(type="OBJECT", required=["decision", "keys", "evidence"], properties=props)
 
 
-def read(data, request):
+def read(data, request, filtered=False):
     fields, keys = request.get("fields", []), request.get("keys", [])
     build = request.get("build")
     if (not 1 <= len(fields) <= 3 or not set(fields) <= set(FIELDS)
             or len(set(fields)) != len(fields) or len(set(keys)) != len(keys)
             or len(keys) > 10 or any(not k.strip() for k in keys) or build not in ("base", "head", "both")):
         return {"error": "Select 1-3 supported fields, up to 10 IDs and base, head or both."}
+    conditions = request.get("where", [])
+    if conditions and (not filtered or len(conditions) > 3 or
+                       any(c.get("field") not in FIELDS for c in conditions)):
+        return {"error": "Unsupported conditions"}
     answer = {"fields": fields}
+    if filtered:
+        answer["selection"] = {}
     for side in ("base", "head"):
         if build not in (side, "both"):
             continue
-        page = cli("contract-read", data["folder"]/(side+".json"), encode(dict(fields=fields, keys=keys)))
+        try:
+            page = cli("contract-read", data["folder"]/(side+".json"),
+                       encode(dict(fields=fields, keys=keys, where=conditions)))
+        except subprocess.CalledProcessError as e:
+            if e.returncode != 2:
+                raise
+            return {"error": "Invalid condition. Check field, operator and value type."}
+        if filtered:
+            answer["selection"][side] = page["selection"]
         # The fixture guarantees global uniqueness across all target groups.
         answer[side] = {row["key"]: row["values"] for row in page["items"]}
         answer[side].update(dict.fromkeys(page["missingKeys"]))
@@ -74,15 +111,16 @@ def dataset(folder, case):
     ids = violations(kind, d["base"], d["head"])
     assert bool(ids) != good, case
     assert d["delta"]["comparable"] and "page" not in d["delta"]
-    if case in INHERITED:
-        key, = ids
-        assert indexed(d["base"])[key] == indexed(d["head"])[key]
-        assert d["delta"]["changes"] and all(r["key"] != key for r in d["delta"]["changes"])
+    check_inherited(case, ids, d["base"], d["head"], d["delta"])
     d["folder"] = folder/case
     files = [d["folder"]/(build+".json") for build in ("base","head")]
     assert d["delta"] == cli("contract-diff", *files)
-    d["summary"] = cli("contract-diff", *files, COLUMNS[kind])
-    assert d["summary"]["comparable"] and d["summary"]["summaries"]
+    d["filtered"] = d["delta"] if kind in FULL_DIFF else cli("contract-diff", *files, *COLUMNS[kind])
+    assert d["filtered"]["comparable"]
+    # Hold the input constant except for the new coverage data and read capability.
+    old = [{k: v for k, v in group.items() if k not in ("capturedFields", "fieldGaps")}
+           for group in d["filtered"]["coverage"]]
+    d["summary"] = dict(d["filtered"], coverage=old)
     return d, ids
 
 
@@ -100,13 +138,15 @@ def order(arms=ARMS):
 
 def trial(ask, directory, guide, data, case, arm):
     messages = [dict(role="user", parts=[dict(text=start(case, arm, data))])]
+    filtered = arm == "filtered"
+    instructions = guide+"\n"+PROMPT+(FILTER_PROMPT if filtered else PLAIN_PROMPT)
     calls = []
     for step in range(3):
         path = directory/f"{case}-{arm}-{step}.json"
-        body = dict(systemInstruction={"parts": [{"text": guide+"\n"+PROMPT}]},
+        body = dict(systemInstruction={"parts": [{"text": instructions}]},
                     contents=messages, generationConfig=dict(temperature=0, seed=42, maxOutputTokens=32768,
                     thinkingConfig={"thinkingLevel": "MEDIUM"}, responseMimeType="application/json",
-                    responseSchema=schema(step < 2)))
+                    responseSchema=schema(step < 2, filtered)))
         digest = sha256(encode(body).encode()).hexdigest()
         if path.exists():
             row = load(path)
@@ -123,7 +163,7 @@ def trial(ask, directory, guide, data, case, arm):
                 raise RuntimeError(candidate["finishReason"])
             answer = json.loads("".join(p.get("text", "") for p in candidate["content"]["parts"]
                                         if not p.get("thought")))
-            if (answer.get("decision") not in schema(step < 2)["properties"]["decision"]["enum"]
+            if (answer.get("decision") not in schema(step < 2, filtered)["properties"]["decision"]["enum"]
                     or not isinstance(answer.get("keys"), list) or not answer.get("evidence")):
                 raise ValueError("Invalid answer")
             usage = result["usageMetadata"]
@@ -135,7 +175,7 @@ def trial(ask, directory, guide, data, case, arm):
         if a["decision"] != "read":
             return calls
         messages.extend([dict(role="model", parts=[dict(text=encode(a))]),
-                         dict(role="user", parts=[dict(text=encode(read(data, a)))])])
+                         dict(role="user", parts=[dict(text=encode(read(data, a, filtered)))])])
     raise ValueError("Missing final decision")
 
 
@@ -152,6 +192,7 @@ def summarize(results, truth, arms=ARMS):
             uncertain=[c for c, a in decisions.items() if a["decision"] == "uncertain"],
             exact=[c for c in detected if sorted(decisions[c]["keys"]) == sorted(truth[c])],
             followups=sum(len(r)-1 for r in rows), casesWithReads=sum(len(r)>1 for r in rows),
+            filteredReads=sum(bool(c["answer"].get("where")) for r in rows for c in r[:-1]),
             initialTokens=sum(r[0]["input"] for r in rows),
             inputTokens=sum(c["input"] for r in rows for c in r),
             totalTokens=sum(c["total"] for r in rows for c in r),
@@ -162,12 +203,15 @@ def summarize(results, truth, arms=ARMS):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cases", type=Path, default=ROOT)
-    parser.add_argument("--out", type=Path, default=Path("target/dense-stats"))
+    parser.add_argument("--out", type=Path, default=Path("target/dense-filtered"))
     parser.add_argument("--effective-web", type=Path, required=True)
+    parser.add_argument("--delta", action="store_true", help="Also test full comparisons")
     parser.add_argument("--raw", action="store_true", help="Also test complete recordings")
     parser.add_argument("--run", action="store_true", help="Send synthetic measurements and skill guides to Gemini")
     args = parser.parse_args()
     arms = (*ARMS, "raw") if args.raw else ARMS
+    if args.delta:
+        arms = (*arms, "delta")
     pairs = {case: dataset(args.cases, case) for case in CASES}
     guide = "\n".join((args.effective_web/name).read_text() for name in (
         "SKILL.md", "references/route-testing.md", "references/redesign-preservation.md"))
@@ -189,13 +233,14 @@ def main():
     report = dict(cases=CASES, requirements=TASKS, truth=truth, results=results, summary=summary)
     (args.out/"results.json").write_text(encode(report))
     print(encode(summary), flush=True)
-    question = ("Du beurteilst deinen abgeschlossenen Blindversuch. In delta erhieltst du den vollständigen Diff. "
-                "In summary erhieltst du den auf die vorgewählte Aufgabenspalte beschränkten Diff mit "
-                "Statistiken über ALLE Zeilen. Beide erlaubten bis zu "
-                "zwei Nachfragen. Die Sollwerte waren verdeckt. exact verlangt die richtigen IDs. "
-                "Beschreibe konkrete Unterschiede mit Fallnummern, Grenzen und deinen wichtigsten Wunsch "
-                "für die Schnittstelle. Prüfe, wann ein Nachladen sinnvoll war und wann es fehlte. "
-                "Beachte die unveränderten Altfehler 21–25. Nenne einen überprüfbaren nächsten Versuch. Höchstens 220 Wörter auf Deutsch.")
+    question = ("Du beurteilst deinen abgeschlossenen Blindversuch. Beide Varianten erhielten dieselben "
+                "Diffs mit vorgewählten Feldern und Statistiken, bei event/panel/tab jeweils den ganzen Diff. "
+                "Nur filtered hatte explizite Feldabdeckung und optionale where-Filter. Jeweils maximal zwei "
+                "Nachfragen. Sollwerte verdeckt. exact verlangt die richtigen IDs. Unterscheide Nutzen und "
+                "Aufwand, einschließlich der Tokens für erneut übermittelten Kontext. Prüfe Nachfragen, "
+                "konkrete Filter und Fehlentscheidungen besonders bei 26–30 (mehrere Altfehler) und "
+                "31–35 (Kombinationen). Was würdest du als Nächstes ändern und wie testen? "
+                "Höchstens 230 Wörter auf Deutsch.")
     query(ask, args.out/"feedback.json", question, [{"text": encode(report)}])
 
 

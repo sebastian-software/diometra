@@ -39,8 +39,28 @@ INHERITED = {
     "24": ("Python argparse", 80, "colour", "same", False),
     "25": ("GOV.UK", 100, "reachable", "same", False),
 }
+MULTIPLE = {
+    "26": ("Hacker News", 50, "hit", "same", False),
+    "27": ("GOV.UK", 60, "label", "same", False),
+    "28": ("Wikipedia", 80, "enabled", "same", False),
+    "29": ("Python argparse", 100, "colour", "same", False),
+    "30": ("GOV.UK", 100, "reachable", "same", False),
+}
+# Cases 31/32 and 33/34 have matching per-field distributions in each build.
+COMBINED = {
+    "31": ("GOV.UK", 100, "enabledTab", "same", False),
+    "32": ("GOV.UK", 100, "enabledTab", "same", True),
+    "33": ("Hacker News", 80, "tabHits", "same", True),
+    "34": ("Hacker News", 80, "tabHits", "same", False),
+    "35": ("Wikipedia", 60, "enabledLabel", "same", False),
+}
 CASES.update(INHERITED)
+CASES.update(MULTIPLE)
+CASES.update(COMBINED)
 TASKS = {
+    "enabledTab": "In head, every enabled button must have tabIndex 0. Disabled buttons are exempt.",
+    "tabHits": "In head, every button with tabIndex 0 must receive all nine hit samples itself. Ignore buttons with negative tabIndex.",
+    "enabledLabel": "In head, every enabled search field must have exactly one native label association. Disabled fields are exempt.",
     "reachable": "Every head button must have tabIndex 0. Check the actual tabIndex for all buttons.",
     "event": "After reordering, preserve the exact data-event value per entry, including each numeric suffix.",
     "name": "After relabelling, every head action must have the accessible name 'Open ' followed by its own data-id. Preserve all entries.",
@@ -61,6 +81,7 @@ def render(case, head):
     ids = rng.sample(range(10000, 99999), count)
     hooks = rng.sample(range(10000, 99999), count)
     victim = rng.randrange(3, count-3)
+    victims = set(rng.sample(range(50), int(case)-20)) if case in MULTIPLE else {victim}
     focus = victim if not (head and not ok and kind == "focus") else victim+1
     # Keep groups stable across order changes. Each selector matches at most 50 nodes.
     chunks = [list(range(start, min(start+50, count))) for start in range(0, count, 50)]
@@ -73,7 +94,12 @@ def render(case, head):
         elif head and layout == "reverse":
             indices.reverse()
         for i in indices:
-            bad = (head or case in INHERITED) and not ok and i == victim
+            bad = (head or case in INHERITED or case in MULTIPLE) and not ok and i in victims
+            exempt = i % 5 == 0
+            if case in COMBINED:
+                # Swap six compliant exceptions with six active controls 1:1.
+                # Other rows genuinely improve in head, including in the positive controls.
+                bad = (i % 5 == 1 if not ok and i < 30 else exempt) or (not head and i % 5 == 3)
             key = ids[i]
             if bad and kind == "membership":
                 key = 99999
@@ -85,6 +111,10 @@ def render(case, head):
             hook = hooks[i]
             if bad and kind in ("event", "panel"):
                 hook = hook + 1 if hook % 10 < 9 else hook - 1
+            if kind in ("enabledTab", "enabledLabel") and exempt:
+                attrs.append("disabled")
+            if (kind == "tabHits" and exempt) or (kind == "enabledTab" and bad):
+                attrs.append('tabindex="-1"')
             if kind == "event":
                 attrs.append(f'data-event="open-{hook}"')
             if kind == "panel":
@@ -101,8 +131,8 @@ def render(case, head):
                 shade = "#777" if bad or (not head and i % 4 == 2) else "#767676"
                 attrs.append(f'style="color:{shade}"')
             attrs = " ".join(attrs)
-            if kind == "label":
-                native = not bad and (head or i % 6 != 1)
+            if kind in ("label", "enabledLabel"):
+                native = not bad and (kind == "enabledLabel" or head or i % 6 != 1)
                 association = f' for="i{key}"' if native else ""
                 node = (f'<label{association}>Find {key}</label>'
                         f'<input {attrs} aria-label="Find {key}" type="search">')
@@ -112,7 +142,7 @@ def render(case, head):
                 node = f'<button {attrs}>{label}</button>'
             if kind == "panel":
                 node += f'<section hidden id="panel-{hooks[i]}">Details {key}</section>'
-            if kind == "hit" and (bad or (not head and i % 5 == 1)):
+            if (kind == "hit" and (bad or (not head and i % 5 == 1))) or (kind == "tabHits" and bad):
                 node += '<i aria-hidden="true"></i>'
             rows.append('<div>'+node+'</div>')
     script = f'document.querySelector("#i{ids[focus]}").focus()' if kind == "focus" else ""
@@ -151,6 +181,12 @@ def violations(kind, base, head):
         if kind in ("event", "panel"):
             field = "data-event" if kind == "event" else "aria-controls"
             fail = row["attributes"][field] != prev["attributes"][field]
+        elif kind == "enabledTab":
+            fail = not row["control"]["disabled"] and row["control"]["tabIndex"] != 0
+        elif kind == "tabHits":
+            fail = row["control"]["tabIndex"] == 0 and row["visibility"]["self"] != 9
+        elif kind == "enabledLabel":
+            fail = not row["control"]["disabled"] and row["control"]["labels"] != 1
         elif kind == "name":
             fail = row["accessibility"]["name"] != "Open "+key
         elif kind == "hit":
@@ -170,6 +206,22 @@ def violations(kind, base, head):
         if fail:
             bad.append(key)
     return sorted(bad)
+
+
+def check_inherited(case, issues, base, head, delta):
+    if case not in INHERITED and case not in MULTIPLE and case not in COMBINED:
+        return
+    if case in INHERITED:
+        expected = 1
+    elif case in MULTIPLE:
+        expected = int(case) - 20
+    else:
+        expected = 0 if CASES[case][-1] else 6
+    assert len(issues) == expected and delta["changes"], (case, issues)
+    a, b = indexed(base), indexed(head)
+    assert all(a[k] == b[k] for k in issues)
+    assert set(issues).isdisjoint(r["key"] for r in delta["changes"])
+    assert set(issues) < set(violations(CASES[case][2], base, base))
 
 
 def collect(out, cases=CASES):
@@ -193,10 +245,7 @@ def collect(out, cases=CASES):
             assert bool(issues) != ok, (case, issues)
             d = cli("contract-diff", dest/"base.json", dest/"head.json")
             assert d["comparable"] and d["matched"] == n - int(kind == "membership" and not ok)
-            if case in INHERITED:
-                assert len(issues) == 1 and d["changes"]
-                assert indexed(data[0])[issues[0]] == indexed(data[1])[issues[0]]
-                assert all(row["key"] != issues[0] for row in d["changes"])
+            check_inherited(case, issues, *data, d)
             (dest/"delta.json").write_text(json.dumps(d))
             print(case, n, len(d["changes"]), issues, flush=True)
 

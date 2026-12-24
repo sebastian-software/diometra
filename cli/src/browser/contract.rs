@@ -295,7 +295,11 @@ pub fn compare_fields(
                 issues.push(json!({"target":key,"reason":"unmatched-both"}));
                 continue;
             }
-            coverage.push(json!({"target":key,"selectors":[t.selector,u.selector],"counts":[left.len(),right.len()]}));
+            let mut group = fields::coverage(t, left, right, fields);
+            group["target"] = json!(key);
+            group["selectors"] = json!([t.selector, u.selector]);
+            group["counts"] = json!([left.len(), right.len()]);
+            coverage.push(group);
             if let Some(fields) = fields {
                 summaries.extend(fields::summaries(key, left, right, fields));
             }

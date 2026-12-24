@@ -144,7 +144,11 @@ fn contract_page(args: &Value, v: &mut Value, snapshot: bool) {
             .map(|i| format!("/groups/{i}"))
             .collect::<Vec<_>>()
     } else if v["schema"] == "diometra.contract-read/1" {
-        vec!["/items".into(), "/missingKeys".into()]
+        vec![
+            "/fieldCoverage".into(),
+            "/items".into(),
+            "/missingKeys".into(),
+        ]
     } else {
         [
             "/issues",

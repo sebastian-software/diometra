@@ -66,7 +66,7 @@ def check_paging(page):
             ("contract_diff", dict(**args, fields=fields),
              ("issues", "coverage", "summaries", "duplicateNames", "hitGaps", "changes"),
              cli("contract-diff", left, right, *fields)),
-            ("contract_read", dict(id=new, fields=fields), ("items", "missingKeys"),
+            ("contract_read", dict(id=new, fields=fields), ("fieldCoverage", "items", "missingKeys"),
              cli("contract-read", right, json.dumps(dict(fields=fields))))):
             assert m.tool(tool, full=True, **params) == expected
             offset = 0
@@ -84,6 +84,18 @@ def check_paging(page):
         assert m.tool("contract_read", id=old, **query)["items"][0]["values"] == ["vote"]
         head = m.tool("contract_read", id=new, **query)
         assert head["items"][0]["values"] == [None] and head["missingKeys"] == ["absent"]
+        where = [dict(field="attributes.data-event", op="isNull"),
+                 dict(field="geometry.height", op="gte", value=16)]
+        params = dict(fields=["accessibility.name"], where=where)
+        filtered = m.tool("contract_read", id=new, **params)
+        assert filtered == cli("contract-read", right, json.dumps(params))
+        assert filtered["selection"] == dict(candidates=40, matched=1, excluded=39, unknown=0)
+        assert filtered["items"][0]["key"] == "27"
+        assert not m.tool("contract_read", id=old, **params)["items"]
+        assert "control.focused" in delta["coverage"][0]["capturedFields"]
+        assert delta["coverage"][0]["fieldGaps"]["attributes.data-event"]["after"]["null"] == 1
+        m.call("contract_read", id=new, fields=["tag"],
+               where=[dict(field="control.focused", op="eq", value="false")], expect_error=True)
         m.call("contract_read", id=new, fields=["value"], expect_error=True)
         m.call("contract_diff", **args, fields=[], expect_error=True)
         m.tool("release", ids=[old, new])
