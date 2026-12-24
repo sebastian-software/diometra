@@ -135,7 +135,14 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
     if !inspection && !matches!(name, "attention" | "report" | "compare") {
         return;
     }
-    let path = if inspection { "/data/items" } else { "/items" };
+    let keyboard = name == "read" && v["schema"] == "diometra.tab-order/1";
+    let path = if keyboard {
+        "/steps"
+    } else if inspection {
+        "/data/items"
+    } else {
+        "/items"
+    };
     let Some(rows) = v.pointer(path).and_then(Value::as_array) else {
         return;
     };
@@ -157,13 +164,13 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
     } else {
         args["offset"].as_u64().unwrap_or(0) as usize
     };
-    let id = v["inspectionId"].clone();
+    let id = v[if keyboard { "pathId" } else { "inspectionId" }].clone();
     // Count just the envelope and the rows we will actually return.
     let mut records = v.pointer_mut(path).unwrap().take();
 
     let rows = records.as_array_mut().unwrap();
-    // Measurement queries already apply their offset. Batch inspection
-    // continuations slice a copy of the complete original observation.
+    // Measurement queries already apply their offset. Batch inspections
+    // and keyboard reads slice a copy of the complete original observation.
     if inspection && offset > 0 {
         rows.drain(..offset.min(rows.len()));
     }
@@ -214,6 +221,31 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keyboard_reads_page_complete_steps_without_replaying_keys() {
+        let steps: Vec<_> = (0..=32)
+            .map(|i| json!({"step":i,"selector":"step".repeat(145)}))
+            .collect();
+        let original =
+            json!({"schema":"diometra.tab-order/1","pathId":17,"steps":steps,"stop":"limit"});
+        let mut rows = Vec::new();
+        loop {
+            let mut r = original.clone();
+            page("read", &json!({"id":17,"offset":rows.len()}), &mut r);
+            assert!(r.to_string().len() < 6800);
+            rows.extend(r["steps"].as_array().unwrap().iter().cloned());
+            if r["page"]["nextOffset"].is_null() {
+                break;
+            }
+            assert_eq!(r["page"]["nextOffset"], rows.len());
+            assert_eq!(r["page"]["id"], 17);
+        }
+        assert_eq!(rows, steps);
+        let mut full = original.clone();
+        page("read", &json!({"id":17,"full":true}), &mut full);
+        assert_eq!(full, original);
+    }
+
     #[test]
     fn small_ref_batches_keep_css_and_link_back_to_exact_rows() {
         let refs: Vec<_> = (0..6).map(|i| format!("s3e{i}")).collect();
