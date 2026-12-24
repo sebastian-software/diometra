@@ -59,7 +59,7 @@ impl State {
         let next_id = self.store.insert(Record::Screenshot(next))?;
         after["shotId"] = json!(next_id);
         let keyboard = self
-            .review_keyboard(&json!(next_id), Some(probe.tab_steps))
+            .review_keyboard(&json!(next_id), probe.tab_steps, true)
             .unwrap_or_else(|_| json!({"coverage":"unavailable"}));
         Ok(
             json!({"schema":"diometra.state-review/1","before":before,"after":after,"keyboard":keyboard}),

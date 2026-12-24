@@ -113,8 +113,12 @@ pub fn keyboard(path: &Value) -> Value {
             "focusVisible":s["focusVisible"],"element":s["shotElement"]})
         })
         .collect();
+    let reason = path["reason"]
+        .as_str()
+        .or_else(|| path["error"].as_str())
+        .map(|s| s.chars().take(160).collect::<String>());
     json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
-        "stops":stops,"attention":path["attention"],"isolation":path["isolation"],"reason":path["reason"]})
+        "stops":stops,"attention":path["attention"],"isolation":path["isolation"],"reason":reason})
 }
 
 pub fn link_stops(keyboard: &mut Value, sid: u64) {
@@ -369,4 +373,16 @@ pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<us
         "Blue numbers identify elements. Verify the exact ref before a finding. controlRect excludes any extra label area. Unknown labelComparison is inconclusive. For spacing use ref and peerRef. Report measured gaps. Spacing circles are guides. Hit area overlap is unknown. Check inline exceptions."
     );
     marks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_summary_keeps_capture_errors() {
+        let path =
+            json!({"stop":"capture-error","error":"focus changed while sampling","steps":[]});
+        assert_eq!(keyboard(&path)["reason"], "focus changed while sampling");
+    }
 }

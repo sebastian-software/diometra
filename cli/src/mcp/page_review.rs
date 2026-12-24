@@ -99,18 +99,22 @@ impl Review {
             }
             Self::Observe => "Current view only. No resize or keys.",
             Self::Responsive => "Temporarily resize for a second view. No keys.",
-            Self::Keyboard => "Current view, then up to five real Tab keys.",
+            Self::Keyboard => {
+                "Current view, then real Tab keys. Set tabSteps (1–32, default 5) and optionally untilMain."
+            }
             Self::ResponsiveKeyboard => {
-                "Temporarily resize for a second view, restore, then probe up to five Tab keys at the original width. Check keyboard.isolation."
+                "Temporarily resize for a second view, restore, then probe Tab at the original width. Set tabSteps (1–32, default 5) and optionally untilMain. Check keyboard.isolation."
             }
         };
         let mut properties = json!({});
         if matches!(self, Self::Keyboard | Self::ResponsiveKeyboard) {
-            properties["untilMain"] = json!({"type":"integer","minimum":1,"maximum":32,"description":"Override the default five-key sample with an authorized Tab budget. Stop on reaching main."});
+            properties["tabSteps"] = json!({"type":"integer","minimum":1,"maximum":32,"description":"Maximum number of authorized Tab keys, default 5."});
+            properties["untilMain"] =
+                json!({"type":"boolean","description":"Stop when focus reaches main."});
         }
         entries.insert(0,json!({
             "name":"page_review",
-            "description":format!("Start a page review once with {{}}. {action} Active checks require an authorized disposable tab. Returns PNGs in views order with measured hints and refs. Use locate for unmarked elements."),
+            "description":format!("Start a page review once. {action} Active checks require an authorized disposable tab. Returns PNGs in views order with measured hints and refs. Use locate for unmarked elements."),
             "inputSchema":{"type":"object","properties":properties,"required":[],"additionalProperties":false}
         }));
     }
@@ -153,7 +157,8 @@ impl State {
     pub(super) fn review_keyboard(
         &mut self,
         id: &Value,
-        until: Option<usize>,
+        steps: usize,
+        until_main: bool,
     ) -> Result<Value, String> {
         let shot = self.store.shot(id)?;
         let b = self.browser.as_mut().ok_or("missing browser")?;
@@ -162,8 +167,8 @@ impl State {
         }
         let path = b.review_tabs(
             &tab_order::Options {
-                steps: until.unwrap_or(5),
-                until_main: until.is_some(),
+                steps,
+                until_main,
                 attention: true,
                 ..Default::default()
             },
@@ -178,16 +183,22 @@ impl State {
     pub(super) fn page_review(&mut self, mode: Review, args: &Value) -> Result<Value, String> {
         let resize = mode.allows_resize();
         let keys = matches!(mode, Review::Keyboard | Review::ResponsiveKeyboard);
-        let until = match args.as_object() {
-            Some(m) if m.is_empty() => None,
-            Some(m) if keys && m.len() == 1 => Some(
-                args["untilMain"]
-                    .as_u64()
-                    .filter(|n| (1..=32).contains(n))
-                    .ok_or("expected untilMain budget 1..32")? as usize,
-            ),
-            _ => return Err("only keyboard profiles accept an untilMain budget".into()),
-        };
+        let params = args.as_object().ok_or("expected an object")?;
+        if params
+            .keys()
+            .any(|k| !keys || !matches!(k.as_str(), "tabSteps" | "untilMain"))
+        {
+            return Err("only keyboard profiles accept tabSteps and untilMain".into());
+        }
+        let steps = params
+            .get("tabSteps")
+            .map_or(Some(5), Value::as_u64)
+            .filter(|n| (1..=32).contains(n))
+            .ok_or("expected tabSteps 1..32")? as usize;
+        let until_main = params
+            .get("untilMain")
+            .map_or(Some(false), Value::as_bool)
+            .ok_or("expected boolean untilMain")?;
         self.store
             .reserve(2 + 2 * usize::from(resize) + usize::from(keys))?;
         let first = self.review_view(None)?;
@@ -239,7 +250,7 @@ impl State {
         }
         if keys && result.get("resizeFailure").is_none() {
             result["keyboard"] = self
-                .review_keyboard(&views[0]["shotId"], until)
+                .review_keyboard(&views[0]["shotId"], steps, until_main)
                 .unwrap_or_else(|_| json!({"coverage":"unavailable"}));
         }
         result["views"] = Value::Array(views);

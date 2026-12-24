@@ -2,7 +2,7 @@
 
 ## Review profile
 
-Start a dedicated MCP process and call `page_review {}` once. The server configuration determines which checks run. Only the two keyboard profiles accept `page_review {"untilMain":16}`. It replaces the default five steps with a budget of 1–32 Tab keys and stops at the first focused node inside main. Read the stored keyboard path for any `omittedStops`. Use active options only in a disposable tab with permission to perform those actions. Omit `SESSION` to connect through `DIOMETRA_CDP` and `DIOMETRA_TARGET`.
+Start a dedicated MCP process and call `page_review {}` once. The server configuration determines which checks run. Only the two keyboard profiles accept `page_review {"tabSteps":16,"untilMain":true}`. Set `tabSteps` to replace the default five steps with a budget of 1–32 Tab keys. Optionally stop at the first focused node inside main with `untilMain`. Read the stored keyboard path for any `omittedStops`. Use active options only in a disposable tab with permission to perform those actions. Omit `SESSION` to connect through `DIOMETRA_CDP` and `DIOMETRA_TARGET`.
 
 | Server command | Images | Real Tab steps |
 | --- | --- | --- |
@@ -88,9 +88,9 @@ For four or more instances, Rust compares each root and corresponding child posi
 
 The scan includes open shadow roots and mounted offscreen content. It considers up to 24 direct children per candidate and the first eight sorted class tokens of at most 64 characters. Beyond 16,384 sampled rows, `limited` indicates a partial inventory and suppresses differences. Each group retains up to 128 entries. Check `observed` and `truncated` before paging. The separate `styleOutliers` report can find local exceptions even when there is no shared component shape.
 
-When the wider shot overflows, `boundary` also probes layout up to 256 CSS px wider, stopping before the next recorded breakpoint. `clearance.samples` records each tested width, whether the page fits and whether all tracked controls fit horizontally. The search follows up to three original controls by node identity. A partial control sample cannot establish a threshold. A changed node or inconsistent layout can leave the search unstable.
+When the wider shot overflows, `boundary` also probes layout up to 256 CSS px wider, stopping before the next recorded breakpoint. `clearance.samples` records each tested width, whether the page fits, whether all tracked controls fit horizontally and whether they all intersect the viewport horizontally. The search follows up to three original controls by node identity. A partial control sample cannot establish a threshold. A changed node or inconsistent layout can leave the search unstable.
 
-`overflowClearsAtPx` and `controlsVisibleAtPx` describe separate transitions. Both require adjacent failing and passing widths. A null result means insufficient evidence. The binary search assumes a single transition per condition. A reversal in the sample invalidates that threshold. Intermediate widths may still behave differently. Only the original pair includes screenshots. Visibility here describes horizontal bounds, without testing occlusion.
+`controlsIntersectAtPx` records when every tracked control is at least partly visible. `controlsVisibleAtPx` requires all their boxes to fit horizontally. `overflowClearsAtPx` describes the whole document. Each threshold requires adjacent failing and passing widths. A null result means insufficient evidence. The binary search assumes a single transition per condition. A reversal in the sample invalidates that threshold. Intermediate widths may still behave differently. Only the original pair includes screenshots. Visibility here describes horizontal bounds, without testing occlusion.
 
 ## Inspect component states
 

@@ -20,7 +20,8 @@ def widths(page):
         assert result["overflowClearsAtPx"] == 804, result
         assert result["controlsVisibleAtPx"] == 798, result
         assert {797, 798, 803, 804} <= {p[0] for p in result["samples"]}
-        assert len(result["samples"]) <= 18
+        assert result["controlsIntersectAtPx"] == 767, result
+        assert len(result["samples"]) <= 26
         assert m.tool("inspect", selector="main", fields=["geometry"])["viewport"]["width"] == 1200
 
 
@@ -61,14 +62,14 @@ def states(page):
                     '<article style="height:100px">Result</article>' * 10 + '</main>')
     args = dict(fieldSelector="#search", resultSelector="article", tabSteps=12)
     with session(page.as_uri(), review="--review=keyboard", isolate=True):
-        m.call("page_review", untilMain=33, expect_error=True)
-        keys = m.tool("page_review", untilMain=12)["keyboard"]
+        m.call("page_review", tabSteps=33, expect_error=True)
+        keys = m.tool("page_review", tabSteps=12, untilMain=True)["keyboard"]
         assert keys["isolation"] == "separate-target" and keys["stop"] == "main", keys
         assert keys["attempted"] == 9
     with patch.dict("os.environ", DIOMETRA_DISMISS_SELECTOR="#reject"):
         with session(page.as_uri(), review="--review"):
             m.call("state_review", ref="s1e1", expect_error=True, **args)
-            m.call("page_review", untilMain=12, expect_error=True)
+            m.call("page_review", tabSteps=12, untilMain=True, expect_error=True)
         with session(page.as_uri(), review="--review=interactive"):
             view, = m.tool("page_review")["views"]
             def button(which):

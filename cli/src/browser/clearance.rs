@@ -4,21 +4,22 @@ use std::collections::BTreeMap;
 
 const PROBE: &str = r#"function () {
     const root=document.scrollingElement || document.documentElement
-    let visible=true
+    let visible=true, intersects=true
     for (const weak of this.affected) {
         const el=weak.deref()
         if (!el?.isConnected || el.ownerDocument!==document || !el.checkVisibility({opacityProperty:true,visibilityProperty:true}))
             return null
         const r=el.getBoundingClientRect()
         if (!r.width || !r.height || r.top>=innerHeight || r.bottom<=0) return null
+        intersects &&= r.right>0 && r.left<root.clientWidth
         visible &&= r.left>=0 && r.right<=root.clientWidth
     }
-    return [innerWidth,Math.max(0,root.scrollWidth-root.clientWidth),visible]
+    return [innerWidth,Math.max(0,root.scrollWidth-root.clientWidth),visible,intersects]
 }"#;
 
 // Require both sides of a transition. A later regression among the probes
 // invalidates the monotonic model. Never infer widths outside the bracket.
-fn transition(samples: &BTreeMap<u32, [bool; 2]>, field: usize) -> Value {
+fn transition(samples: &BTreeMap<u32, [bool; 3]>, field: usize) -> Value {
     let mut found = None;
     for (&width, flags) in samples {
         if flags[field] {
@@ -42,7 +43,7 @@ impl Browser {
         let track = controls.as_array().is_some_and(|c| !c.is_empty())
             && shot.meta["overflowX"]["controlsLimited"] == false;
         let mut samples = BTreeMap::new();
-        let mut probe = |width: u32| -> Result<[bool; 2], String> {
+        let mut probe = |width: u32| -> Result<[bool; 3], String> {
             if let Some(&v) = samples.get(&width) {
                 return Ok(v);
             }
@@ -54,18 +55,19 @@ impl Browser {
             if v[0] != width
                 || !v[1].is_u64()
                 || !v[2].is_boolean()
+                || !v[3].is_boolean()
                 || (width == at && (v[1] != shot.meta["overflowXPx"] || (track && v[2] == true)))
             {
                 return Err("changed width or control".into());
             }
-            let flags = [v[1] == 0, track && v[2] == true];
+            let flags = [v[1] == 0, track && v[2] == true, track && v[3] == true];
             samples.insert(width, flags);
             Ok(flags)
         };
-        probe(at)?;
+        let base = probe(at)?;
         let upper = probe(end)?;
         for (field, clear) in upper.into_iter().enumerate() {
-            if !clear {
+            if !clear || base[field] {
                 continue;
             }
             let (mut lo, mut hi) = (at, end);
@@ -80,12 +82,13 @@ impl Browser {
         }
         let tested: Vec<_> = samples
             .iter()
-            .map(|(width, v)| json!([width, v[0], track.then_some(v[1])]))
+            .map(|(width, v)| json!([width, v[0], track.then_some(v[1]), track.then_some(v[2])]))
             .collect();
         Ok(
             json!({"status":"sampled","assumption":"single-transition","through":end,
             "overflowClearsAtPx":transition(&samples,0),"controlsVisibleAtPx":transition(&samples,1),
-            "columns":["width","noOverflow","controlsFitX"],"samples":tested}),
+            "controlsIntersectAtPx":transition(&samples,2),
+            "columns":["width","noOverflow","controlsFitX","controlsIntersectX"],"samples":tested}),
         )
     }
 }
@@ -96,14 +99,14 @@ mod tests {
     #[test]
     fn refuses_unbracketed_or_reversing_widths() {
         let mut samples = BTreeMap::from([
-            (751, [false, false]),
-            (798, [false, true]),
-            (804, [true, true]),
+            (751, [false, false, false]),
+            (798, [false, true, true]),
+            (804, [true, true, true]),
         ]);
         assert!(transition(&samples, 1).is_null());
-        samples.insert(797, [false, false]);
+        samples.insert(797, [false, false, false]);
         assert_eq!(transition(&samples, 1), 798);
-        samples.insert(812, [true, false]);
+        samples.insert(812, [true, false, false]);
         assert!(transition(&samples, 1).is_null());
     }
 }
