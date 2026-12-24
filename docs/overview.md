@@ -2,15 +2,15 @@
 
 ## Review profile
 
-Start a dedicated MCP process and call `page_review {}` once. The server configuration determines which checks run. An agent cannot add interactions through the arguments. Use active options only in a disposable tab with permission to perform those actions. Omit `SESSION` to connect through `DIOMETRA_CDP` and `DIOMETRA_TARGET`.
+Start a dedicated MCP process and call `page_review {}` once. The server configuration determines which checks run. Only the two keyboard profiles accept `page_review {"untilMain":16}`. It replaces the default five steps with a budget of 1–32 Tab keys and stops at the first focused node inside main. Read the stored keyboard path for any `omittedStops`. Use active options only in a disposable tab with permission to perform those actions. Omit `SESSION` to connect through `DIOMETRA_CDP` and `DIOMETRA_TARGET`.
 
 | Server command | Images | Real Tab steps |
 | --- | --- | --- |
 | `diometra mcp --review SESSION` | Current viewport | None |
 | `diometra mcp --review=responsive SESSION` | Current and alternate | None |
-| `diometra mcp --review=keyboard SESSION` | Current | Up to five |
-| `diometra mcp --review=responsive-keyboard SESSION` | Current and alternate | Up to five after restoration |
-| `diometra mcp --review=interactive SESSION` | Current viewport | Only on explicit `exercise` requests for a modal |
+| `diometra mcp --review=keyboard SESSION` | Current | Five by default |
+| `diometra mcp --review=responsive-keyboard SESSION` | Current and alternate | Five by default after restoration |
+| `diometra mcp --review=interactive SESSION` | Current viewport | Explicit modal or configured dismissal checks only |
 
 The first MCP content block contains JSON with schema `diometra.page-review/1`. Each entry in `views` has a corresponding PNG block in the same order. For clients that show only the first image, call `read` with the other shot ID to see the clean screenshot. The alternate view starts at the top at 390 × 844 CSS pixels, or 1280 × 800 if the current width is at most 600. Chrome uses DPR 1 for that view. It still runs the desktop browser.
 
@@ -88,6 +88,10 @@ For four or more instances, Rust compares each root and corresponding child posi
 
 The scan includes open shadow roots and mounted offscreen content. It considers up to 24 direct children per candidate and the first eight sorted class tokens of at most 64 characters. Beyond 16,384 sampled rows, `limited` indicates a partial inventory and suppresses differences. Each group retains up to 128 entries. Check `observed` and `truncated` before paging. The separate `styleOutliers` report can find local exceptions even when there is no shared component shape.
 
+When the wider shot overflows, `boundary` also probes layout up to 256 CSS px wider, stopping before the next recorded breakpoint. `clearance.samples` records each tested width, whether the page fits and whether all tracked controls fit horizontally. The search follows up to three original controls by node identity. A partial control sample cannot establish a threshold. A changed node or inconsistent layout can leave the search unstable.
+
+`overflowClearsAtPx` and `controlsVisibleAtPx` describe separate transitions. Both require adjacent failing and passing widths. A null result means insufficient evidence. The binary search assumes a single transition per condition. A reversal in the sample invalidates that threshold. Intermediate widths may still behave differently. Only the original pair includes screenshots. Visibility here describes horizontal bounds, without testing occlusion.
+
 ## Inspect component states
 
 Read `components.kinds` and list `report` with `instrument: "document"`, `group: "components"` and the measurement ID. The first 128 rendered signals can include open shadow roots. Signals include summary controls, ARIA expansion, popup and dialog triggers, popovers, dialogs and tooltips associated through `aria-describedby`. Each row describes a signal, so a trigger and an open panel can both appear. Hidden or dynamically created content without a declarative relationship can escape detection. A rendered panel may be covered or outside the viewport.
@@ -104,11 +108,25 @@ The server checks the original node, trigger state, bounds, viewport and center 
 
 Read `observation.before`, `observation.after`, `interaction.focusBefore` and `focusAfter`. The PNG precedes optional Tab probes inside a native modal. Check `interaction.afterScreenshot` for up to five steps. Use the new `triggers` list for follow-ups. A panel's `outsideViewport`, `scrollOverflow`, `focusWithin` and `centerHit` help explain clipping or occlusion. A center hit cannot establish full visibility. When Chrome reports no observable page focus, the sequence stops at `focus-unobserved`. A missing active element does not establish that focus moved to background content. The tool leaves the resulting state in place.
 
+### Measure an authorized dismissal
+
+On a disposable test page, the host can explicitly opt in to one known button with `DIOMETRA_DISMISS_SELECTOR='#reject' diometra mcp --review=interactive demo`. The selector must uniquely match a visible `button[type=button]` outside a form. Only enable it for an authorized action. Application handlers can change preferences or send requests. The server never guesses a consent choice. This tool is unavailable with a separate keyboard browser.
+
+After `page_review`, find the button's ref with `locate`. For example, call `state_review {"ref":"s3e7","fieldSelector":"#search","resultSelector":"main article","tabSteps":16}` with actual refs and selectors. The tool checks the original trigger again after hover, clicks once, records a second screenshot and follows focus up to the requested budget or main. It does not reset focus, undo the click or retry it. A failure can occur after input.
+
+Read the two clean PNGs using each `shotId`. The field selector must match at most one element. `fieldY` is the viewport CSS y-coordinate of its box or null. `visibleResults` counts CSS-visible result boxes intersecting the viewport and cannot establish whether an overlay covers them. Use the same result selector for both states. The path starts in the resulting state and `keyboard.pathId` retains the full recorded steps.
+
 ## Follow an observation
 
 Pass `layout.items[].report` or `attention.items[].report` directly to `report`. The combination of measurement ID, instrument and row reads the original evidence with its group names, even outside the image. A row is local to a measurement. Omit group, offset and limit for this lookup. For pixels beyond the original screenshot, use the item's `recapture` arguments when present.
 
-The `presentation` sample highlights the smallest font size and lowest available solid-fill CSS contrast among sampled direct text owners with a positive hit. Use `inspect` with `typography`, `contrast` and `visibility` to verify the refs. These are sample extrema. The normal-text minimum uses the same sample, excluding text at least 24 CSS px or bold text (weight 700 or more) at least 18⅔ CSS px. Check the original paint and text before judging contrast. The heading outline also reports upward jumps of more than one level in the first 128 AX headings under `document.headingJumps`. Check the surrounding sections before interpreting a jump.
+The `presentation` sample reports the smallest font with a positive viewport hit. Contrast minima combine these sampled owners with up to 256 rendered offscreen text owners. Each minimum includes a short direct text excerpt, viewport-relative `rect` in x/y/width/height order, `inViewport` and opaque sRGB `fg` and `bg` triples. Compact minima can point to shared evidence via `context`. Offscreen observations use a measurement row and have no hit-test evidence. Unnamed control examples also include box context and any available colors. A blank excerpt does not imply a missing accessible name. Use `inspect` with `typography`, `contrast` and `visibility` to verify the refs. These are sample extrema. The normal-text minimum uses the same sample, excluding text at least 24 CSS px or bold text (weight 700 or more) at least 18⅔ CSS px. Check the original paint and text before judging contrast. The heading outline also reports upward jumps of more than one level in the first 128 AX headings under `document.headingJumps`. Check the surrounding sections before interpreting a jump.
+
+### Measure paragraph line lengths
+
+`prose` summarizes the shortest and longest non-final lines of sampled paragraphs at this width. Line numbers start at one. Use `report {"measurementId":2,"instrument":"document","group":"prose"}` with the actual ID for each paragraph’s `ref`, `characters` and `widthsPx`, including final lines. Width measures the span of text fragments in CSS pixels. A float can narrow some lines within a wide container.
+
+The browser groups rendered DOM grapheme boxes by their vertical centers. This is a geometric estimate for horizontal paragraphs. It excludes preformatted blocks and editable fields. Generated content, transforms, superscripts and unusual layout can affect the count. The sample covers up to 12 viewport-intersecting paragraphs, including lines beyond the fold, with a total budget of 6,000 graphemes. Paragraphs exceeding 48 lines or 256 text nodes are skipped. Check `limited`. No preferred line length is built in.
 
 ### Document coverage and follow-up images
 

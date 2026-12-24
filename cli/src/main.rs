@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use snapshot::Snapshot;
 use std::{env, fs, process::ExitCode};
 
-const HELP: &str = "diometra --version\ndiometra skill\ndiometra inspector SESSION [close]\ndiometra views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\ndiometra attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\ndiometra tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\ndiometra focus SESSION [KEY] [--attention]\ndiometra wrap-trial SESSION SELECTOR [--attention]\ndiometra measure SESSION [SCOPE] [--hierarchy] [--targets]\ndiometra report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\ndiometra inspect SESSION SELECTOR FIELD [FIELD ...]\ndiometra screenshot SESSION [SELECTOR]\ndiometra capture SESSION KEY=CSS [KEY=CSS ...]\ndiometra show FILE KEY\ndiometra relate FILE A B\ndiometra live KEY=CSS [KEY=CSS ...]\ndiometra trace FILE KEY PROPERTY\ndiometra uses FILE KEY VARIABLE\ndiometra scan SESSION\ndiometra tokens GRAPH [PREFIX]\ndiometra impact GRAPH --token [OWNER]\ndiometra mcp [SESSION]\ndiometra mcp --review[=responsive|keyboard|responsive-keyboard|interactive] [SESSION]\ndiometra mcp --snapshot FILE\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
+const HELP: &str = "diometra --version\ndiometra skill\ndiometra inspector SESSION [close]\ndiometra views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\ndiometra attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\ndiometra tab-order SESSION STEPS [--until-main] [--reverse] [--annotate] [--attention]\ndiometra focus SESSION [KEY] [--attention]\ndiometra wrap-trial SESSION SELECTOR [--attention]\ndiometra measure SESSION [SCOPE] [--hierarchy] [--targets]\ndiometra report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\ndiometra inspect SESSION SELECTOR FIELD [FIELD ...]\ndiometra screenshot SESSION [SELECTOR]\ndiometra capture SESSION KEY=CSS [KEY=CSS ...]\ndiometra show FILE KEY\ndiometra relate FILE A B\ndiometra live KEY=CSS [KEY=CSS ...]\ndiometra trace FILE KEY PROPERTY\ndiometra uses FILE KEY VARIABLE\ndiometra scan SESSION\ndiometra tokens GRAPH [PREFIX]\ndiometra impact GRAPH --token [OWNER]\ndiometra mcp [SESSION]\ndiometra mcp --review[=responsive|keyboard|responsive-keyboard|interactive] [SESSION]\ndiometra mcp --snapshot FILE\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
 type Error = (u8, String);
 
 fn execute(args: &[String]) -> Result<Value, Error> {
@@ -72,6 +72,7 @@ fn execute(args: &[String]) -> Result<Value, Error> {
             };
             for flag in flags {
                 match flag.as_str() {
+                    "--until-main" => opts.until_main = true,
                     "--reverse" => opts.reverse = true,
                     "--annotate" => opts.annotate = true,
                     "--attention" => opts.attention = true,

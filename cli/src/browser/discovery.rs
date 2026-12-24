@@ -89,7 +89,12 @@ impl Browser {
         }
     }
 
-    pub fn boundary(&mut self, source: &Shot, edge: &Value) -> Result<Vec<Shot>, String> {
+    pub fn boundary(
+        &mut self,
+        source: &Shot,
+        edge: &Value,
+        end: u32,
+    ) -> Result<(Vec<Shot>, Value), String> {
         let mut shots = Vec::new();
         if !source.is_current_document(self) {
             return Err("document changed, take a fresh overview".into());
@@ -130,15 +135,25 @@ impl Browser {
                 current.bind_headings(&Measurement::decode(raw)?);
                 current.meta["mediaMatches"] = before;
             }
-            Ok(())
-        });
-        if let Err(e) = result {
-            for shot in shots {
-                shot.release(self);
+            let top = &shots[1];
+            if top.meta["overflowXPx"].as_u64().unwrap_or(0) == 0 || end <= at {
+                return Ok(Value::Null);
             }
-            return Err(e);
+            let clearance = b.clearance(top, at, end, height);
+            if !source.is_current_document(b) {
+                return Err("document changed during width search".into());
+            }
+            Ok(clearance.unwrap_or_else(|_| json!({"status":"unstable"})))
+        });
+        match result {
+            Ok(search) => Ok((shots, search)),
+            Err(e) => {
+                for shot in shots {
+                    shot.release(self);
+                }
+                Err(e)
+            }
         }
-        Ok(shots)
     }
 }
 

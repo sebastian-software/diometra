@@ -90,6 +90,8 @@ diometra tab-order demo 5 --annotate --attention > path.json
 
 ## Compare widths and keyboard states
 
+Use [boundary measurements](docs/overview.md#inspect-responsive-boundaries) to distinguish the width at which a control fits from the width at which the whole page fits. The [paragraph report](docs/overview.md#measure-paragraph-line-lengths) counts characters on rendered lines. For a known banner on a disposable test page, [compare two states](docs/overview.md#measure-an-authorized-dismissal) and trace focus into the main content.
+
 Use [responsive views and reading instruments](docs/reading.md) for section spacing, heading wraps and keyboard focus. A single MCP call to `views` returns a screenshot ID and a measurement ID for each size. Ask for optional review hints with `attention` and pass an item's crop arguments to `crop` to see the original image with context.
 
 ```sh
@@ -238,3 +240,7 @@ See [the extraction plan](docs/architecture.md) for what to reuse, the browser b
 ## The name
 
 Diometra combines *dioptra*, [an ancient surveying instrument](https://academic.oup.com/book/9389/chapter-abstract/156218953), with *metron*, the Greek word for measure. Follow a declaration to the screen or start with a rendered element and trace it back to its CSS.
+
+## License
+
+Choose [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for included components.

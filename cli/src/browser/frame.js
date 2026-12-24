@@ -81,6 +81,10 @@
     const sampleElement = i => {
       const el=refs[i].deref()
       const {visibility,textRuns}=inspect.call(el,['visibility','textRuns'],index)
+      if (!el.isContentEditable && !el.matches('input,textarea,select,option')) {
+        const node=Array.prototype.find.call(el.childNodes,n=>n.nodeType===3 && n.data.trim())
+        if (node) boxes[i].excerpt=node.data.trim().slice(0,48)
+      }
       boxes[i].visibility=visibility
       boxes[i].textRuns=textRuns
     }
@@ -95,6 +99,7 @@
       }
     }
     extra.forEach(sampleElement)
+    const affected=[]
     let overflow
     if (overflowX && options.index!==false) {
       // Work in document coordinates, including boxes outside the image.
@@ -131,6 +136,7 @@
             const label=el.getAttribute('aria-label') ||
               (el.matches('a,button,summary') ? el.innerText : '')
             const text=label?.trim().replace(/\s+/g,' ').slice(0,64)
+            affected.push(new WeakRef(el))
             offscreenControls.push({tag:el.localName.slice(0,48), element:index.get(el), rect,
               state:outside?'outside':'partial', text:text || undefined})
           }
@@ -144,7 +150,7 @@
         controlsObserved,controlsLimited:observed>overhangs.length || controlsObserved>offscreenControls.length,
         offscreenControls}
     }
-    return {refs, data:{clip,viewport,dpr:devicePixelRatio,overflowX,overflow,boxes,styles}}
+    return {refs, affected, data:{clip,viewport,dpr:devicePixelRatio,overflowX,overflow,boxes,styles}}
   }
   const first = sample()
   // Indexed component signals travel with the exact boxes checked at capture.
@@ -162,7 +168,7 @@
     if (el) {
       const component=first.data.boxes[i].component
       components.set(el,component || null)
-      if (component) triggers.set(el,triggerKey(el))
+      if (component || el.localName==="button") triggers.set(el,triggerKey(el))
     }
   })
   // Keep the baseline inside Chrome. It contains no strong DOM references.
@@ -180,7 +186,8 @@
   const baseline=state(first)
   const sameNodes=last=>first.refs.length===last.refs.length &&
     first.refs.every((r,i)=>r.deref()===last.refs[i].deref())
-  return {refs:first.refs,components,data:first.data,
+  return {refs:first.refs,affected:first.affected,components,data:first.data,
+    paint(el){return inspect.call(el,['contrast'])?.contrast},
     sameTrigger(el){return triggers.has(el) && triggers.get(el)===triggerKey(el)},
     restored(){
       const now=sample()

@@ -228,12 +228,36 @@ impl Browser {
                 item["rect"] = r["rect"].clone();
             }
         }
+        let rows: Vec<_> = digest["document"]["unnamedExamples"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|v| v["row"].clone())
+            .collect();
+        if let Ok(mut reading) =
+            self.on_array(&shot.object, include_str!("reading.js"), json!(rows))
+        {
+            for (item, ctx) in digest
+                .pointer_mut("/document/unnamedExamples")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+                .zip(reading["controls"].as_array().into_iter().flatten())
+            {
+                if let Some(obj) = ctx.as_object() {
+                    item.as_object_mut().unwrap().extend(obj.clone());
+                }
+            }
+            document_groups["prose"] = reading["prose"].take();
+            digest["reading"] = reading;
+        }
         digest["fields"] = self.field_overview(&shot, if opts.compact { 5 } else { 6 });
         let mut path = None;
         if let Some(steps) = opts.tab_steps {
             let options = tab_order::Options {
                 steps,
                 reverse: false,
+                until_main: false,
                 attention: true,
                 annotate: false,
             };
@@ -286,7 +310,12 @@ pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<us
     if let Some(scan) = shot.meta.get("overflowX") {
         digest["overflowX"] = scan.clone();
     }
-    digest["presentation"] = shot.overview_evidence(sid);
+    let reading = digest
+        .as_object_mut()
+        .unwrap()
+        .remove("reading")
+        .unwrap_or(Value::Null);
+    digest["presentation"] = shot.overview_evidence(sid, &reading);
     link_stops(&mut digest["keyboard"], sid);
     let mid = digest["measurementId"].clone();
     let mut marks = Vec::new();

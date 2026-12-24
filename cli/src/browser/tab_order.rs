@@ -11,6 +11,8 @@ pub struct Options {
     #[serde(default)]
     pub reverse: bool,
     #[serde(default)]
+    pub until_main: bool,
+    #[serde(default)]
     pub annotate: bool,
     #[serde(default)]
     pub attention: bool,
@@ -132,7 +134,13 @@ impl Browser {
         let mut stop = "limit";
         let mut error = None;
         let mut attempts = 0;
+        if opts.until_main && path[0]["inMain"] == true {
+            stop = "main";
+        }
         for i in 1..=opts.steps {
+            if stop == "main" {
+                break;
+            }
             let previous = &path[i - 1];
             if previous["tag"] == "iframe" || previous["tag"] == "frame" {
                 stop = "unsupported-frame";
@@ -168,6 +176,8 @@ impl Browser {
                 stop = "focus-left-document";
             } else if step["tag"] == "iframe" || step["tag"] == "frame" {
                 stop = "unsupported-frame";
+            } else if opts.until_main && step["inMain"] == true {
+                stop = "main";
             } else if let Some(start) = path.iter().position(|v| {
                 v["node"] == step["node"] && v["activeDescendant"] == step["activeDescendant"]
             }) {

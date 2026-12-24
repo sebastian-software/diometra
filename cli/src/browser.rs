@@ -1,4 +1,5 @@
 //! A single attached tab. No navigation or process management.
+mod clearance;
 mod discovery;
 mod document;
 mod exercise;

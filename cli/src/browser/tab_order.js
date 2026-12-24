@@ -71,8 +71,9 @@
       if (!el || !el.matches(':focus')) return base
       const rect = box(el)
       seen.set(el,JSON.stringify(rect))
-      let group, modal, composite
+      let group, modal, composite, inMain=false
       for (let a = el; a; a = parent(a)) {
+        if (a.matches('main:not([role]),[role="main"]')) inMain=true
         if (!group && a.matches('section,article,form,fieldset,nav,header,footer,main,dialog,[role="group"],[role="region"],[role="tablist"]')) group = a
         if (!modal && a.matches(':modal,[role="dialog"][aria-modal="true"],[role="alertdialog"][aria-modal="true"]')) modal = a
         if (!composite && a.matches('[role="tablist"],[role="listbox"],[role="tree"],[role="grid"],[role="menu"],[role="radiogroup"]')) composite = a
@@ -85,7 +86,7 @@
         domMove = previous === el ? 'same' :
           previous.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING ? 'forward' : 'backward'
       }
-      return {...base, domMove, shotElement:elements.get(el), node:id(el), chain, selector:path(el), rect, tag:el.localName,
+      return {...base, inMain, domMove, shotElement:elements.get(el), node:id(el), chain, selector:path(el), rect, tag:el.localName,
         tabIndex:el.tabIndex, focusVisible:el.matches(':focus-visible'),
         direction:style.direction, writingMode:style.writingMode,
         group:group ? path(group) : null, modal:modal ? path(modal) : null,

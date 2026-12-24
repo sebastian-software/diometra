@@ -12,6 +12,11 @@ impl Browser {
         index: usize,
         action: &str,
     ) -> Result<Value, String> {
+        let dismiss = if action == "dismiss" {
+            std::env::var("DIOMETRA_DISMISS_SELECTOR").ok()
+        } else {
+            None
+        };
         let hit = |b: &mut Browser| -> Result<Value, String> {
             // Leaving a tooltip can change an unrelated part of the view.
             // Recheck identity, state, geometry and hit testing on this trigger.
@@ -21,7 +26,7 @@ impl Browser {
             let point = b.on_array(
                 &source.object,
                 include_str!("trigger.js"),
-                json!({"index":index,"action":action}),
+                json!({"index":index,"action":action,"dismiss":dismiss}),
             )?;
             if !point.is_object() {
                 return Err("unsupported, stale, disabled or covered trigger. Check the latest trigger refs".into());
@@ -40,7 +45,7 @@ impl Browser {
         };
         mouse(self, "mouseMoved")?;
         self.settle()?;
-        if action == "click" {
+        if matches!(action, "click" | "dismiss") {
             if hit(self)? != point {
                 return Err("trigger moved after hover, click skipped".into());
             }
@@ -106,5 +111,36 @@ impl Browser {
             }
         }
         json!({"stops":stops,"stop":reason})
+    }
+}
+
+impl Browser {
+    pub(crate) fn state_sample(
+        &mut self,
+        shot: &Shot,
+        field: &str,
+        results: &str,
+    ) -> Result<Value, String> {
+        if self.restoration(shot) != "sample-matches" {
+            return Err("state changed, take a new screenshot".into());
+        }
+        let result=self.on_array(&shot.object,r#"function([field,results]){
+            const fields=document.querySelectorAll(field)
+            const rows=document.querySelectorAll(results)
+            if(fields.length>1 || rows.length>10000) return null
+            const visible=el=>{
+                const r=el.getBoundingClientRect()
+                return r.width>0 && r.height>0 && r.left<innerWidth && r.right>0 &&
+                    r.top<innerHeight && r.bottom>0 && el.checkVisibility({opacityProperty:true,visibilityProperty:true})
+            }
+            const el=fields[0]
+            return {fieldY:el?.getClientRects().length ? el.getBoundingClientRect().y : null,
+                fieldInViewport:!!el && visible(el), visibleResults:Array.from(rows).filter(visible).length,
+                results:rows.length}
+        }"#,json!([field,results]))?;
+        if !result.is_object() {
+            return Err("ambiguous field or too many results".into());
+        }
+        Ok(result)
     }
 }

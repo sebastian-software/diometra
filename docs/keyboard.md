@@ -30,7 +30,10 @@ For MCP use `inspect {"selector":"#account >>> input","fields":["labels"]}`. Fro
 ```sh
 diometra tab-order demo 8 --annotate --attention > path.json
 diometra tab-order demo 4 --reverse > reverse.json
+diometra tab-order demo 20 --until-main > main.json
 ```
+
+With `--until-main` or MCP `untilMain: true`, the first focused node in a `main` or `[role="main"]` subtree ends the path with `stop: "main"`. Step zero counts if focus is already inside. This follows composed parents through slots and open shadow roots. The step limit and other stop reasons still apply. Keyboard review profiles also accept a [bounded main-landmark walk](overview.md#review-profile).
 
 For MCP call `tab_order {"steps":8,"annotate":true,"attention":true}`. Pass `reverse:true` for Shift+Tab. Use `read` on `pathId` for the frozen path or on an individual `images[].shotId` for the numbered PNG. Release each ID independently. The CLI embeds the optional PNGs as `pngBase64` in the JSON file.
 

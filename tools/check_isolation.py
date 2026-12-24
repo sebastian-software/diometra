@@ -7,6 +7,7 @@ from check_context import check as check_context
 from check_batches import check as check_batches
 from check_edges import check as check_edges
 from check_queries import check as check_queries
+from check_review_details import check as check_review_details
 
 
 def families(page):
@@ -344,6 +345,7 @@ if __name__ == "__main__":
     check_batches()
     check_edges()
     check_queries()
+    check_review_details()
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "review.html"
         families(page)

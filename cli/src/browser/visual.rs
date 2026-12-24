@@ -198,7 +198,7 @@ impl Shot {
         self.boxes.get(index)?.get("component")
     }
 
-    pub fn overview_evidence(&self, sid: u64) -> Value {
+    pub fn overview_evidence(&self, sid: u64, reading: &Value) -> Value {
         let mut hints = vec![];
         let mut sampled = 0;
         let mut smallest = f64::INFINITY;
@@ -233,6 +233,12 @@ impl Shot {
                     .and_then(|n| self.styles.get(n as usize))
                     && let Some(ratio) = style["contrast"]["ratio"].as_f64()
                 {
+                    let r = &b["rect"];
+                    let context = || {
+                        json!({"ref":format!("s{sid}e{i}"),"px":size,"ratio":(ratio*100.).round()/100.,
+                        "text":b["excerpt"],"inViewport":true,"rect":[r["x"].as_f64().unwrap_or_default()-self.meta["viewport"]["x"].as_f64().unwrap_or_default(),r["y"].as_f64().unwrap_or_default()-self.meta["viewport"]["y"].as_f64().unwrap_or_default(),r["width"],r["height"]],
+                        "fg":style["contrast"]["foreground"],"bg":style["contrast"]["background"]})
+                    };
                     let weight = run["fontWeight"]
                         .as_str()
                         .and_then(|s| s.parse::<u16>().ok());
@@ -241,14 +247,13 @@ impl Shot {
                         && ratio < normal
                     {
                         normal = ratio;
-                        summary["lowestNormalTextContrast"] = json!({"ref":format!("s{sid}e{i}"),"px":size,"ratio":(ratio*100.).round()/100.});
+                        summary["lowestNormalTextContrast"] = context();
                     }
                     if ratio >= lowest {
                         continue;
                     }
                     lowest = ratio;
-                    summary["lowestCssContrast"] =
-                        json!({"ref":format!("s{sid}e{i}"),"ratio":(ratio*100.).round()/100.});
+                    summary["lowestCssContrast"] = context();
                 }
             }
             let heading = b.get("headingLines").is_some();
@@ -287,6 +292,32 @@ impl Shot {
                 }
             }
             hints.push((!heading, row));
+        }
+        // Below the fold there is no screenshot hit test. Keep row identity
+        // and explicit viewport evidence instead of fabricating a shot ref.
+        if reading["sampled"].is_number() {
+            summary["offscreenSampled"] = reading["sampled"].clone();
+        }
+        for item in reading["offscreen"].as_array().into_iter().flatten() {
+            let rgb = |k: &str| serde_json::from_value::<[u8; 3]>(item[k].clone()).ok();
+            let (Some(fg), Some(bg), Some(px)) = (rgb("fg"), rgb("bg"), item["px"].as_f64()) else {
+                continue;
+            };
+            let ratio = diometra_core::contrast::ratio(fg, bg);
+            let mut context = item.clone();
+            context["ratio"] = json!((ratio * 100.).round() / 100.);
+            context.as_object_mut().unwrap().remove("weight");
+            if ratio < normal
+                && px < 24.
+                && (px < 56. / 3. || item["weight"].as_f64().is_some_and(|w| w < 700.))
+            {
+                normal = ratio;
+                summary["lowestNormalTextContrast"] = context.clone();
+            }
+            if ratio < lowest {
+                lowest = ratio;
+                summary["lowestCssContrast"] = context;
+            }
         }
         hints.sort_by_key(|r| r.0);
         summary["sampled"] = json!(sampled);
@@ -410,6 +441,7 @@ impl Shot {
             if (r.x..r.x + r.width).contains(&px) && (r.y..r.y + r.height).contains(&py) {
                 let mut hit = b.clone();
                 for field in [
+                    "excerpt",
                     "styleId",
                     "visibility",
                     "textRuns",

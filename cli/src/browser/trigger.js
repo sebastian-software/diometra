@@ -1,5 +1,5 @@
 // Called on the retained shot. No selectors supplied by the caller.
-function ({index,action}) {
+function ({index,action,dismiss}) {
   const el=this.refs[index]?.deref()
   if (!el?.isConnected || el.ownerDocument!==document || !this.sameTrigger(el) ||
       el.closest('a[href],form,[inert],[aria-disabled=true]') || el.matches(':disabled') || el.form)
@@ -8,7 +8,12 @@ function ({index,action}) {
   const controls=el.getAttribute('aria-controls')?.trim()
   const panel=controls && root.getElementById(controls)
   const kind=this.components.get(el)?.kind
-  if (action==='hover') {
+  if (action==='dismiss') {
+    const allowed=document.querySelectorAll(dismiss)
+    if (allowed.length!==1 || allowed[0]!==el || !el.matches('button[type="button"]') ||
+        el.hasAttribute('command') || el.hasAttribute('popovertarget') ||
+        !el.checkVisibility({opacityProperty:true,visibilityProperty:true})) return null
+  } else if (action==='hover') {
     if (kind!=='tooltip-trigger') return null
   } else {
     const summary=el.matches('details > summary') && kind==='disclosure'

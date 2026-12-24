@@ -7,6 +7,30 @@ pub(super) fn summarize(d: &mut Value, groups: &Value, shot: &Shot, sid: u64, re
         shot.row_element(&item["row"])
             .map(|el| format!("s{sid}e{el}"))
     };
+    if let Some(items) = groups["prose"]["items"]
+        .as_array()
+        .filter(|v| !v.is_empty())
+    {
+        let mut lines = Vec::new();
+        for item in items {
+            if let Some(chars) = item["characters"].as_array() {
+                // A paragraph's last line is often deliberately short.
+                for (line, n) in chars.iter().take(chars.len().saturating_sub(1)).enumerate() {
+                    if let Some(count) = n.as_u64() {
+                        lines.push((count, line, item));
+                    }
+                }
+            }
+        }
+        let mut summary = json!({"paragraphs":items.len(),"limited":groups["prose"]["limited"]});
+        lines.sort_by_key(|e| e.0);
+        for (key, sample) in [("shortest", lines.first()), ("longest", lines.last())] {
+            if let Some((count, line, item)) = sample {
+                summary[key] = json!({"chars":count,"line":line+1,"ref":reference(item)});
+            }
+        }
+        d["prose"] = summary;
+    }
     if let Some(items) = groups["breakpoints"]["items"].as_array() {
         let edges = &groups["breakpoints"];
         let mut summary = json!({"observed":edges["observed"],"at":items.iter().take(6).map(|i|&i["at"]).collect::<Vec<_>>()});
@@ -144,11 +168,22 @@ impl State {
             .clone();
         let (_, source) = self.store.paired(mid).ok_or("missing paired screenshot")?;
         self.store.reserve(2)?;
-        let shots = self
+        let at = edge["at"].as_u64().unwrap();
+        let end = groups["breakpoints"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["at"].as_u64())
+            .filter(|n| *n > at)
+            .map(|n| n - 1)
+            .min()
+            .unwrap_or(8192)
+            .min(at + 256);
+        let (shots, search) = self
             .browser
             .as_mut()
             .ok_or("missing browser")?
-            .boundary(source, &edge)?;
+            .boundary(source, &edge, end as u32)?;
         let mut views = Vec::new();
         for shot in shots {
             let mut view = shot.meta.clone();
@@ -156,10 +191,12 @@ impl State {
             view["shotId"] = json!(self.store.insert(Record::Screenshot(shot))?);
             views.push(view);
         }
-        Ok(
-            json!({"schema":"diometra.boundary/1","at":edge["at"],"conditions":edge["conditions"],
-            "conditionsOmitted":edge["conditionsOmitted"],"mediaChanged":views[0]["mediaMatches"]!=views[1]["mediaMatches"],"views":views}),
-        )
+        let mut reply = json!({"schema":"diometra.boundary/1","at":edge["at"],"conditions":edge["conditions"],
+            "conditionsOmitted":edge["conditionsOmitted"],"mediaChanged":views[0]["mediaMatches"]!=views[1]["mediaMatches"],"views":views});
+        if !search.is_null() {
+            reply["clearance"] = search;
+        }
+        Ok(reply)
     }
 
     pub(super) fn exercise(&mut self, a: &Value) -> Result<Value, String> {

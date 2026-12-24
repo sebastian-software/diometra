@@ -30,7 +30,8 @@ impl Review {
     }
 
     pub(super) fn permits(self, name: &str) -> bool {
-        (matches!(self, Self::Interactive) && name == "exercise")
+        (matches!(self, Self::Interactive)
+            && (name == "exercise" || (name == "state_review" && super::state_review::enabled())))
             || FOLLOW_UP.contains(&name)
             || (self.allows_resize() && matches!(name, "boundary" | "screenshot"))
     }
@@ -56,6 +57,9 @@ impl Review {
             tool["inputSchema"] = json!({"type":"object","properties":{"fullPage":{"type":"boolean","enum":[true]},"index":{"type":"boolean","enum":[false]}},"required":["fullPage","index"],"additionalProperties":false});
         }
         if matches!(self, Self::Interactive) {
+            if super::state_review::enabled() {
+                entries.push(super::state_review::tool());
+            }
             entries.push(json!({"name":"exercise","description":"Authorized disposable test pages only. Send one click to a disclosure, dialog or popover trigger or hover a tooltip trigger. This can run application handlers. Optional tabSteps probes a native modal after the returned screenshot. Use the returned triggers for fresh refs after layout changes. Never retry input automatically.",
                 "inputSchema":{"type":"object","properties":{"ref":{"type":"string","pattern":"^s[0-9]+e[0-9]+$"},"action":{"type":"string","enum":["click","hover"]},"tabSteps":{"type":"integer","minimum":1,"maximum":5}},"required":["ref","action"],"additionalProperties":false}}));
         }
@@ -100,10 +104,14 @@ impl Review {
                 "Temporarily resize for a second view, restore, then probe up to five Tab keys at the original width. Check keyboard.isolation."
             }
         };
+        let mut properties = json!({});
+        if matches!(self, Self::Keyboard | Self::ResponsiveKeyboard) {
+            properties["untilMain"] = json!({"type":"integer","minimum":1,"maximum":32,"description":"Override the default five-key sample with an authorized Tab budget. Stop on reaching main."});
+        }
         entries.insert(0,json!({
             "name":"page_review",
             "description":format!("Start a page review once with {{}}. {action} Active checks require an authorized disposable tab. Returns PNGs in views order with measured hints and refs. Use locate for unmarked elements."),
-            "inputSchema":{"type":"object","properties":{},"required":[],"additionalProperties":false}
+            "inputSchema":{"type":"object","properties":properties,"required":[],"additionalProperties":false}
         }));
     }
 }
@@ -142,7 +150,11 @@ impl State {
         Ok(v)
     }
 
-    fn review_keyboard(&mut self, id: &Value) -> Result<Value, String> {
+    pub(super) fn review_keyboard(
+        &mut self,
+        id: &Value,
+        until: Option<usize>,
+    ) -> Result<Value, String> {
         let shot = self.store.shot(id)?;
         let b = self.browser.as_mut().ok_or("missing browser")?;
         if !shot.is_current_document(b) {
@@ -150,7 +162,8 @@ impl State {
         }
         let path = b.review_tabs(
             &tab_order::Options {
-                steps: 5,
+                steps: until.unwrap_or(5),
+                until_main: until.is_some(),
                 attention: true,
                 ..Default::default()
             },
@@ -163,11 +176,18 @@ impl State {
     }
 
     pub(super) fn page_review(&mut self, mode: Review, args: &Value) -> Result<Value, String> {
-        if args != &json!({}) {
-            return Err("page_review takes no arguments. The server configures the checks.".into());
-        }
         let resize = mode.allows_resize();
         let keys = matches!(mode, Review::Keyboard | Review::ResponsiveKeyboard);
+        let until = match args.as_object() {
+            Some(m) if m.is_empty() => None,
+            Some(m) if keys && m.len() == 1 => Some(
+                args["untilMain"]
+                    .as_u64()
+                    .filter(|n| (1..=32).contains(n))
+                    .ok_or("expected untilMain budget 1..32")? as usize,
+            ),
+            _ => return Err("only keyboard profiles accept an untilMain budget".into()),
+        };
         self.store
             .reserve(2 + 2 * usize::from(resize) + usize::from(keys))?;
         let first = self.review_view(None)?;
@@ -219,7 +239,7 @@ impl State {
         }
         if keys && result.get("resizeFailure").is_none() {
             result["keyboard"] = self
-                .review_keyboard(&views[0]["shotId"])
+                .review_keyboard(&views[0]["shotId"], until)
                 .unwrap_or_else(|_| json!({"coverage":"unavailable"}));
         }
         result["views"] = Value::Array(views);
@@ -265,6 +285,28 @@ pub(super) fn response(v: &mut Value) -> Value {
             }
         }
     }
+    if v["schema"] == "diometra.page-review/1" && v.to_string().len() > 6450 {
+        // Keep endpoints and the original path ID available when a long
+        // keyboard walk competes with the two sets of marker references.
+        v.as_object_mut().unwrap().remove("guide");
+        if let Some(keys) = v["keyboard"].as_object_mut() {
+            if let Some(stops) = keys.get_mut("stops").and_then(Value::as_array_mut)
+                && stops.len() > 5
+            {
+                let omitted = stops.len() - 5;
+                stops.drain(4..4 + omitted);
+                keys.insert("omittedStops".into(), json!(omitted));
+            }
+            if keys.contains_key("pathId") {
+                keys.remove("attention");
+            }
+        }
+        for view in v["views"].as_array_mut().unwrap() {
+            if let Some(b) = view["breakpoints"].as_object_mut() {
+                b.remove("signals");
+            }
+        }
+    }
     content[0] = json!({"type":"text","text":v.to_string()});
     json!({"content":content,"isError":false})
 }
@@ -272,6 +314,16 @@ pub(super) fn response(v: &mut Value) -> Value {
 // Preserve every marker and report address. Remove repeated metadata before
 // trimming expensive details which can be recovered from the frozen report.
 pub(super) fn compact_view(v: &mut Value) {
+    let pres = &mut v["presentation"];
+    if pres["lowestCssContrast"].is_object()
+        && pres["lowestNormalTextContrast"] == pres["lowestCssContrast"]
+    {
+        let normal = &mut pres["lowestNormalTextContrast"];
+        for k in ["fg", "bg", "text", "rect", "inViewport"] {
+            normal.as_object_mut().unwrap().remove(k);
+        }
+        normal["context"] = json!("lowestCssContrast");
+    }
     v["compact"] = json!(true);
     for f in v["fields"]["items"].as_array_mut().into_iter().flatten() {
         let obj = f.as_object_mut().unwrap();
