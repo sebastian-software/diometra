@@ -117,8 +117,17 @@ pub fn keyboard(path: &Value) -> Value {
         .as_str()
         .or_else(|| path["error"].as_str())
         .map(|s| s.chars().take(160).collect::<String>());
-    json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
-        "stops":stops,"attention":path["attention"],"isolation":path["isolation"],"reason":reason})
+    let mut result = json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
+        "stops":stops,"attention":path["attention"],"isolation":path["isolation"],"reason":reason});
+    if matches!(
+        path["stop"].as_str(),
+        Some("focus-unobserved" | "focus-left-document")
+    ) && let Some(last) = path["steps"].as_array().and_then(|s| s.last())
+    {
+        result["lastSample"] = json!({"documentFocused":last["documentFocused"],
+            "activeElement":last["activeElement"],"previousNodeDetached":last["previousNodeDetached"]});
+    }
+    result
 }
 
 pub fn link_stops(keyboard: &mut Value, sid: u64) {

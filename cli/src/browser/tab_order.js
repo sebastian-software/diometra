@@ -68,7 +68,15 @@
         if (!el.shadowRoot?.activeElement) break
         el = el.shadowRoot.activeElement
       }
-      if (!el || !el.matches(':focus')) return base
+      if (!el || !el.matches(':focus')) {
+        // document.hasFocus() can stay true when a handler removes the
+        // new focus target. An active body alone cannot prove a browser exit.
+        if (previous) {
+          base.previousNodeDetached=!previous.isConnected
+          base.activeElement=el ? {tag:el.localName,selector:path(el)} : null
+        }
+        return base
+      }
       const rect = box(el)
       seen.set(el,JSON.stringify(rect))
       let group, modal, composite, inMain=false

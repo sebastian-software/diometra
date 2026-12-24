@@ -91,12 +91,25 @@ def states(page):
             m.call("state_review", ref=ref, expect_error=True, **args)
 
 
+def missing_focus(page):
+    page.write_text("""<!doctype html><h1>Help</h1>
+        <a href="#a" id="a">First</a>
+        <button onfocus="document.querySelector('#a').remove();this.remove()">Second</button>
+        <main><button>Third</button></main>""")
+    with session(page.as_uri(), review="--review=keyboard"):
+        keys = m.tool("page_review", tabSteps=5, untilMain=True)["keyboard"]
+        assert keys["stop"] == "focus-unobserved" and keys["attempted"] == 2, keys
+        assert keys["lastSample"]["documentFocused"] and keys["lastSample"]["previousNodeDetached"]
+        assert keys["lastSample"]["activeElement"]["tag"] == "body"
+
+
 def check():
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "probe.html"
         widths(page)
         text(page)
         states(page)
+        missing_focus(page)
 
 
 if __name__ == "__main__":

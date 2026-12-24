@@ -172,8 +172,10 @@ impl Browser {
                 }
             };
             step["step"] = json!(i);
-            if step["documentFocused"] == false || !step["node"].is_number() {
+            if step["documentFocused"] == false {
                 stop = "focus-left-document";
+            } else if !step["node"].is_number() {
+                stop = "focus-unobserved";
             } else if step["tag"] == "iframe" || step["tag"] == "frame" {
                 stop = "unsupported-frame";
             } else if opts.until_main && step["inMain"] == true {
