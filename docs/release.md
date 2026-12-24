@@ -50,7 +50,7 @@ python3 -B tools/test_cli_release.py
 
 Each native runner checks the archived executable's version, embedded skill and offline target measurement. Assembly combines all four downloads, generates the formula from their SHA-256 digests and checks all six files against `SHA256SUMS`.
 
-Before the first public release, confirm the project's distribution license and review dependency notices. The archives include [third-party notices](../THIRD_PARTY_NOTICES.md) and Impeccable's license. A root `LICENSE` file is included when present.
+The CLI and standalone skill include both [license options](../LICENSE). Native archives also include [third-party notices](../THIRD_PARTY_NOTICES.md) and Impeccable’s license.
 
 Only pushing a stable `cli-vX.Y.Z` tag matching the CLI version publishes a GitHub Release. Review a successful preview and the commit being tagged first. A tag rebuilds all four archives. Use that release's formula and checksums together.
 

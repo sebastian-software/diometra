@@ -37,11 +37,14 @@ class ReleaseTests(unittest.TestCase):
 
         assemble(self.directory, self.package, self.tag)
         formula = (self.directory / "diometra.rb").read_text()
+        self.assertEqual(self.package["license"], "MIT OR Apache-2.0")
+        self.assertIn('license any_of: ["MIT", "Apache-2.0"]', formula)
         for name, digest in expected.items():
             url = f"https://github.com/sebastian-software/diometra/releases/download/{self.tag}/{name}"
             self.assertIn(f'url "{url}"\n      sha256 "{digest}"', formula)
         with tarfile.open(self.directory / "diometra-skill.tar.gz") as archive:
-            self.assertEqual(archive.getnames(), ["diometra/SKILL.md"])
+            for name in ("LICENSE", "LICENSE-MIT", "LICENSE-APACHE"):
+                self.assertEqual(archive.extractfile("diometra/" + name).read(), Path(name).read_bytes())
             self.assertEqual(archive.extractfile("diometra/SKILL.md").read(), SKILL.read_bytes())
         for name in ("diometra.rb", "diometra-skill.tar.gz"):
             expected[name] = hashlib.sha256((self.directory / name).read_bytes()).hexdigest()

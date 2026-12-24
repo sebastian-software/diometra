@@ -17,6 +17,7 @@ TARGETS = (
     "aarch64-unknown-linux-gnu",
     "x86_64-unknown-linux-gnu",
 )
+LICENSES = ("LICENSE", "LICENSE-MIT", "LICENSE-APACHE")
 SKILL = Path("skills/diometra/SKILL.md")
 
 
@@ -47,13 +48,15 @@ def pack(directory, target, binary, version):
         raise SystemExit(f"Use a native {target} runner")
     path = directory / f"diometra-{target}.tar.gz"
     notices = ["THIRD_PARTY_NOTICES.md", "LICENSES/impeccable.txt"]
-    if Path("LICENSE").is_file():
-        notices.append("LICENSE")
+    notices.extend(LICENSES)
     write_archive(path, [(binary, "diometra")] + [(name, name) for name in notices])
 
     # Run the packaged executable outside the checkout, as an end user would.
     with tempfile.TemporaryDirectory() as work, tarfile.open(path) as archive:
         exe = Path(work) / "diometra"
+        for name in LICENSES:
+            if archive.extractfile(name).read() != Path(name).read_bytes():
+                raise SystemExit(f"Wrong license text in {name}")
         entry = archive.getmember("diometra")
         if not entry.isfile():
             raise SystemExit("Expected a regular executable")
@@ -98,6 +101,7 @@ def assemble(directory, package, tag):
   desc "Measure rendered interfaces and inspect browser snapshots"
   homepage "{package["homepage"]}"
   version "{version}"
+  license any_of: ["MIT", "Apache-2.0"]
 
   on_macos do
     if Hardware::CPU.arm?
@@ -117,7 +121,7 @@ def assemble(directory, package, tag):
 
   def install
     bin.install "diometra"
-    doc.install "THIRD_PARTY_NOTICES.md", "LICENSES"
+    doc.install "THIRD_PARTY_NOTICES.md", "LICENSES", "LICENSE", "LICENSE-MIT", "LICENSE-APACHE"
   end
 
   test do
@@ -126,7 +130,7 @@ def assemble(directory, package, tag):
 end
 ''')
     skill = directory / "diometra-skill.tar.gz"
-    write_archive(skill, [(SKILL, "diometra/SKILL.md")])
+    write_archive(skill, [(SKILL, "diometra/SKILL.md")] + [(name, f"diometra/{name}") for name in LICENSES])
     for path in (skill, formula):
         hashes[path.name] = checksum(path)
     (directory / "SHA256SUMS").write_text(

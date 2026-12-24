@@ -39,6 +39,8 @@ if __name__ == "__main__":
     code = bundle()
     (out / "index.js").write_text(code + "\nexport { define, mount, unmount }\n")
     (out / "NOTICE.txt").write_bytes(Path("LICENSES/impeccable.txt").read_bytes())
+    for name in ("LICENSE", "LICENSE-APACHE", "LICENSE-MIT"):
+        (out / name).write_bytes(Path(name).read_bytes())
     # Same portable code for deliberate injection into a caller-owned CDP tab.
     launch = """if (document.querySelector('diometra-inspector')) return {open:true,existing:true}
 const host=mount()

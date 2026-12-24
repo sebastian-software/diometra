@@ -44,7 +44,7 @@ jobs:
           cargo build --release --locked
           target/release/diometra skill | cmp - skills/diometra/SKILL.md
           mkdir -p target/skills/diometra
-          cp skills/diometra/SKILL.md target/skills/diometra/
+          cp skills/diometra/SKILL.md LICENSE LICENSE-MIT LICENSE-APACHE target/skills/diometra/
           python3 -B tools/build_extension.py
           python3 -B tools/build_site.py
           version=$(node -p "require('./inspector/package.json').version")
@@ -124,7 +124,7 @@ jobs:
             target/diometra-inspector.js
             target/site/index.html
             target/site/playground/index.html
-            target/skills/diometra/SKILL.md
+            target/skills/diometra/
       - name: Package the tested site for GitHub Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.verify_published
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
