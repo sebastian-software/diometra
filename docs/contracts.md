@@ -128,7 +128,7 @@ diometra contract-read head.json '{"mode":"joint","fields":["control.disabled","
 
 Each entry in `summaries` describes one target after the predicates. Each bucket reports the tuple in field order and the number of occurrences. A bucket with `values:[false,-1]` counts the enabled controls with tab index −1. Null, missing and skipped cells remain distinct. The mode accepts the same filters as `summary` and omits individual keys.
 
-When a target has more than 16 distinct tuples, `complete` is false and its buckets are empty. Counts and field coverage still cover the whole query. In that case filter the selection directly. For example, use `isNull` on an attribute with many unique values. A complete empty table has `complete:true` and zero matches.
+When a target has more than 16 distinct tuples, `complete` is false and its buckets are empty. Counts and field coverage still cover the whole query. In that case filter the selection directly. For example, use `isNull` on an attribute with many unique values. If `tag` is requested and the matches contain two to six distinct fully recorded tags, the incomplete table also reports `coverageByTag`. These counts cover matched rows in that target. They tell you how many values were present, null, missing or skipped per tag, without exposing high-cardinality values. They cannot establish equality of measured values. A complete empty table has `complete:true` and zero matches.
 
 ### Check a known condition and export all matches
 
@@ -234,21 +234,23 @@ python3 -B tools/neon_bulk.py short
 python3 -B tools/neon_bulk.py direct
 python3 -B tools/neon_bulk.py adaptive
 python3 -B tools/neon_bulk.py joint
+python3 -B tools/neon_bulk.py availability
 ```
 
-The first command runs locally in a temporary directory, including paged MCP reads, comparison with the CLI and simulated model decisions. The next two capture synthetic pages. The last four validate recordings without network access. Add `--run` to an evaluation command to send requirements, generated evidence and short instructions to Gemini. Each variant allows up to 87 grading calls and one self-interview before retries. Repeating the command reuses saved replies only when the model and request digest agree. Use a fresh `--out` for independent runs.
+The first command runs locally in a temporary directory, including paged MCP reads, comparison with the CLI and simulated model decisions. The next two capture synthetic pages. The next four validate recordings without network access. The final command requires a completed joint run. Add `--run` to an evaluation command to send requirements, generated evidence and short instructions to Gemini. Each variant allows up to 87 grading calls and one self-interview before retries. Repeating the command reuses saved replies only when the model and request digest agree. Use a fresh `--out` for independent runs.
 
-All four variants use the original 21 scale tasks plus eight tasks with 1,000 links and 1,000 buttons in one shuffled selection. The harness supplies the relevant field names. The model chooses predicates, including the required or alternative group of each condition. The adapter maps these groups to `where` and `anyOf`. All continuations use a fresh context. The harness grades the verdict and the exact sorted IDs against an independent check of raw records. Each fixture has a single target with unique keys.
+All variants use the original 21 scale tasks plus eight tasks with 1,000 links and 1,000 buttons in one shuffled selection. The harness supplies the relevant field names. The model chooses predicates, including the required or alternative group of each condition. The adapter maps these groups to `where` and `anyOf`. All continuations use a fresh context. The harness grades the verdict and the exact sorted IDs against an independent check of raw records. Each fixture has a single target with unique keys.
 
 - `short` starts with distributions and a compact instruction. A model can decide immediately or request a brief read capped at 64 matches.
 - `direct` starts with the packaged short query guide, field names and task. The first call must formulate a filter. The follow-up receives a selection with exact counts, coverage and examples.
 - `adaptive` starts with distributions. It also lets the model directly export a filtered set when the initial evidence establishes a violation. Otherwise it can request a selection before deciding.
-- `joint` starts with the observed value combinations and counts instead of separate distributions. It can select, decide or export in the same way.
+- `joint` starts with the observed value combinations and counts instead of separate distributions. It can select, decide or export in the same way. This control omits the fallback coverage by tag.
+- `availability` retains the full joint response including coverage by tag. Run it after `joint` in the same output directory. It only requests fresh decisions where the fallback changed the evidence. It verifies all other request digests against the saved joint calls. Score this as a paired refinement, not as an independent repetition.
 
-After a read, each variant lets the model correct the filter once or choose an export of the exact selected set. The host resolves the export with the CLI outside the model context. It uses uncapped brief rows in the first variant and key pairs in the other three. No reference answer is used to select or repair predicates. The separate interview receives scores and traces only after grading. The experiment measures query construction and decisions given fields. It does not measure autonomous MCP tool discovery or traversal of individual pages by the model.
+After a read, each variant lets the model correct the filter once or choose an export of the exact selected set. The host resolves the export with the CLI outside the model context. It uses uncapped brief rows in the first variant and key pairs in the others. No reference answer is used to select or repair predicates. The separate interview receives scores and traces only after grading. The experiment measures query construction and decisions given fields. It does not measure autonomous MCP tool discovery or traversal of individual pages by the model.
 
 To verify recorded exports on the mixed page through a separate live MCP session, regenerate the same fixture and follow every key page with the original predicates.
 
 ```sh
-python3 -B tools/check_bulk.py --replay target/bulk-neon/short target/bulk-neon/direct target/bulk-neon/adaptive target/bulk-neon/joint
+python3 -B tools/check_bulk.py --replay target/bulk-neon/short target/bulk-neon/direct target/bulk-neon/adaptive target/bulk-neon/joint target/bulk-neon/availability
 ```

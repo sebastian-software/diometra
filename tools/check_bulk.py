@@ -68,6 +68,11 @@ def check(cid, data):
         summary = table["summaries"][0]
         if name == "null":
             assert not summary["complete"] and summary["buckets"] == []
+            counts = {r["tag"]: r["fields"]["attributes.aria-controls"] for r in summary["coverageByTag"]}
+            assert counts["a"] == dict(measured=1000, null=0, missing=0, skipped=0)
+            assert counts["button"] == dict(measured=873, null=127, missing=0, skipped=0)
+            subset, _ = pages(cid, dict(mode="joint", fields=fields, where=[BUTTON]))
+            assert "coverageByTag" not in subset["summaries"][0]
             assert table["selection"]["matched"] == 2000
         else:
             assert summary["complete"]

@@ -265,6 +265,46 @@ fn categories<'a>(
     (counts.len() > 1).then_some(counts)
 }
 
+// A high-cardinality attribute can hide a simple absence question. Preserve
+// complete availability counts only for a requested, bounded tag dimension.
+fn coverage_by_tag(rows: &Index, fields: &[String]) -> Option<Value> {
+    if !fields.iter().any(|f| f == "tag") {
+        return None;
+    }
+    let tags = categories(rows, "tag")?;
+    let mut groups = Vec::new();
+    for (tag, count) in tags {
+        let mut coverage = serde_json::Map::new();
+        for field in fields.iter().filter(|f| *f != "tag") {
+            let mut cells = Counts::default();
+            for row in rows.values().filter(|r| r["tag"] == tag) {
+                cells.record(row, field);
+            }
+            coverage.insert(field.clone(), cells.json());
+        }
+        groups.push(json!({"tag":tag, "matched":count, "fields":coverage}));
+    }
+    Some(Value::Array(groups))
+}
+
+fn joint(target: &str, rows: &Index, fields: &[String]) -> Value {
+    const LIMIT: usize = 16;
+    let tuples = rows
+        .values()
+        .map(|row| fields.iter().map(|f| cell(row, f)).collect::<Vec<_>>());
+    let groups = joint_counts(tuples, LIMIT);
+    let complete = groups.is_some();
+    let buckets: Vec<_> = groups.unwrap_or_default().into_iter()
+        .map(|(cells, count)| json!({"values": cells.into_iter().map(value).collect::<Vec<_>>(), "count": count}))
+        .collect();
+    let mut table = json!({"target":target, "matched":rows.len(), "complete":complete,
+        "limit":LIMIT, "buckets":buckets});
+    if !complete && let Some(coverage) = coverage_by_tag(rows, fields) {
+        table["coverageByTag"] = coverage;
+    }
+    table
+}
+
 impl Contract {
     pub fn read_fields(&self, query: Query) -> Result<Value, String> {
         self.validate()?;
@@ -370,21 +410,8 @@ impl Contract {
                 continue;
             }
             if query.mode == Mode::Joint {
-                const LIMIT: usize = 16;
-                let mut candidates = candidates;
-                let tuples =
-                    project(&mut candidates, &[], &query.fields, cell).map(|(_, cells)| cells);
-                let groups = joint_counts(tuples, LIMIT);
-                // Even when the table exceeds its budget, finish counting the selection.
-                candidates.for_each(drop);
-                let complete = groups.is_some();
-                let buckets: Vec<_> = groups.unwrap_or_default().into_iter()
-                    .map(|(cells, count)| json!({"values": cells.into_iter().map(value).collect::<Vec<_>>(), "count": count}))
-                    .collect();
-                summaries.push(
-                    json!({"target": t.key, "matched":matched-start.0,"complete":complete,
-                    "limit":LIMIT,"buckets":buckets}),
-                );
+                let selected: Index = candidates.collect();
+                summaries.push(joint(&t.key, &selected, &query.fields));
                 continue;
             }
             if query.mode == Mode::Summary {

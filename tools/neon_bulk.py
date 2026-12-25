@@ -70,8 +70,20 @@ def read(path, fields, filters, mode, **kwargs):
 
 def trial(ask, folder, arm, name, case):
     path, fields, task, _ = case
+    availability = arm == "availability"
+    if availability:
+        arm = "joint"
     mode = "joint" if arm == "joint" else "summary"
     reply = read(path, fields, {}, mode) if arm != "direct" else dict(fields=fields)
+    if arm == "joint":
+        changed = any("coverageByTag" in table for table in reply["summaries"])
+        if not availability:
+            for table in reply["summaries"]:
+                table.pop("coverageByTag", None)
+        elif not changed:
+            # Replay unchanged requests only after request() verifies each digest.
+            folder = folder.parent / "joint"
+            ask = None
     calls = []
     filters = {}
     selected = []
@@ -144,12 +156,14 @@ def interview(ask, folder, results, pairs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arm", choices=["short", "direct", "adaptive", "joint"])
+    parser.add_argument("arm", choices=["short", "direct", "adaptive", "joint", "availability"])
     parser.add_argument("--out", type=Path, default=Path("target/bulk-neon"))
     parser.add_argument("--run", action="store_true", help="Send synthetic tests to Gemini. May incur charges.")
     args = parser.parse_args()
     pairs = {**bulk_cases.cases(), **datasets(ROOT)}
     folder = args.out / args.arm
+    if args.arm == "availability" and not (args.out / "joint/results.json").exists():
+        parser.error("availability requires the completed joint run in the same output directory")
     folder.mkdir(parents=True, exist_ok=True)
     ask = connect(MODEL) if args.run else None
     if not ask and not (folder / "results.json").exists():
