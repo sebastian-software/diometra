@@ -48,13 +48,13 @@ def simulate(folder, case, arm):
         bodies.append(body)
         answer = dict(evidence="Measured", keys=[], conditions=[], decision="export")
         if len(bodies) == 1:
-            answer.update(decision="export" if arm == "adaptive" else "read",
+            answer.update(decision="export" if arm in ("adaptive", "joint") else "read",
                           conditions=[dict(OLD, group="required")])
         return dict(modelVersion=MODEL, usageMetadata=dict(promptTokenCount=1, totalTokenCount=2),
                     candidates=[dict(finishReason="STOP", content=dict(parts=[dict(text=encode(answer))]))])
 
     row = trial(fake, folder, arm, arm, case)
-    assert grade(row, case[3]) and len(bodies) == (1 if arm == "adaptive" else 2)
+    assert grade(row, case[3]) and len(bodies) == (1 if arm in ("adaptive", "joint") else 2)
     assert not grade(dict(row, keys=row["keys"][:64]), case[3])
     assert not grade(dict(row, keys=row["keys"][:-1] + row["keys"][:1]), case[3])
     assert trial(None, folder, arm, arm, case) == row
@@ -63,6 +63,20 @@ def simulate(folder, case, arm):
 def check(cid, data):
     for name, filters in FILTERS.items():
         path, fields, _, truth = data["bulk-" + name]
+        table, _ = pages(cid, dict(mode="joint", fields=fields))
+        assert table == read(path, fields, {}, "joint")
+        summary = table["summaries"][0]
+        if name == "null":
+            assert not summary["complete"] and summary["buckets"] == []
+            assert table["selection"]["matched"] == 2000
+        else:
+            assert summary["complete"]
+            assert sum(b["count"] for b in summary["buckets"]) == 2000
+        if name == "joint":
+            counts = {tuple(b["values"]): b["count"] for b in summary["buckets"]}
+            assert counts == {("button", 0, "current"): 895, ("button", 1, "current"): 40,
+                              ("button", 0, "old"): 41, ("button", 1, "old"): 24,
+                              ("a", 0, "current"): 1000}
         for mode in ("selection", "keys"):
             spec = dict(mode=mode, fields=fields, **filters)
             result, count = pages(cid, spec)
@@ -85,7 +99,7 @@ def check(cid, data):
             assert result["overLimit"] == (name == "over")
             assert len(result["items"]) == (64 if name == "edge" else 0)
     with tempfile.TemporaryDirectory() as work:
-        for arm in ("short", "direct", "adaptive"):
+        for arm in ("short", "direct", "adaptive", "joint"):
             simulate(Path(work), data["bulk-over"], arm)
 
 

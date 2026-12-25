@@ -127,9 +127,40 @@ pub fn summarize_by<'a, T: PartialEq, K: Eq + std::hash::Hash>(
     s
 }
 
+/// Count tuples in first-seen order. A table over budget has no partial result.
+/// The caller chooses how to represent missing, skipped and null dimensions.
+pub fn joint_counts<T: PartialEq>(
+    rows: impl IntoIterator<Item = T>,
+    limit: usize,
+) -> Option<Vec<(T, usize)>> {
+    let mut groups: Vec<(T, usize)> = Vec::new();
+    for tuple in rows {
+        if let Some((_, count)) = groups.iter_mut().find(|(value, _)| *value == tuple) {
+            *count += 1;
+        } else if groups.len() == limit {
+            return None;
+        } else {
+            groups.push((tuple, 1));
+        }
+    }
+    Some(groups)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_joint_counts_preserve_correlations_and_unavailable_states() {
+        let pairs = [(true, -1), (false, 0), (true, -1)];
+        assert_eq!(
+            joint_counts(pairs, 2),
+            Some(vec![((true, -1), 2), ((false, 0), 1)])
+        );
+        assert_eq!(joint_counts(pairs, 1), None);
+        let rows = [Cell::<bool>::Null, Cell::Missing, Cell::Skipped];
+        assert_eq!(joint_counts(rows, 3).unwrap().len(), 3);
+    }
 
     #[test]
     fn exact_extrema_with_bounded_examples() {

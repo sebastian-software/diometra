@@ -28,6 +28,12 @@ If the filter was wrong, read again. Inspect coverage, selection.unknown and ran
 def prompt(arm, turn):
     if arm == "short":
         return BASE + (NEXT if turn else START)
+    if arm == "joint" and not turn:
+        return BASE + """
+Each complete table counts observed combinations of values on the SAME element, in fields order.
+Null = captured absence. Unavailable cells are not measurements. An incomplete table with no buckets
+does not prove compliance. If violations are proven, use export with the precise conditions for ALL
+and ONLY violations, keys=[]. The host will retrieve all matching pairs. If unsure, read first."""
     if arm == "adaptive" and not turn:
         return BASE + """
 Bucket examples are exhaustive only when their length equals count. If the summary already proves a
@@ -50,7 +56,7 @@ def form(fields, turn, arm):
     if arm == "direct" and not turn:
         return result
     options = ["accept", "reject", "uncertain"]
-    if turn or arm == "adaptive":
+    if turn or arm in ("adaptive", "joint"):
         options.append("export")
     if turn < 2:
         options.append("read")
@@ -64,7 +70,8 @@ def read(path, fields, filters, mode, **kwargs):
 
 def trial(ask, folder, arm, name, case):
     path, fields, task, _ = case
-    reply = read(path, fields, {}, "summary") if arm != "direct" else dict(fields=fields)
+    mode = "joint" if arm == "joint" else "summary"
+    reply = read(path, fields, {}, mode) if arm != "direct" else dict(fields=fields)
     calls = []
     filters = {}
     selected = []
@@ -137,7 +144,7 @@ def interview(ask, folder, results, pairs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arm", choices=["short", "direct", "adaptive"])
+    parser.add_argument("arm", choices=["short", "direct", "adaptive", "joint"])
     parser.add_argument("--out", type=Path, default=Path("target/bulk-neon"))
     parser.add_argument("--run", action="store_true", help="Send synthetic tests to Gemini. May incur charges.")
     args = parser.parse_args()

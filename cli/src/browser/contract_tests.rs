@@ -389,3 +389,39 @@ fn singleton_without_key_and_empty_selection() {
     assert_eq!(r["scope"][0]["excluded"], 1);
     assert_eq!(r["scope"][0]["exampleKeys"], json!([]));
 }
+
+#[test]
+fn joint_preserves_unavailable_cells_and_counts_beyond_table_limit() {
+    let mut c = snapshot();
+    let mut row = c.groups[0][0].clone();
+    row["attributes"]["aria-controls"] = Value::Null;
+    row["visibility"]["skipped"] = json!("offscreen");
+    c.groups[0] = (0..20)
+        .map(|n| {
+            let mut r = row.clone();
+            r["attributes"]["data-id"] = json!(format!("k{n}"));
+            r
+        })
+        .collect();
+    let read = |q: Value| c.read_fields(serde_json::from_value(q).unwrap());
+    let mut q = json!({"mode":"joint","fields":["attributes.aria-controls","contrast.ratio","visibility.self"]});
+    let r = read(q.clone()).unwrap();
+    assert_eq!(r["schema"], "diometra.contract-joint/1");
+    assert_eq!(
+        r["summaries"][0]["buckets"],
+        json!([{"values":[null,{"unavailable":"missing"},{"unavailable":"skipped"}],"count":20}])
+    );
+    q["fields"] = json!(["tag", "control.tabIndex", "accessibility.name", "fontSize"]);
+    assert!(read(q.clone()).is_err());
+    q["fields"] = json!(["attributes.data-id"]);
+    let r = read(q.clone()).unwrap();
+    assert_eq!(r["selection"]["matched"], 20);
+    assert_eq!(r["fieldCoverage"][0]["measured"], 20);
+    assert_eq!(r["summaries"][0]["complete"], false);
+    assert_eq!(r["summaries"][0]["buckets"], json!([]));
+    q["where"] = json!([{"field":"tag","op":"eq","value":"button"}]);
+    let r = read(q).unwrap();
+    assert_eq!(r["summaries"][0]["complete"], true);
+    assert_eq!(r["summaries"][0]["matched"], 0);
+    assert_eq!(r["selection"]["excluded"], 20);
+}

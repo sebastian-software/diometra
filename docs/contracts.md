@@ -118,6 +118,18 @@ Set `maxMatches` between 1 and 2,000 in rows or brief mode to limit the number o
 
 The default mode is `rows`. Modes `summary` and `brief` echo the fixture, state, build, targets, requested keys and conditions. Brief mode includes a scope per target with selector, key attribute and the number of candidates before predicates. A common tag or accessibility role is present only if all candidates agree. Numeric ranges cover the measured candidates for each requested field. Consult field coverage for missing values. Brief items are tuples in the order `[target, key, values]`. Use `fields` to interpret values. Assemble every page using the original arguments plus offset. Pass the requirement and the complete brief result to a fresh continuation only when they suffice. Retain any relevant prior evidence, including previous build data for preservation checks. The host decides what to send to its model. Diometra cannot remove history already held by an MCP client.
 
+### Check co-occurrence without sending the ID list
+
+For one to three fields, use a joint frequency table. For example, count how many active controls have a negative tab index. Two separate histograms cannot generally establish which rows satisfy both conditions.
+
+```sh
+diometra contract-read head.json '{"mode":"joint","fields":["control.disabled","control.tabIndex"]}'
+```
+
+Each entry in `summaries` describes one target after the predicates. Each bucket reports the tuple in field order and the number of occurrences. A bucket with `values:[false,-1]` counts the enabled controls with tab index −1. Null, missing and skipped cells remain distinct. The mode accepts the same filters as `summary` and omits individual keys.
+
+When a target has more than 16 distinct tuples, `complete` is false and its buckets are empty. Counts and field coverage still cover the whole query. In that case filter the selection directly. For example, use `isNull` on an attribute with many unique values. A complete empty table has `complete:true` and zero matches.
+
 ### Check a known condition and export all matches
 
 Use `diometra skill contract` for the short guide. If you already know which rows matter, `selection` can skip the initial distribution. For example, count links with a nonzero tab index, then save their identifiers to a file outside the model conversation.
@@ -221,20 +233,22 @@ python3 -B tools/bulk_cases.py
 python3 -B tools/neon_bulk.py short
 python3 -B tools/neon_bulk.py direct
 python3 -B tools/neon_bulk.py adaptive
+python3 -B tools/neon_bulk.py joint
 ```
 
-The first command runs locally in a temporary directory, including paged MCP reads, comparison with the CLI and simulated model decisions. The next two capture synthetic pages. The last three validate recordings without network access. Add `--run` to an evaluation command to send requirements, generated evidence and short instructions to Gemini. Each variant allows up to 87 grading calls and one self-interview before retries. Repeating the command reuses saved replies only when the model and request digest agree. Use a fresh `--out` for independent runs.
+The first command runs locally in a temporary directory, including paged MCP reads, comparison with the CLI and simulated model decisions. The next two capture synthetic pages. The last four validate recordings without network access. Add `--run` to an evaluation command to send requirements, generated evidence and short instructions to Gemini. Each variant allows up to 87 grading calls and one self-interview before retries. Repeating the command reuses saved replies only when the model and request digest agree. Use a fresh `--out` for independent runs.
 
-All three variants use the original 21 scale tasks plus eight tasks with 1,000 links and 1,000 buttons in one shuffled selection. The harness supplies the relevant field names. The model chooses predicates, including the required or alternative group of each condition. The adapter maps these groups to `where` and `anyOf`. All continuations use a fresh context. The harness grades the verdict and the exact sorted IDs against an independent check of raw records. Each fixture has a single target with unique keys.
+All four variants use the original 21 scale tasks plus eight tasks with 1,000 links and 1,000 buttons in one shuffled selection. The harness supplies the relevant field names. The model chooses predicates, including the required or alternative group of each condition. The adapter maps these groups to `where` and `anyOf`. All continuations use a fresh context. The harness grades the verdict and the exact sorted IDs against an independent check of raw records. Each fixture has a single target with unique keys.
 
 - `short` starts with distributions and a compact instruction. A model can decide immediately or request a brief read capped at 64 matches.
 - `direct` starts with the packaged short query guide, field names and task. The first call must formulate a filter. The follow-up receives a selection with exact counts, coverage and examples.
 - `adaptive` starts with distributions. It also lets the model directly export a filtered set when the initial evidence establishes a violation. Otherwise it can request a selection before deciding.
+- `joint` starts with the observed value combinations and counts instead of separate distributions. It can select, decide or export in the same way.
 
-After a read, each variant lets the model correct the filter once or choose an export of the exact selected set. The host resolves the export with the CLI outside the model context. It uses uncapped brief rows in the first variant and key pairs in the other two. No reference answer is used to select or repair predicates. The separate interview receives scores and traces only after grading. The experiment measures query construction and decisions given fields. It does not measure autonomous MCP tool discovery or traversal of individual pages by the model.
+After a read, each variant lets the model correct the filter once or choose an export of the exact selected set. The host resolves the export with the CLI outside the model context. It uses uncapped brief rows in the first variant and key pairs in the other three. No reference answer is used to select or repair predicates. The separate interview receives scores and traces only after grading. The experiment measures query construction and decisions given fields. It does not measure autonomous MCP tool discovery or traversal of individual pages by the model.
 
 To verify recorded exports on the mixed page through a separate live MCP session, regenerate the same fixture and follow every key page with the original predicates.
 
 ```sh
-python3 -B tools/check_bulk.py --replay target/bulk-neon/short target/bulk-neon/direct target/bulk-neon/adaptive
+python3 -B tools/check_bulk.py --replay target/bulk-neon/short target/bulk-neon/direct target/bulk-neon/adaptive target/bulk-neon/joint
 ```

@@ -1,5 +1,5 @@
 use super::{BTreeSet, Contract, Deserialize, Index, Value, index, json};
-use diometra_core::statistics::{Cell, project, summarize_by};
+use diometra_core::statistics::{Cell, joint_counts, project, summarize_by};
 
 mod filter;
 use diometra_core::predicate::Outcome;
@@ -46,6 +46,7 @@ enum Mode {
     Brief,
     Selection,
     Keys,
+    Joint,
 }
 
 #[derive(Deserialize)]
@@ -268,6 +269,9 @@ impl Contract {
     pub fn read_fields(&self, query: Query) -> Result<Value, String> {
         self.validate()?;
         validate(&query.fields)?;
+        if query.mode == Mode::Joint && query.fields.len() > 3 {
+            return Err("joint requires 1..3 fields".into());
+        }
         if let Some(limit) = query.max_matches
             && (!matches!(query.mode, Mode::Rows | Mode::Brief)
                 || !(1..=super::MAX_ROWS).contains(&limit))
@@ -365,6 +369,24 @@ impl Contract {
                 items.extend(candidates.map(|(key, _)| json!([t.key, t.by.as_ref().map(|_| key)])));
                 continue;
             }
+            if query.mode == Mode::Joint {
+                const LIMIT: usize = 16;
+                let mut candidates = candidates;
+                let tuples =
+                    project(&mut candidates, &[], &query.fields, cell).map(|(_, cells)| cells);
+                let groups = joint_counts(tuples, LIMIT);
+                // Even when the table exceeds its budget, finish counting the selection.
+                candidates.for_each(drop);
+                let complete = groups.is_some();
+                let buckets: Vec<_> = groups.unwrap_or_default().into_iter()
+                    .map(|(cells, count)| json!({"values": cells.into_iter().map(value).collect::<Vec<_>>(), "count": count}))
+                    .collect();
+                summaries.push(
+                    json!({"target": t.key, "matched":matched-start.0,"complete":complete,
+                    "limit":LIMIT,"buckets":buckets}),
+                );
+                continue;
+            }
             if query.mode == Mode::Summary {
                 let selected: Index = candidates.collect();
                 for f in &query.fields {
@@ -400,6 +422,9 @@ impl Contract {
         let mut result = json!({"schema":"diometra.contract-read/1","fieldCoverage":coverage,
             "selection":{"candidates":matched+excluded+unknown,"matched":matched,"excluded":excluded,"unknown":unknown},
             "build":self.plan.build,"fields":query.fields,"targets":targets,"items":items,"missingKeys":missing});
+        if query.mode == Mode::Joint && query.fields.len() > 3 {
+            return Err("joint requires 1..3 fields".into());
+        }
         if let Some(limit) = query.max_matches {
             result["maxMatches"] = json!(limit);
             result["overLimit"] = json!(over_limit);
@@ -410,8 +435,12 @@ impl Contract {
             result["where"] = json!(query.conditions);
             result["anyOf"] = json!(query.alternatives);
             result["keys"] = json!(query.keys);
-            if query.mode == Mode::Summary {
-                result["schema"] = json!("diometra.contract-summary/1");
+            if matches!(query.mode, Mode::Summary | Mode::Joint) {
+                result["schema"] = if query.mode == Mode::Joint {
+                    json!("diometra.contract-joint/1")
+                } else {
+                    json!("diometra.contract-summary/1")
+                };
                 result["summaries"] = json!(summaries);
                 result.as_object_mut().unwrap().remove("items");
             } else if query.mode == Mode::Selection {
