@@ -56,7 +56,7 @@ Pass that object to `contract_diff`. Pass the next one to `contract_read`.
 
 - With 1–16 distinct fields, `changes` covers only those fields. Added and removed keys, context, coverage, duplicate names and hit gaps remain visible. Omit fields on the diff for the original complete comparison.
 - Each entry of `summaries` covers a target and field. Each side includes every row, including unchanged entries. Add `measured`, `null`, `missing` and `skipped` to reconcile with coverage. Measured values include zero and false. Missing means the recording has no such field. Null means the recording contains an explicit null. Skipped includes incomplete hit grids. Inspect `visibility.skipped` and `visibility.truncated` for context.
-- Numeric min and max use unrounded measurements. Up to six distinct measured values get exact counts. Above six, only numeric extrema get buckets and `completeHistogram` is false. Each bucket lists up to three example keys. If count exceeds the number of examples, query the full column to identify every match. A singleton has an empty example key. Select it by target.
+- Numeric min and max use unrounded measurements. Up to six distinct measured values get exact counts. Above six, only numeric extrema get buckets and `completeHistogram` is false. Buckets of up to ten rows list every key. Larger buckets show three examples. Compare the length of examples with count before relying on them. Use a filtered read to retrieve every matching key. A singleton has an empty example key. Select it by target.
 - `contract_read` requires fields. Each item includes its target, key (null for a singleton) and values in field order. An unavailable value is marked with `{"unavailable":"missing"}` or `{"unavailable":"skipped"}`. Omit keys or supply an empty array for all rows. Otherwise supply up to 128 distinct keys. Without a target the same key can return several items across groups. Only keys absent from the entire selection appear in `missingKeys`. Unknown targets and ambiguous identities fail. Follow pagination for both tools.
 - Supported fields include `tag`, `fontSize`, `geometry` and its x, y, width and height, `attributes.<name>` for supported hooks, `accessibility.{name,role,domRole,ignored}`, `control.{focused,labels,disabled,tabIndex,pressed,expanded}`, `contrast.{ratio,status,foreground,background}` and `visibility.{self,outside,solid,other,unknown,skipped,basis,truncated,fragments}`. Use one path per field, such as `control.disabled`.
 
@@ -87,6 +87,37 @@ diometra contract-read head.json '{"fields":["accessibility.name"],"where":[{"fi
 - Key and target selection happen first. A key that exists but fails a predicate stays out of `missingKeys`. Check `selection` for the candidate, matched, excluded and unknown counts. The counts apply to the entire selection across pages. Concatenate `fieldCoverage` entries across pages. Each field counts the measured, null, missing and skipped cells before filtering, including fields used only in conditions.
 - In `contract_diff`, each comparable target in `coverage` now lists `capturedFields` that have a measured value on every row on both sides. For all other requested fields, `fieldGaps` lists separate counts per build. A target with one empty side has no fully observed fields. With an unscoped diff, the list covers the supported standard fields and the attributes in that target's plan. With a projection it covers the selected fields only. Check issues and counts first. An empty set of matches with unknowns cannot prove compliance.
 
+## Read large lists with a bounded context
+
+Start with a frozen contract ID or file. For an absolute requirement on one build, use a summary of the relevant fields. A diff may include thousands of changes or offscreen samples that are unrelated to the question.
+
+```sh
+diometra contract-read head.json '{"mode":"summary","fields":["control.disabled","control.tabIndex","attributes.data-event"]}'
+```
+
+The same query through MCP adds `"id":2` to the object. Replace the ID with the one returned by `contract`. In summary mode there are no individual items. The distributions in `summaries` cover only matched rows, per target. The `fieldCoverage` counts still cover all candidates before filtering.
+
+A follow-up can select enabled buttons with either a positive tab index or a legacy event hook.
+
+```json
+{
+  "id": 2,
+  "mode": "brief",
+  "fields": ["control.disabled", "control.tabIndex", "attributes.data-event"],
+  "where": [{"field":"control.disabled","op":"eq","value":false}],
+  "anyOf": [
+    {"field":"control.tabIndex","op":"gt","value":0},
+    {"field":"attributes.data-event","op":"eq","value":"legacy"}
+  ]
+}
+```
+
+All conditions in `where` must hold, plus at least one in a nonempty `anyOf`. Each list accepts up to eight conditions. A row matching multiple alternatives appears once. A definite match settles the OR group. If none match and any alternative is unknown, the group is unknown. A false required condition excludes the row independently of the group.
+
+Set `maxMatches` between 1 and 2,000 in rows or brief mode to limit the number of records sent to the caller. When the result exceeds that number, `overLimit` is true and `items` is empty. The full counts remain available. Refine the query or raise the limit. No partial prefix is returned. A limit controls row count, not the byte size of individual values. It is independent of MCP pagination.
+
+The default mode is `rows`. Modes `summary` and `brief` echo the fixture, state, build, targets, requested keys and conditions. Brief items are tuples in the order `[target, key, values]`. Use `fields` to interpret values. Assemble every page using the original arguments plus offset. Pass the requirement and the complete brief result to a fresh continuation only when they suffice. Retain any relevant prior evidence, including previous build data for preservation checks. The host decides what to send to its model. Diometra cannot remove history already held by an MCP client.
+
 ## Interpret the results
 
 - Check `comparable`, `issues` and `coverage` first. The fixture and state labels are supplied by the caller. The browser reports viewport, scroll position, DPR, browser identity, language and media preferences. A context mismatch suppresses the element comparison. Equal labels cannot prove equal data, fonts or timing. Measurements span multiple browser calls. The capture checks context and overflow before and after, without freezing app updates.
@@ -94,7 +125,7 @@ diometra contract-read head.json '{"fields":["accessibility.name"],"where":[{"fi
 - `changes` lists measured fields by JSON Pointer. `duplicateNames` groups repeated nonempty accessible names within one target. `hitGaps` retains matched controls with zero direct hit samples or any outside samples on either side, even if the field values stayed constant. Match counts and zero overflow alone cannot establish task success. A hit does not demonstrate a working action. A CSS contrast estimate does not describe complex paint. Check unknowns, focus paths and the actual rendered state separately.
 - A successful command means that the report was produced. Apply project expectations to its evidence. For example, verify that the login control fits and receives hits at the affected width. Verify that every vote names the right story. The comparison never decides whether a change was intentional.
 
-Plans support 1–32 targets, up to 50 matches per target and 128 total. Selectors can cross open shadow roots with ` >>> `. Request up to 12 explicit attributes per target from `id`, `name`, `type`, `role`, `for`, `form`, `method`, `target`, `required`, `autocomplete`, `aria-controls`, `aria-labelledby`, `aria-describedby` and simple lowercase `data-*` names. Attribute values are taken from the matched element. A null value means the attribute was absent. The native label count does not establish label visibility.
+Plans support 1–32 targets and up to 2,000 matches total, including a single list of 2,000. The separate live inspect tool still caps a batch at 50. Only mounted DOM nodes can be matched. Virtualized rows outside the DOM require separate captures. Selectors can cross open shadow roots with ` >>> `. Request up to 12 explicit attributes per target from `id`, `name`, `type`, `role`, `for`, `form`, `method`, `target`, `required`, `autocomplete`, `aria-controls`, `aria-labelledby`, `aria-describedby` and simple lowercase `data-*` names. Attribute values are taken from the matched element. A null value means the attribute was absent. The native label count does not establish label visibility.
 
 ## Reproduce the paired evaluation
 
@@ -124,7 +155,7 @@ The first command exercises Chrome, the independent checks and simulated provide
 
 The runner sends one requirement per independent conversation. The 20 original pairs cover ten valid and ten defective changes. In cases 21–25 other entries improve while one defective row stays identical as a JSON value across builds. The checks verify that this row is absent from the change list. These cases cover partial hits, missing labels, disabled controls, contrast and Tab eligibility.
 
-Cases 26–30 retain six to ten unchanged errors each in one group, beyond the limit of three example keys. Cases 31–35 check two fields together. The paired controls (31/32 and 33/34) have identical individual value distributions but opposite outcomes. The offline checks verify these distributions, unchanged rows, and exact matching IDs against independent checks over the full recordings.
+Cases 26–30 retain six to ten unchanged errors each in one group. Their keys now fit into a single bucket. Cases 31–35 check two fields together. The paired controls (31/32 and 33/34) have identical individual value distributions but opposite outcomes. The offline checks verify these distributions, unchanged rows, and exact matching IDs against independent checks over the full recordings.
 
 The default experiment compares two presentations of the same input. Both start with summaries for the task fields, except for event, panel and tab preservation tasks where both get the full diff. The `summary` arm omits the explicit coverage metadata and allows reads by field and ID. The `filtered` arm adds coverage and lets the model choose up to three typed comparisons per read. Both arms can make up to two reads of one to three fields. The adapter passes the model's conditions to the Rust CLI and repacks the results by globally unique fixture ID. It uses up to ten IDs per read and per answer. The model receives selection totals for filtered reads. Answer keys and fixture classifications stay out of grading requests.
 
@@ -135,3 +166,20 @@ Use `target/dense-filtered/results.json` for decisions, exact ID checks and cost
 - Count a rejected defective case as detected. Report whether all affected IDs matched exactly as a separate outcome. A moved focus or replaced ID has two affected keys. Uncertain decisions are distinct from rejections.
 - Sum provider prompt tokens for every turn, including resubmitted context. Report the first request separately. Compare the median of summed API times per case. The API requests run concurrently, so this is not a controlled latency benchmark.
 - One pair per task measures this suite. It cannot establish repeated-run consistency, autonomous discovery of targets or performance on an unfiltered site.
+
+## Reproduce the scale experiment
+
+```sh
+python3 -B tools/check_scale.py
+python3 -B tools/scale_cases.py
+python3 -B tools/neon_scale.py --effective-web /path/to/effective-web
+```
+
+The first command checks Chrome, CLI and MCP parity and simulated replies in a temporary directory. The second saves captures of 500, 1,000 and 2,000 mounted buttons in `target/scale-cases`. Each size is a single selector on one local synthetic page. Recorded capture times exclude browser startup and exporting the stored record. The last command validates the input offline. Supply `--dense target/dense-cases` to include five earlier head recordings after generating them with `tools/dense_cases.py`.
+
+Adding `--run` sends synthetic evidence and skill text to Gemini and incurs charges. There are 21 tasks. Three tasks also run with examples clipped to three. Each optional dense task runs with both example limits. The maximum is 72 grading calls (102 with dense recordings) plus an interview before retries. Use a new `--out` for fresh responses. The default is `target/scale-neon`.
+
+The model receives the requirement and a Rust summary of preselected fields. It may decide immediately or request one read with its own predicates. When it requests a read, both continuations receive the same complete brief response. One retains the skill guides, initial distribution and prior turn. The other receives the requirement, response and short decision instructions. The two paths share their first call. Compare logical path costs including that call in both, but count the shared request once for actual usage. Direct decisions are shared too. The evaluation tests explicit context reduction, not provider caching. Score the verdict and the exact set of affected IDs, including the expected uncertain decisions for missing estimates. The model never receives the expected answers during grading.
+
+
+To test recovery separately, repeat the same command with `--run --guard 64` and the same output directory. Original requests are replayed by digest. For each oversized scale read, the runner requests a bounded response, sends the task and counts to the model for one refinement, and asks for a decision only if the new query fits. This adds at most two calls per oversized read. Inspect `guard-64.json` separately. The original paired results and interview remain unchanged.

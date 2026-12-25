@@ -1,5 +1,5 @@
 use super::{BTreeSet, Contract, Deserialize, Index, Value, index, json};
-use diometra_core::statistics::{Cell, project, summarize};
+use diometra_core::statistics::{Cell, project, summarize_by};
 
 mod filter;
 use diometra_core::predicate::Outcome;
@@ -37,6 +37,15 @@ const STANDARD: &[&str] = &[
     "visibility.fragments",
 ];
 
+#[derive(Deserialize, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    #[default]
+    Rows,
+    Summary,
+    Brief,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Query {
@@ -46,6 +55,12 @@ pub struct Query {
     target: Option<String>,
     #[serde(default, rename = "where")]
     conditions: Vec<filter::Condition>,
+    #[serde(default, rename = "anyOf")]
+    alternatives: Vec<filter::Condition>,
+    #[serde(default)]
+    mode: Mode,
+    #[serde(rename = "maxMatches")]
+    max_matches: Option<usize>,
 }
 
 pub(super) fn validate(fields: &[String]) -> Result<(), String> {
@@ -94,9 +109,10 @@ fn value(cell: Cell<&Value>) -> Value {
 }
 
 fn distribution(rows: &Index, field: &str) -> Value {
-    let s = summarize(
+    let s = summarize_by(
         rows.iter().map(|(&key, row)| (key, cell(row, field))),
         |v| v.as_f64(),
+        |v| Some(*v),
     );
     let buckets = s
         .buckets
@@ -203,14 +219,22 @@ impl Contract {
     pub fn read_fields(&self, query: Query) -> Result<Value, String> {
         self.validate()?;
         validate(&query.fields)?;
+        if let Some(limit) = query.max_matches
+            && (query.mode == Mode::Summary || !(1..=super::MAX_ROWS).contains(&limit))
+        {
+            return Err("maxMatches requires rows or brief mode and a limit of 1..2000".into());
+        }
         let predicates = filter::compile(&query.conditions)?;
+        let alternatives = filter::compile(&query.alternatives)?;
+        let mut summaries = vec![];
         let mut counts = query
             .fields
             .iter()
             .map(String::as_str)
-            .chain(predicates.iter().map(|(f, _)| *f))
+            .chain(predicates.iter().chain(&alternatives).map(|(f, _)| *f))
             .map(|field| (field, Counts::default()))
             .collect::<std::collections::BTreeMap<_, _>>();
+        let mut matched = 0usize;
         let mut excluded = 0usize;
         let mut unknown = 0usize;
         if query.keys.len() > 128
@@ -240,16 +264,32 @@ impl Contract {
                 for (field, counts) in &mut counts {
                     counts.record(row, field);
                 }
-                match filter::evaluate(row, &predicates) {
-                    Outcome::Match => return true,
+                match filter::evaluate(row, &predicates, &alternatives) {
+                    Outcome::Match => {
+                        matched += 1;
+                        // Continue counting through the whole selection even after the cap.
+                        return query.max_matches.is_none_or(|limit| matched <= limit);
+                    }
                     Outcome::Excluded => excluded += 1,
                     Outcome::Unknown => unknown += 1,
                 }
                 false
             });
+            if query.mode == Mode::Summary {
+                let selected: Index = candidates.collect();
+                for f in &query.fields {
+                    summaries.push(json!({"target":t.key,"field":f,"matched":selected.len(),"distribution":distribution(&selected,f)}));
+                }
+                continue;
+            }
             for (key, cells) in project(candidates, &[], &query.fields, cell) {
                 let values = cells.into_iter().map(value).collect::<Vec<_>>();
-                items.push(json!({"target":t.key,"key":t.by.as_ref().map(|_|key),"values":values}));
+                let key = t.by.as_ref().map(|_| key);
+                items.push(if query.mode == Mode::Brief {
+                    json!([t.key, key, values])
+                } else {
+                    json!({"target":t.key,"key":key,"values":values})
+                });
             }
         }
         if targets.is_empty() {
@@ -263,11 +303,32 @@ impl Contract {
                 row
             })
             .collect::<Vec<_>>();
-        let matched = items.len();
-        Ok(
-            json!({"schema":"diometra.contract-read/1","fieldCoverage":coverage,
-            "selection":{"candidates":matched+excluded+unknown,"matched":matched,"excluded":excluded,"unknown":unknown},"build":self.plan.build,
-            "fields":query.fields,"targets":targets,"items":items,"missingKeys":missing}),
-        )
+        let over_limit = query.max_matches.is_some_and(|limit| matched > limit);
+        if over_limit {
+            items.clear();
+        }
+        let mut result = json!({"schema":"diometra.contract-read/1","fieldCoverage":coverage,
+            "selection":{"candidates":matched+excluded+unknown,"matched":matched,"excluded":excluded,"unknown":unknown},
+            "build":self.plan.build,"fields":query.fields,"targets":targets,"items":items,"missingKeys":missing});
+        if let Some(limit) = query.max_matches {
+            result["maxMatches"] = json!(limit);
+            result["overLimit"] = json!(over_limit);
+        }
+        if query.mode != Mode::Rows {
+            result["fixture"] = json!(self.plan.fixture);
+            result["state"] = json!(self.plan.state);
+            result["where"] = json!(query.conditions);
+            result["anyOf"] = json!(query.alternatives);
+            result["keys"] = json!(query.keys);
+            if query.mode == Mode::Summary {
+                result["schema"] = json!("diometra.contract-summary/1");
+                result["summaries"] = json!(summaries);
+                result.as_object_mut().unwrap().remove("items");
+            } else {
+                result["schema"] = json!("diometra.contract-brief/1");
+                result["columns"] = json!(["target", "key", "values"]);
+            }
+        }
+        Ok(result)
     }
 }

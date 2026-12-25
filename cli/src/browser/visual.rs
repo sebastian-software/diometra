@@ -825,6 +825,9 @@ impl Browser {
 
     pub fn inspect_many(&mut self, selector: &str, fields: &[String], limit: usize) -> Answer {
         validate_fields(fields)?;
+        if !(1..=50).contains(&limit) {
+            return Err("limit must be 1..50".into());
+        }
         self.inspect_batch(selector, fields, limit)
     }
 
@@ -834,9 +837,6 @@ impl Browser {
         fields: &[String],
         limit: usize,
     ) -> Answer {
-        if !(1..=50).contains(&limit) {
-            return Err("limit must be 1..50".into());
-        }
         let group = format!("diometra-list-{}", self.id);
         let expression = format!(
             "(list=>Object.assign(list.slice(0,{limit}),{{matched:list.length}}))({}({}))",
@@ -908,7 +908,11 @@ impl Browser {
                     )?;
                 }
             } else {
-                let ids = self.batch("DOM.requestNode", requests)?;
+                // Do not queue thousands of CDP replies while waiting for the first.
+                let mut ids = Vec::with_capacity(count);
+                for chunk in requests.chunks(50) {
+                    ids.extend(self.batch("DOM.requestNode", chunk.to_vec())?);
+                }
                 if fonts {
                     let fonts = self.batch("CSS.getPlatformFontsForNode", ids.clone())?;
                     for (item, mut f) in items.iter_mut().zip(fonts) {
@@ -916,13 +920,15 @@ impl Browser {
                     }
                 }
                 if accessibility {
-                    let requests = ids
-                        .into_iter()
-                        .map(|n| json!({"nodeId":n["nodeId"],"fetchRelatives":false}))
-                        .collect();
-                    let trees = self.batch("Accessibility.getPartialAXTree", requests)?;
-                    for (item, tree) in items.iter_mut().zip(trees) {
-                        Self::save_ax(item, &tree["nodes"][0]);
+                    for (rows, chunk) in items.chunks_mut(50).zip(ids.chunks(50)) {
+                        let requests = chunk
+                            .iter()
+                            .map(|n| json!({"nodeId":n["nodeId"],"fetchRelatives":false}))
+                            .collect();
+                        let trees = self.batch("Accessibility.getPartialAXTree", requests)?;
+                        for (item, tree) in rows.iter_mut().zip(trees) {
+                            Self::save_ax(item, &tree["nodes"][0]);
+                        }
                     }
                 }
             }

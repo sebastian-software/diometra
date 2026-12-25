@@ -143,12 +143,13 @@ fn contract_page(args: &Value, v: &mut Value, snapshot: bool) {
         (0..v["groups"].as_array().unwrap().len())
             .map(|i| format!("/groups/{i}"))
             .collect::<Vec<_>>()
-    } else if v["schema"] == "diometra.contract-read/1" {
-        vec![
-            "/fieldCoverage".into(),
-            "/items".into(),
-            "/missingKeys".into(),
-        ]
+    } else if v.get("fieldCoverage").is_some() {
+        let data = if v.get("summaries").is_some() {
+            "/summaries"
+        } else {
+            "/items"
+        };
+        vec!["/fieldCoverage".into(), data.into(), "/missingKeys".into()]
     } else {
         [
             "/issues",

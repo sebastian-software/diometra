@@ -1,4 +1,4 @@
-//! Exact distributions for small, keyed sets of frozen measurements.
+//! Exact distributions for keyed sets of frozen measurements.
 //! No acceptance thresholds. The caller supplies field access and numeric interpretation.
 
 #[derive(Debug, PartialEq)]
@@ -42,9 +42,20 @@ pub struct Summary<'a, T> {
     pub buckets: Vec<Bucket<'a, T>>,
 }
 
+/// Accept native floating point measurements and other partially comparable values.
 pub fn summarize<'a, T: PartialEq>(
     rows: impl IntoIterator<Item = (&'a str, Cell<T>)>,
     number: impl Fn(&T) -> Option<f64>,
+) -> Summary<'a, T> {
+    summarize_by(rows, number, |_: &T| None::<()>)
+}
+
+/// Index non-numeric values by a stable identity when many distinct values are possible.
+/// Return None to use equality comparison for values without a hashable identity.
+pub fn summarize_by<'a, T: PartialEq, K: Eq + std::hash::Hash>(
+    rows: impl IntoIterator<Item = (&'a str, Cell<T>)>,
+    number: impl Fn(&T) -> Option<f64>,
+    identity: impl Fn(&T) -> Option<K>,
 ) -> Summary<'a, T> {
     let mut s = Summary {
         measured: 0,
@@ -56,6 +67,7 @@ pub fn summarize<'a, T: PartialEq>(
         max: None,
         buckets: Vec::new(),
     };
+    let mut positions = std::collections::HashMap::<Result<u64, K>, usize>::new();
     for (key, cell) in rows {
         let v = match cell {
             Cell::Value(v) => v,
@@ -78,17 +90,28 @@ pub fn summarize<'a, T: PartialEq>(
             s.min = Some(s.min.map_or(n, |x| x.min(n)));
             s.max = Some(s.max.map_or(n, |x| x.max(n)));
         }
-        // At most 50 rows per contract target. Keep the original value and key order.
-        if let Some(bucket) = s
-            .buckets
-            .iter_mut()
-            .find(|b| b.value == v || (numeric.is_some() && number(&b.value) == numeric))
-        {
+        // Normalize numeric representations (including signed zero) without
+        // changing the wire value or the deterministic first-seen bucket order.
+        let id = numeric
+            .map(|n| Ok(if n == 0. { 0 } else { n.to_bits() }))
+            .or_else(|| identity(&v).map(Err));
+        let position = match &id {
+            Some(id) => positions.get(id).copied(),
+            None => s.buckets.iter().position(|b| b.value == v),
+        };
+        if let Some(i) = position {
+            let bucket = &mut s.buckets[i];
             bucket.count += 1;
-            if bucket.examples.len() < 3 {
+            if bucket.count <= 10 {
                 bucket.examples.push(key);
+            } else if bucket.count == 11 {
+                // Eleven keys would still be incomplete. Keep large buckets short.
+                bucket.examples.truncate(3);
             }
         } else {
+            if let Some(id) = id {
+                positions.insert(id, s.buckets.len());
+            }
             s.buckets.push(Bucket {
                 value: v,
                 count: 1,
@@ -123,7 +146,16 @@ mod tests {
         assert_eq!((s.distinct, s.min, s.max), (10, Some(0.), Some(9.)));
         assert_eq!(s.buckets.len(), 2);
         assert_eq!(s.buckets[0].count, 4);
-        assert_eq!(s.buckets[0].examples, ["id", "a", "b"]);
+        assert_eq!(s.buckets[0].examples, ["id", "a", "b", "c"]);
+    }
+
+    #[test]
+    fn large_buckets_are_bounded_and_numeric_identity_is_stable() {
+        let rows = (0..2000).map(|i| ("entry", Cell::Value(if i % 2 == 0 { 0.0 } else { -0.0 })));
+        let s = summarize(rows, |n| Some(*n));
+        assert_eq!(s.distinct, 1);
+        assert_eq!(s.buckets[0].count, 2000);
+        assert_eq!(s.buckets[0].examples.len(), 3);
     }
 
     #[test]

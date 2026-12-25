@@ -77,6 +77,19 @@ pub fn all(results: impl IntoIterator<Item = Outcome>) -> Outcome {
     result
 }
 
+/// Three-valued disjunction. An empty disjunction matches no rows.
+pub fn any(results: impl IntoIterator<Item = Outcome>) -> Outcome {
+    let mut result = Outcome::Excluded;
+    for test in results {
+        match test {
+            Outcome::Match => return Outcome::Match,
+            Outcome::Unknown => result = Outcome::Unknown,
+            Outcome::Excluded => (),
+        }
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Outcome::*, Predicate::*, Scalar::*, *};
@@ -101,6 +114,10 @@ mod tests {
 
     #[test]
     fn unknowns_survive_only_when_relevant() {
+        assert_eq!(any([]), Excluded);
+        assert_eq!(any([Unknown, Excluded]), Unknown);
+        assert_eq!(any([Unknown, Match]), Match);
+        assert_eq!(any([Match, Unknown]), Match);
         assert_eq!(all([]), Match);
         assert_eq!(all([Match, Unknown]), Unknown);
         assert_eq!(all([Excluded, Unknown]), Excluded);

@@ -255,3 +255,77 @@ fn filter_conditions_are_bounded_and_typed() {
     invalid(json!([{"field":"contrast.ratio","op":"isMissing","value":1}]));
     invalid(json!(vec![json!({"field":"tag","op":"eq","value":"a"}); 9]));
 }
+
+#[test]
+fn any_of_is_grouped_with_required_conditions_and_keeps_unknowns() {
+    let c = snapshot();
+    let mut q = json!({"fields":["tag"],"mode":"brief","anyOf":[
+        {"field":"accessibility.name","op":"eq","value":"a"},
+        {"field":"contrast.ratio","op":"lt","value":4.5}
+    ]});
+    let read = |v: Value| c.read_fields(serde_json::from_value(v).unwrap()).unwrap();
+    let r = read(q.clone());
+    assert_eq!(r["items"], json!([["vote", "a", ["a"]]]));
+    assert_eq!(r["anyOf"], q["anyOf"]);
+    assert_eq!(
+        r["selection"],
+        json!({"candidates":2,"matched":1,"excluded":0,"unknown":1})
+    );
+    q["where"] = json!([{"field":"accessibility.name","op":"ne","value":"a"}]);
+    let r = read(q.clone());
+    assert_eq!(
+        r["selection"],
+        json!({"candidates":2,"matched":0,"excluded":1,"unknown":1})
+    );
+    q["anyOf"] = json!([]);
+    q["mode"] = json!("summary");
+    let r = read(q);
+    assert!(r.get("items").is_none());
+    assert_eq!(
+        r["summaries"][0]["distribution"]["buckets"][0]["examples"],
+        json!(["b"])
+    );
+    assert_eq!(r["selection"]["matched"], 1);
+    assert_eq!(r["fieldCoverage"][0]["measured"], 2);
+}
+
+#[test]
+fn large_contract_limits_and_complete_rare_buckets() {
+    let mut c = snapshot();
+    let template = c.groups[0][0].clone();
+    c.groups[0] = (0..2000)
+        .map(|i| {
+            let mut row = template.clone();
+            row["attributes"]["data-id"] = json!(format!("k{i}"));
+            row["control"]["disabled"] = json!(i < 10);
+            row
+        })
+        .collect();
+    let q = json!({"fields":["control.disabled","attributes.data-id"],"mode":"summary"});
+    let r = c.read_fields(serde_json::from_value(q).unwrap()).unwrap();
+    let buckets = &r["summaries"][0]["distribution"]["buckets"];
+    assert_eq!(buckets[0]["examples"].as_array().unwrap().len(), 10);
+    assert_eq!(buckets[1]["examples"].as_array().unwrap().len(), 3);
+    assert_eq!(r["summaries"][1]["distribution"]["distinct"], 2000);
+    c.groups[0].push(template);
+    assert!(c.validate().is_err());
+}
+
+#[test]
+fn over_limit_returns_exact_counts_and_no_misleading_prefix() {
+    let c = snapshot();
+    let mut q = json!({"fields":["tag"],"mode":"brief","maxMatches":1,"keys":["a","z","b"]});
+    let read = |q: Value| c.read_fields(serde_json::from_value(q).unwrap());
+    let r = read(q.clone()).unwrap();
+    assert_eq!(r["selection"]["matched"], 2);
+    assert_eq!(r["fieldCoverage"][0]["measured"], 2);
+    assert_eq!(r["overLimit"], true);
+    assert_eq!(r["items"], json!([]));
+    assert_eq!(r["missingKeys"], json!(["z"]));
+    q["maxMatches"] = json!(2);
+    let r = read(q.clone()).unwrap();
+    assert_eq!(r["overLimit"], false);
+    assert_eq!(r["items"].as_array().unwrap().len(), 2);
+    q["maxMatches"] = json!(0);
+    assert!(read(q).is_err());
+}

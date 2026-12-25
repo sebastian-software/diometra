@@ -1,15 +1,15 @@
 use super::{Deserialize, Value, cell, validate};
 use diometra_core::{
-    predicate::{Outcome, Predicate, Scalar, all},
+    predicate::{Outcome, Predicate, Scalar, all, any},
     statistics::Cell,
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Condition {
     field: String,
     op: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Value::is_null")]
     value: Value,
 }
 
@@ -74,8 +74,12 @@ pub(super) fn compile(conditions: &[Condition]) -> Result<Vec<(&str, Predicate<'
         .collect()
 }
 
-pub(super) fn evaluate(row: &Value, conditions: &[(&str, Predicate<'_>)]) -> Outcome {
-    all(conditions.iter().map(|(field, op)| {
+pub(super) fn evaluate(
+    row: &Value,
+    conditions: &[(&str, Predicate<'_>)],
+    alternatives: &[(&str, Predicate<'_>)],
+) -> Outcome {
+    let test = |(field, op): &(&str, Predicate<'_>)| {
         let v = match cell(row, field) {
             Cell::Value(v) => match scalar(v) {
                 Some(x) => Cell::Value(x),
@@ -95,5 +99,11 @@ pub(super) fn evaluate(row: &Value, conditions: &[(&str, Predicate<'_>)]) -> Out
             Cell::Missing => Cell::Missing,
         };
         op.evaluate(v)
-    }))
+    };
+    let required = all(conditions.iter().map(test));
+    if alternatives.is_empty() || required == Outcome::Excluded {
+        required
+    } else {
+        all([required, any(alternatives.iter().map(test))])
+    }
 }

@@ -118,6 +118,8 @@ const CONTEXT: &str = r#"(() => {
  reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,userAgent:navigator.userAgent}}
 })()"#;
 
+const MAX_ROWS: usize = 2000;
+
 impl Browser {
     pub fn contract(&mut self, plan: Plan) -> Result<Contract, String> {
         let start = self.eval(CONTEXT)?;
@@ -139,12 +141,12 @@ impl Browser {
                     .chain(&t.by)
                     .map(|name| format!("attr:{name}")),
             );
-            let mut data = self.inspect_batch(&t.selector, &fields, 50)?;
+            let mut data = self.inspect_batch(&t.selector, &fields, MAX_ROWS - total)?;
             let items = serde_json::from_value::<Vec<Value>>(data["items"].take())
                 .map_err(|e| e.to_string())?;
             total += items.len();
-            if data["truncated"] != false || total > 128 {
-                return Err("narrow contract to 50 matches per target and 128 total".into());
+            if data["truncated"] != false || total > MAX_ROWS {
+                return Err("narrow contract to 2000 matches total".into());
             }
             groups.push(items);
         }
@@ -170,7 +172,7 @@ impl Contract {
         self.plan.validate()?;
         if self.schema != "diometra.contract/1"
             || self.groups.len() != self.plan.targets.len()
-            || self.groups.iter().map(Vec::len).sum::<usize>() > 128
+            || self.groups.iter().map(Vec::len).sum::<usize>() > MAX_ROWS
             || self.environment.width == 0
             || self.environment.height == 0
             || self.environment.dpr <= 0.
@@ -178,23 +180,21 @@ impl Contract {
             return Err("invalid contract snapshot".into());
         }
         for (t, rows) in self.plan.targets.iter().zip(&self.groups) {
-            if rows.len() > 50
-                || rows.iter().any(|r| {
-                    !r["tag"].is_string()
-                        || !r["geometry"]["width"].is_number()
-                        || !r["accessibility"].is_object()
-                        || !r["visibility"]["self"].is_number()
-                        || !r["contrast"]["status"].is_string()
-                        || !r["fontSize"].is_string()
-                        || !r["control"]["focused"].is_boolean()
-                        || !r["attributes"].is_object()
-                        || t.attributes.iter().chain(&t.by).any(|name| {
-                            r["attributes"]
-                                .get(name)
-                                .is_none_or(|v| !v.is_string() && !v.is_null())
-                        })
-                })
-            {
+            if rows.iter().any(|r| {
+                !r["tag"].is_string()
+                    || !r["geometry"]["width"].is_number()
+                    || !r["accessibility"].is_object()
+                    || !r["visibility"]["self"].is_number()
+                    || !r["contrast"]["status"].is_string()
+                    || !r["fontSize"].is_string()
+                    || !r["control"]["focused"].is_boolean()
+                    || !r["attributes"].is_object()
+                    || t.attributes.iter().chain(&t.by).any(|name| {
+                        r["attributes"]
+                            .get(name)
+                            .is_none_or(|v| !v.is_string() && !v.is_null())
+                    })
+            }) {
                 return Err("incomplete contract measurement".into());
             }
         }
