@@ -5,6 +5,7 @@ import tempfile
 from chrome_mcp import m
 from contract_cases import cli
 from neon_scale import MODEL, encode, load, refine, score, trial
+from neon_scale_context import follow
 from scale_cases import TASKS, collect, oracle
 
 UNION = [dict(field="control.tabIndex", op="gt", value=0),
@@ -43,6 +44,25 @@ def simulate(path, data):
     assert changes["one"]["reply"]["selection"]["matched"] == 14
     assert changes["one"]["final"]["answer"]["keys"] == truth["keys"]
 
+    def flat(body):
+        if not bodies:
+            assert "conditions" in body["generationConfig"]["responseSchema"]["required"]
+            conditions = [dict(ENABLED, group="required")] + [dict(c, group="alternative") for c in UNION]
+            answer = dict(decision="read", keys=[], evidence="Narrow", conditions=conditions)
+            bodies.append(body)
+            return {"modelVersion": MODEL, "usageMetadata": dict(promptTokenCount=100, totalTokenCount=120),
+                    "candidates": [dict(finishReason="STOP", content={"parts": [{"text": encode(answer)}]})]}
+        return fake(body)
+
+    wide["first"]["answer"]["decision"] = "read"
+    bodies.clear()
+    result = follow(flat, path.parent, "scoped", args[3], wide)
+    assert result["blocked"]["overLimit"] and not result["blocked"]["items"]
+    assert result["reply"]["selection"]["matched"] == 14
+    assert result["reply"]["scope"][0]["commonRole"] == "button"
+    assert result["reply"]["scope"][0]["ranges"]["control.tabIndex"] == [-1, 1]
+    assert result["final"]["answer"]["keys"] == truth["keys"]
+
 
 def check(path, cid, n):
     data = load(path)
@@ -60,6 +80,10 @@ def check(path, cid, n):
         spec = dict(mode="brief", fields=fields, **conditions[kind])
         result = m.tool("contract_read", id=cid, **spec)
         assert result == cli("contract-read", path, encode(spec))
+        assert result["scope"][0]["candidates"] == n
+        assert result["scope"][0]["commonTag"] == "button"
+        if kind == "unknown":
+            assert result["scope"][0]["ranges"]["contrast.ratio"][0] >= 4.5
         expected = oracle(data, kind)
         assert sorted(row[1] for row in result["items"]) == expected["keys"]
         counts = result["selection"]

@@ -149,7 +149,12 @@ fn contract_page(args: &Value, v: &mut Value, snapshot: bool) {
         } else {
             "/items"
         };
-        vec!["/fieldCoverage".into(), data.into(), "/missingKeys".into()]
+        let mut paths = vec!["/fieldCoverage".into()];
+        if v.get("scope").is_some() {
+            paths.push("/scope".into());
+        }
+        paths.extend([data.into(), "/missingKeys".into()]);
+        paths
     } else {
         [
             "/issues",

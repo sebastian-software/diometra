@@ -215,6 +215,34 @@ pub(super) fn coverage(
     json!({"capturedFields":complete,"fieldGaps":gaps})
 }
 
+// A zero-row result still needs evidence of the population tested. Only assert
+// a common tag or AX role when every candidate has the same observed value.
+fn scope(target: &super::Target, rows: &Index, fields: &[String]) -> Value {
+    let common = |f: &str| {
+        let mut values = rows.values().map(|row| cell(row, f));
+        if let Some(Cell::Value(first)) = values.next()
+            && values.all(|v| v == Cell::Value(first))
+        {
+            Some(first)
+        } else {
+            None
+        }
+    };
+    let mut ranges = serde_json::Map::new();
+    for field in fields {
+        let mut numbers = rows.values().filter_map(|row| match cell(row, field) {
+            Cell::Value(value) => value.as_f64(),
+            _ => None,
+        });
+        if let Some(first) = numbers.next() {
+            let (min, max) = numbers.fold((first, first), |(min, max), v| (min.min(v), max.max(v)));
+            ranges.insert(field.clone(), json!([min, max]));
+        }
+    }
+    json!({"target":target.key,"selector":target.selector,"by":target.by,"candidates":rows.len(),
+        "commonTag":common("tag"),"commonRole":common("accessibility.role"),"ranges":ranges})
+}
+
 impl Contract {
     pub fn read_fields(&self, query: Query) -> Result<Value, String> {
         self.validate()?;
@@ -227,6 +255,7 @@ impl Contract {
         let predicates = filter::compile(&query.conditions)?;
         let alternatives = filter::compile(&query.alternatives)?;
         let mut summaries = vec![];
+        let mut scopes = vec![];
         let mut counts = query
             .fields
             .iter()
@@ -254,12 +283,15 @@ impl Contract {
             if query.target.as_ref().is_some_and(|k| k != &t.key) {
                 continue;
             }
-            let rows = index(t, group).map_err(|msg| format!("{}: {msg}", t.key))?;
+            let mut rows = index(t, group).map_err(|msg| format!("{}: {msg}", t.key))?;
+            if !query.keys.is_empty() {
+                rows.retain(|key, _| query.keys.iter().any(|k| k == key));
+            }
+            if query.mode == Mode::Brief {
+                scopes.push(scope(t, &rows, &query.fields));
+            }
             targets.push(&t.key);
             let candidates = rows.into_iter().filter(|(key, row)| {
-                if !query.keys.is_empty() && !query.keys.iter().any(|k| k == key) {
-                    return false;
-                }
                 missing.remove(key);
                 for (field, counts) in &mut counts {
                     counts.record(row, field);
@@ -326,6 +358,7 @@ impl Contract {
                 result.as_object_mut().unwrap().remove("items");
             } else {
                 result["schema"] = json!("diometra.contract-brief/1");
+                result["scope"] = json!(scopes);
                 result["columns"] = json!(["target", "key", "values"]);
             }
         }

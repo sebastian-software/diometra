@@ -116,7 +116,7 @@ All conditions in `where` must hold, plus at least one in a nonempty `anyOf`. Ea
 
 Set `maxMatches` between 1 and 2,000 in rows or brief mode to limit the number of records sent to the caller. When the result exceeds that number, `overLimit` is true and `items` is empty. The full counts remain available. Refine the query or raise the limit. No partial prefix is returned. A limit controls row count, not the byte size of individual values. It is independent of MCP pagination.
 
-The default mode is `rows`. Modes `summary` and `brief` echo the fixture, state, build, targets, requested keys and conditions. Brief items are tuples in the order `[target, key, values]`. Use `fields` to interpret values. Assemble every page using the original arguments plus offset. Pass the requirement and the complete brief result to a fresh continuation only when they suffice. Retain any relevant prior evidence, including previous build data for preservation checks. The host decides what to send to its model. Diometra cannot remove history already held by an MCP client.
+The default mode is `rows`. Modes `summary` and `brief` echo the fixture, state, build, targets, requested keys and conditions. Brief mode includes a scope per target with selector, key attribute and the number of candidates before predicates. A common tag or accessibility role is present only if all candidates agree. Numeric ranges cover the measured candidates for each requested field. Consult field coverage for missing values. Brief items are tuples in the order `[target, key, values]`. Use `fields` to interpret values. Assemble every page using the original arguments plus offset. Pass the requirement and the complete brief result to a fresh continuation only when they suffice. Retain any relevant prior evidence, including previous build data for preservation checks. The host decides what to send to its model. Diometra cannot remove history already held by an MCP client.
 
 ## Interpret the results
 
@@ -183,3 +183,13 @@ The model receives the requirement and a Rust summary of preselected fields. It 
 
 
 To test recovery separately, repeat the same command with `--run --guard 64` and the same output directory. Original requests are replayed by digest. For each oversized scale read, the runner requests a bounded response, sends the task and counts to the model for one refinement, and asks for a decision only if the new query fits. This adds at most two calls per oversized read. Inspect `guard-64.json` separately. The original paired results and interview remain unchanged.
+
+### Follow up with scope and a row budget
+
+The first comparison omits the scope array to reproduce a minimal continuation. To evaluate the current brief reply against those same first turns, use the directory produced above and the same optional dense input.
+
+\`\`\`sh
+python3 -B tools/neon_scale_context.py --out target/scale-neon
+\`\`\`
+
+Add \`--run\` for the paid trial. A scoped continuation uses the original question, pre-filter range and target context and the response. When the initial query would return more than 64 rows, it receives only counts and scope. The model gets one retry using a flat list of conditions. Each carries an explicit group that maps to \`where\` or \`anyOf\`. The adapter does not invent conditions. A second oversized request remains unresolved. The maximum is two calls per original read plus an interview. Direct decisions remain unchanged. This tests the combined context and retry strategy. It cannot attribute a result to the scope data or schema change in isolation.

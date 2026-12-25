@@ -320,6 +320,9 @@ fn over_limit_returns_exact_counts_and_no_misleading_prefix() {
     assert_eq!(r["selection"]["matched"], 2);
     assert_eq!(r["fieldCoverage"][0]["measured"], 2);
     assert_eq!(r["overLimit"], true);
+    assert_eq!(r["scope"][0]["commonTag"], "a");
+    assert_eq!(r["scope"][0]["commonRole"], "link");
+    assert_eq!(r["scope"][0]["candidates"], 2);
     assert_eq!(r["items"], json!([]));
     assert_eq!(r["missingKeys"], json!(["z"]));
     q["maxMatches"] = json!(2);

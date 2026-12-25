@@ -66,8 +66,8 @@ def datasets(folder, dense=None):
     return pairs
 
 
-def request(ask, path, instruction, messages, fields=None):
-    form = schema(fields)
+def request(ask, path, instruction, messages, fields=None, *, form=None):
+    form = form or schema(fields)
     body = dict(systemInstruction=dict(parts=[dict(text=instruction)]), contents=messages,
                 generationConfig=dict(temperature=0, seed=42, maxOutputTokens=32768,
                                       thinkingConfig=dict(thinkingLevel="MEDIUM"),
@@ -121,6 +121,8 @@ def trial(ask, out, guide, name, case, cap):
             if e.returncode != 2:
                 raise
             reply = dict(error="Invalid condition", request=spec)
+        # Reproduce the original minimal variant. The scoped follow-up is tested separately.
+        reply.pop("scope", None)
         result["reply"] = reply
         history = messages + [message("model", encode(answer)), message("user", encode(reply))]
         compact = [message("user", task_text+encode(reply))]
@@ -165,7 +167,9 @@ def refine(ask, out, pairs, rows, limit):
         def bounded(a):
             spec = dict(mode="brief", fields=fields, where=a.get("where", []),
                         anyOf=a.get("anyOf", []), maxMatches=limit)
-            return cli("contract-read", path, encode(spec))
+            result = cli("contract-read", path, encode(spec))
+            result.pop("scope", None)
+            return result
 
         original = bounded(row["first"]["answer"])
         assert original["overLimit"] and not original["items"]
