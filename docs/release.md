@@ -36,7 +36,7 @@ mkdir -p .agents/skills
 tar -xzf diometra-skill.tar.gz -C .agents/skills
 ```
 
-The same instructions are available through `diometra skill`. The binary does not write agent configuration or install skills. You can use the CLI directly, enable its MCP tools, or combine either with a separate web review skill.
+The same instructions are available through `diometra skill`. For a known requirement on a frozen contract, use `diometra skill contract` or the packaged `diometra/references/contract.md`. The binary does not write agent configuration or install skills. You can use the CLI directly, enable its MCP tools, or combine either with a separate web review skill.
 
 ## Prepare a release
 

@@ -332,3 +332,60 @@ fn over_limit_returns_exact_counts_and_no_misleading_prefix() {
     q["maxMatches"] = json!(0);
     assert!(read(q).is_err());
 }
+
+#[test]
+fn selection_and_keys_retain_target_and_unknown_identity() {
+    let mut c = snapshot();
+    let mut t = serde_json::to_value(&c.plan.targets[0]).unwrap();
+    t["key"] = json!("other");
+    c.plan.targets.push(serde_json::from_value(t).unwrap());
+    c.groups.push(c.groups[0].clone());
+    c.groups[1][1]["tag"] = json!("button");
+    c.groups[1][1]["accessibility"]["role"] = json!("button");
+    let read = |q: Value| c.read_fields(serde_json::from_value(q).unwrap());
+    let mut q = json!({"mode":"selection","fields":["control.tabIndex"],"keys":["a","b","absent"],
+        "anyOf":[{"field":"accessibility.name","op":"eq","value":"a"},
+                 {"field":"control.tabIndex","op":"gt","value":0}]});
+    let r = read(q.clone()).unwrap();
+    assert!(r.get("items").is_none());
+    assert_eq!(r["missingKeys"], json!(["absent"]));
+    assert_eq!(
+        r["selection"],
+        json!({"candidates":4,"matched":2,"excluded":0,"unknown":2})
+    );
+    for scope in r["scope"].as_array().unwrap() {
+        assert_eq!(scope["matched"], 1);
+        assert_eq!(scope["unknown"], 1);
+        assert_eq!(scope["exampleKeys"], json!(["a"]));
+        assert_eq!(scope["unknownExampleKeys"], json!(["b"]));
+    }
+    assert!(r["scope"][0].get("tagCounts").is_none());
+    assert_eq!(r["scope"][1]["tagCounts"], json!({"a":1,"button":1}));
+    assert_eq!(r["scope"][1]["roleCounts"], json!({"link":1,"button":1}));
+    q["maxMatches"] = json!(5);
+    assert!(read(q.clone()).is_err());
+    q["mode"] = json!("keys");
+    assert!(read(q.clone()).is_err());
+    q.as_object_mut().unwrap().remove("maxMatches");
+    let exported = read(q.clone()).unwrap();
+    assert_eq!(exported["items"], json!([["vote", "a"], ["other", "a"]]));
+    assert_eq!(exported["selection"], r["selection"]);
+    assert_eq!(exported["fieldCoverage"], r["fieldCoverage"]);
+    q["target"] = json!("other");
+    assert_eq!(read(q).unwrap()["items"], json!([["other", "a"]]));
+}
+
+#[test]
+fn singleton_without_key_and_empty_selection() {
+    let mut c = snapshot();
+    c.groups[0].truncate(1);
+    c.plan.targets[0].by = None;
+    let read = |q: Value| c.read_fields(serde_json::from_value(q).unwrap()).unwrap();
+    let mut q = json!({"mode":"keys","fields":["tag"]});
+    assert_eq!(read(q.clone())["items"], json!([["vote", null]]));
+    q["mode"] = json!("selection");
+    q["where"] = json!([{"field":"tag","op":"eq","value":"button"}]);
+    let r = read(q);
+    assert_eq!(r["scope"][0]["excluded"], 1);
+    assert_eq!(r["scope"][0]["exampleKeys"], json!([]));
+}

@@ -44,6 +44,8 @@ enum Mode {
     Rows,
     Summary,
     Brief,
+    Selection,
+    Keys,
 }
 
 #[derive(Deserialize)]
@@ -243,12 +245,32 @@ fn scope(target: &super::Target, rows: &Index, fields: &[String]) -> Value {
         "commonTag":common("tag"),"commonRole":common("accessibility.role"),"ranges":ranges})
 }
 
+// Keep mixed selections interpretable even when their predicates return no rows.
+// Only report complete, low-cardinality histograms of observed string values.
+fn categories<'a>(
+    rows: &Index<'a>,
+    field: &str,
+) -> Option<std::collections::BTreeMap<&'a str, usize>> {
+    let mut counts = std::collections::BTreeMap::new();
+    for row in rows.values() {
+        let Cell::Value(Value::String(name)) = cell(row, field) else {
+            return None;
+        };
+        *counts.entry(name.as_str()).or_default() += 1;
+        if counts.len() > 6 {
+            return None;
+        }
+    }
+    (counts.len() > 1).then_some(counts)
+}
+
 impl Contract {
     pub fn read_fields(&self, query: Query) -> Result<Value, String> {
         self.validate()?;
         validate(&query.fields)?;
         if let Some(limit) = query.max_matches
-            && (query.mode == Mode::Summary || !(1..=super::MAX_ROWS).contains(&limit))
+            && (!matches!(query.mode, Mode::Rows | Mode::Brief)
+                || !(1..=super::MAX_ROWS).contains(&limit))
         {
             return Err("maxMatches requires rows or brief mode and a limit of 1..2000".into());
         }
@@ -287,10 +309,23 @@ impl Contract {
             if !query.keys.is_empty() {
                 rows.retain(|key, _| query.keys.iter().any(|k| k == key));
             }
-            if query.mode == Mode::Brief {
-                scopes.push(scope(t, &rows, &query.fields));
+            if matches!(query.mode, Mode::Brief | Mode::Selection) {
+                let mut population = scope(t, &rows, &query.fields);
+                if query.mode == Mode::Selection {
+                    for (field, name) in
+                        [("tag", "tagCounts"), ("accessibility.role", "roleCounts")]
+                    {
+                        if let Some(counts) = categories(&rows, field) {
+                            population[name] = json!(counts);
+                        }
+                    }
+                }
+                scopes.push(population);
             }
             targets.push(&t.key);
+            let start = (matched, excluded, unknown);
+            let mut examples = Vec::new();
+            let mut gaps = Vec::new();
             let candidates = rows.into_iter().filter(|(key, row)| {
                 missing.remove(key);
                 for (field, counts) in &mut counts {
@@ -299,14 +334,37 @@ impl Contract {
                 match filter::evaluate(row, &predicates, &alternatives) {
                     Outcome::Match => {
                         matched += 1;
+                        if query.mode == Mode::Selection && examples.len() < 3 {
+                            examples.push(t.by.as_ref().map(|_| *key));
+                        }
                         // Continue counting through the whole selection even after the cap.
                         return query.max_matches.is_none_or(|limit| matched <= limit);
                     }
                     Outcome::Excluded => excluded += 1,
-                    Outcome::Unknown => unknown += 1,
+                    Outcome::Unknown => {
+                        unknown += 1;
+                        if query.mode == Mode::Selection && gaps.len() < 3 {
+                            gaps.push(t.by.as_ref().map(|_| *key));
+                        }
+                    }
                 }
                 false
             });
+            // Consume the whole iterator even when no individual rows leave the process.
+            if query.mode == Mode::Selection {
+                candidates.for_each(drop);
+                let scope = scopes.last_mut().unwrap();
+                scope["matched"] = json!(matched - start.0);
+                scope["excluded"] = json!(excluded - start.1);
+                scope["unknown"] = json!(unknown - start.2);
+                scope["exampleKeys"] = json!(examples);
+                scope["unknownExampleKeys"] = json!(gaps);
+                continue;
+            }
+            if query.mode == Mode::Keys {
+                items.extend(candidates.map(|(key, _)| json!([t.key, t.by.as_ref().map(|_| key)])));
+                continue;
+            }
             if query.mode == Mode::Summary {
                 let selected: Index = candidates.collect();
                 for f in &query.fields {
@@ -356,6 +414,13 @@ impl Contract {
                 result["schema"] = json!("diometra.contract-summary/1");
                 result["summaries"] = json!(summaries);
                 result.as_object_mut().unwrap().remove("items");
+            } else if query.mode == Mode::Selection {
+                result["schema"] = json!("diometra.contract-selection/1");
+                result["scope"] = json!(scopes);
+                result.as_object_mut().unwrap().remove("items");
+            } else if query.mode == Mode::Keys {
+                result["schema"] = json!("diometra.contract-keys/1");
+                result["columns"] = json!(["target", "key"]);
             } else {
                 result["schema"] = json!("diometra.contract-brief/1");
                 result["scope"] = json!(scopes);

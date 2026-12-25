@@ -79,7 +79,7 @@ For a known heading on a running session use `diometra inspect SESSION 'header h
 
 For a visual workflow use one MCP process. Take a screenshot, locate the candidates under a PNG pixel, then inspect the saved element. With `shotId` and `element`, inspection now defaults to the screenshot. To remeasure the original node in the current tab, explicitly set `"source":"live"`. The [inspection guide](docs/inspection.md) includes field combinations, review notes, replay, diffs and benchmarks.
 
-The binary ships the optional [Diometra skill](skills/diometra/SKILL.md). Run `diometra skill` to print its Markdown or use the skills/diometra directory with a skill manager. Installation and browser connections are separate. No styling rules or external configuration changes are included.
+The binary ships the optional [Diometra skill](skills/diometra/SKILL.md). Run `diometra skill` to print its Markdown or use the skills/diometra directory with a skill manager. For one concrete requirement on a frozen contract, `diometra skill contract` prints the [short query guide](skills/diometra/references/contract.md). Installation and browser connections are separate. No styling rules or external configuration changes are included.
 
 ## Check rendered labels and Tab order
 

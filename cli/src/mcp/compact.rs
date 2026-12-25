@@ -144,16 +144,15 @@ fn contract_page(args: &Value, v: &mut Value, snapshot: bool) {
             .map(|i| format!("/groups/{i}"))
             .collect::<Vec<_>>()
     } else if v.get("fieldCoverage").is_some() {
-        let data = if v.get("summaries").is_some() {
-            "/summaries"
-        } else {
-            "/items"
-        };
         let mut paths = vec!["/fieldCoverage".into()];
         if v.get("scope").is_some() {
             paths.push("/scope".into());
         }
-        paths.extend([data.into(), "/missingKeys".into()]);
+        for path in ["/summaries", "/items", "/missingKeys"] {
+            if v.pointer(path).is_some() {
+                paths.push(path.into());
+            }
+        }
         paths
     } else {
         [

@@ -118,6 +118,22 @@ Set `maxMatches` between 1 and 2,000 in rows or brief mode to limit the number o
 
 The default mode is `rows`. Modes `summary` and `brief` echo the fixture, state, build, targets, requested keys and conditions. Brief mode includes a scope per target with selector, key attribute and the number of candidates before predicates. A common tag or accessibility role is present only if all candidates agree. Numeric ranges cover the measured candidates for each requested field. Consult field coverage for missing values. Brief items are tuples in the order `[target, key, values]`. Use `fields` to interpret values. Assemble every page using the original arguments plus offset. Pass the requirement and the complete brief result to a fresh continuation only when they suffice. Retain any relevant prior evidence, including previous build data for preservation checks. The host decides what to send to its model. Diometra cannot remove history already held by an MCP client.
 
+### Check a known condition and export all matches
+
+Use `diometra skill contract` for the short guide. If you already know which rows matter, `selection` can skip the initial distribution. For example, count links with a nonzero tab index, then save their identifiers to a file outside the model conversation.
+
+```sh
+query='{"fields":["tag","control.tabIndex"],"where":[{"field":"tag","op":"eq","value":"a"},{"field":"control.tabIndex","op":"ne","value":0}]}'
+diometra contract-read head.json "$(printf '%s' "$query" | jq -c '.mode="selection"')"
+diometra contract-read head.json "$(printf '%s' "$query" | jq -c '.mode="keys"')" > matches.json
+```
+
+With MCP, pass the same contract ID and change only `mode`. Follow every `page.nextOffset` as `offset` on the same query. Append each paged array separately. Page totals include metadata entries. Use `selection.matched` to check the number of exported pairs.
+
+- `selection` returns no rows. Each scope includes matched, excluded and unknown counts and up to three deterministic examples each for matches and unknowns. Counts and numeric ranges for the candidate population precede predicate evaluation. Mixed tag or accessibility role counts appear only for two to six distinct, fully observed strings. Missing counts cannot prove uniformity.
+- `keys` returns every definite match as `[target,key]` in `items`. A singleton without a key attribute uses null. The same key may belong to different targets. Keep the pair together and retain the original frozen contract for follow-ups. Unknowns stay separate from matches. Both modes reject `maxMatches`.
+- A caller can retain a selection by storing the frozen file or session ID and the original query. The server creates no mutable result handles. For a genuinely large result, let the host stream the key pages to a file or another tool. A model need not copy IDs into an answer.
+
 ## Interpret the results
 
 - Check `comparable`, `issues` and `coverage` first. The fixture and state labels are supplied by the caller. The browser reports viewport, scroll position, DPR, browser identity, language and media preferences. A context mismatch suppresses the element comparison. Equal labels cannot prove equal data, fonts or timing. Measurements span multiple browser calls. The capture checks context and overflow before and after, without freezing app updates.
@@ -188,8 +204,37 @@ To test recovery separately, repeat the same command with `--run --guard 64` and
 
 The first comparison omits the scope array to reproduce a minimal continuation. To evaluate the current brief reply against those same first turns, use the directory produced above and the same optional dense input.
 
-\`\`\`sh
+```sh
 python3 -B tools/neon_scale_context.py --out target/scale-neon
-\`\`\`
+```
 
-Add \`--run\` for the paid trial. A scoped continuation uses the original question, pre-filter range and target context and the response. When the initial query would return more than 64 rows, it receives only counts and scope. The model gets one retry using a flat list of conditions. Each carries an explicit group that maps to \`where\` or \`anyOf\`. The adapter does not invent conditions. A second oversized request remains unresolved. The maximum is two calls per original read plus an interview. Direct decisions remain unchanged. This tests the combined context and retry strategy. It cannot attribute a result to the scope data or schema change in isolation.
+Add `--run` for the paid trial. A scoped continuation uses the original question, pre-filter range and target context and the response. When the initial query would return more than 64 rows, it receives only counts and scope. The model gets one retry using a flat list of conditions. Each carries an explicit group that maps to `where` or `anyOf`. The adapter does not invent conditions. A second oversized request remains unresolved. The maximum is two calls per original read plus an interview. Direct decisions remain unchanged. This tests the combined context and retry strategy. It cannot attribute a result to the scope data or schema change in isolation.
+
+## Reproduce the large-selection experiment
+
+Use the same release build and Chrome environment as the scale experiment.
+
+```sh
+python3 -B tools/check_bulk.py
+python3 -B tools/scale_cases.py
+python3 -B tools/bulk_cases.py
+python3 -B tools/neon_bulk.py short
+python3 -B tools/neon_bulk.py direct
+python3 -B tools/neon_bulk.py adaptive
+```
+
+The first command runs locally in a temporary directory, including paged MCP reads, comparison with the CLI and simulated model decisions. The next two capture synthetic pages. The last three validate recordings without network access. Add `--run` to an evaluation command to send requirements, generated evidence and short instructions to Gemini. Each variant allows up to 87 grading calls and one self-interview before retries. Repeating the command reuses saved replies only when the model and request digest agree. Use a fresh `--out` for independent runs.
+
+All three variants use the original 21 scale tasks plus eight tasks with 1,000 links and 1,000 buttons in one shuffled selection. The harness supplies the relevant field names. The model chooses predicates, including the required or alternative group of each condition. The adapter maps these groups to `where` and `anyOf`. All continuations use a fresh context. The harness grades the verdict and the exact sorted IDs against an independent check of raw records. Each fixture has a single target with unique keys.
+
+- `short` starts with distributions and a compact instruction. A model can decide immediately or request a brief read capped at 64 matches.
+- `direct` starts with the packaged short query guide, field names and task. The first call must formulate a filter. The follow-up receives a selection with exact counts, coverage and examples.
+- `adaptive` starts with distributions. It also lets the model directly export a filtered set when the initial evidence establishes a violation. Otherwise it can request a selection before deciding.
+
+After a read, each variant lets the model correct the filter once or choose an export of the exact selected set. The host resolves the export with the CLI outside the model context. It uses uncapped brief rows in the first variant and key pairs in the other two. No reference answer is used to select or repair predicates. The separate interview receives scores and traces only after grading. The experiment measures query construction and decisions given fields. It does not measure autonomous MCP tool discovery or traversal of individual pages by the model.
+
+To verify recorded exports on the mixed page through a separate live MCP session, regenerate the same fixture and follow every key page with the original predicates.
+
+```sh
+python3 -B tools/check_bulk.py --replay target/bulk-neon/short target/bulk-neon/direct target/bulk-neon/adaptive
+```
