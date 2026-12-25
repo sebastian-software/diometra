@@ -1,6 +1,12 @@
 //! Bound list replies at row boundaries. Never shorten the stored record.
 use serde_json::{Value, json};
 
+pub(super) fn report_target(row: &mut Value, args: &Value) {
+    compact_target(row);
+    row["report"] =
+        json!({"measurementId":args["measurementId"],"instrument":"targets","row":row["id"]});
+}
+
 fn compact_target(row: &mut Value) {
     if row["selector"].as_str().is_some_and(|s| s.len() > 80) {
         row.as_object_mut().unwrap().remove("selector");
@@ -25,12 +31,193 @@ fn compact_target(row: &mut Value) {
     }
 }
 
+// Small reference batches are often one row over the ordinary paging
+// threshold. Keep the requested fields intact whenever they fit. Try
+// shorter field groups only when this would avoid a round trip entirely.
+// The stored inspection and all read pages always contain the original.
+fn fit_refs(v: &mut Value) -> bool {
+    // 6.5 KiB leaves room below the review client's 6,800-character limit.
+    const LIMIT: usize = 6656;
+    if v.to_string().len() <= LIMIT {
+        return true;
+    }
+    let mut reply = v.clone();
+    reply["details"] = json!({"tool":"read","id":v["inspectionId"],"offset":0});
+    let mut fields = Vec::new();
+    for field in ["labels", "lines", "layout", "typography", "textRuns"] {
+        let mut changed = false;
+        for (i, row) in reply["data"]["items"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .enumerate()
+        {
+            if let Some(value) = row.get_mut(field) {
+                shorten(field, value);
+                changed |= *value != v["data"]["items"][i][field];
+            }
+        }
+        if changed {
+            fields.push(field);
+            reply["compactFields"] = json!(fields);
+            if reply.to_string().len() <= LIMIT {
+                *v = reply;
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn shorten(field: &str, value: &mut Value) {
+    let Some(map) = value.as_object_mut() else {
+        return;
+    };
+    match field {
+        "labels" => {
+            map.remove("target");
+            if let Some(ax) = map.get_mut("accessible").and_then(Value::as_object_mut) {
+                ax.remove("sources");
+            }
+            if let Some(items) = map.get_mut("candidates").and_then(Value::as_array_mut) {
+                for candidate in items.iter_mut().filter_map(Value::as_object_mut) {
+                    for key in ["selector", "owner", "fragments"] {
+                        candidate.remove(key);
+                    }
+                }
+            }
+        }
+        "lines" => {
+            if let Some(items) = map.get("fragments").and_then(Value::as_array)
+                && items.len() > 2
+            {
+                let count = items.len();
+                map.remove("fragments");
+                map.insert("fragmentCount".into(), json!(count));
+            }
+        }
+        "layout" => {
+            map.remove("previous");
+            map.remove("next");
+            if let Some(style) = map.get_mut("self").and_then(Value::as_object_mut) {
+                style.retain(|k, _| {
+                    matches!(
+                        k.as_str(),
+                        "display" | "float" | "position" | "margin" | "padding"
+                    )
+                });
+            }
+            if let Some(parent) = map.get_mut("parent").and_then(Value::as_object_mut)
+                && let Some(style) = parent.get_mut("style").and_then(Value::as_object_mut)
+            {
+                style.retain(|k, _| matches!(k.as_str(), "display" | "float" | "position" | "gap"));
+            }
+        }
+        "typography" => map.retain(|k, _| {
+            matches!(
+                k.as_str(),
+                "font-size" | "font-weight" | "line-height" | "letter-spacing" | "font-style"
+            )
+        }),
+        "textRuns" => {
+            if let Some(items) = map.get_mut("styles").and_then(Value::as_array_mut) {
+                for style in items.iter_mut().filter_map(Value::as_object_mut) {
+                    style.remove("fontFamily");
+                }
+            }
+        }
+        _ => unreachable!(),
+    }
+}
+
+// A contract can have several long arrays. Keep group indexes stable across pages.
+// Partial exports must never masquerade as full offline snapshots.
+fn contract_page(args: &Value, v: &mut Value, snapshot: bool) {
+    const BUDGET: usize = 5900;
+    let offset = args["offset"].as_u64().unwrap_or_default() as usize;
+    if args["full"] == true || (offset == 0 && v.to_string().len() <= BUDGET) {
+        return;
+    }
+    let paths = if snapshot {
+        v["schema"] = json!("diometra.contract-page/1");
+        (0..v["groups"].as_array().unwrap().len())
+            .map(|i| format!("/groups/{i}"))
+            .collect::<Vec<_>>()
+    } else if v.get("fieldCoverage").is_some() {
+        let mut paths = vec!["/fieldCoverage".into()];
+        if v.get("scope").is_some() {
+            paths.push("/scope".into());
+        }
+        for path in ["/summaries", "/items", "/missingKeys"] {
+            if v.pointer(path).is_some() {
+                paths.push(path.into());
+            }
+        }
+        paths
+    } else {
+        [
+            "/issues",
+            "/coverage",
+            "/summaries",
+            "/duplicateNames",
+            "/hitGaps",
+            "/changes",
+        ]
+        .into_iter()
+        .filter(|p| v.pointer(p).is_some())
+        .map(String::from)
+        .collect()
+    };
+    let mut all = vec![];
+    for path in &paths {
+        let list = v.pointer_mut(path).unwrap().as_array_mut().unwrap();
+        all.extend(list.drain(..).map(|row| (path, row)));
+    }
+    let total = all.len();
+    let mut bytes = v.to_string().len();
+    let mut returned = 0;
+    for (path, row) in all.into_iter().skip(offset) {
+        let size = row.to_string().len() + 1;
+        if returned > 0 && bytes + size > BUDGET {
+            break;
+        }
+        bytes += size;
+        v.pointer_mut(path)
+            .unwrap()
+            .as_array_mut()
+            .unwrap()
+            .push(row);
+        returned += 1;
+    }
+    let mut page =
+        json!({"offset":offset,"total":total,"returned":returned,"oversize":bytes>BUDGET});
+    if offset.saturating_add(returned) < total {
+        page["nextOffset"] = json!(offset + returned);
+        if snapshot {
+            page["id"] = args["id"].clone();
+        }
+    }
+    v["page"] = page;
+}
+
 pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
+    if matches!(name, "contract_diff" | "contract_read")
+        || (name == "read" && v["schema"] == "diometra.contract/1")
+    {
+        return contract_page(args, v, name == "read");
+    }
     let inspection = matches!(name, "inspect" | "read");
     if !inspection && !matches!(name, "attention" | "report" | "compare") {
         return;
     }
-    let path = if inspection { "/data/items" } else { "/items" };
+    let keyboard = name == "read" && v["schema"] == "diometra.tab-order/1";
+    let path = if keyboard {
+        "/steps"
+    } else if inspection {
+        "/data/items"
+    } else {
+        "/items"
+    };
     let Some(rows) = v.pointer(path).and_then(Value::as_array) else {
         return;
     };
@@ -39,18 +226,26 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
     } else {
         v["total"].as_u64().unwrap_or_default() as usize
     };
+    if name == "inspect"
+        && args["full"] != true
+        && args["refs"].is_array()
+        && (2..=10).contains(&total)
+        && fit_refs(v)
+    {
+        return;
+    }
     let offset = if name == "inspect" {
         0
     } else {
         args["offset"].as_u64().unwrap_or(0) as usize
     };
-    let id = v["inspectionId"].clone();
+    let id = v[if keyboard { "pathId" } else { "inspectionId" }].clone();
     // Count just the envelope and the rows we will actually return.
     let mut records = v.pointer_mut(path).unwrap().take();
 
     let rows = records.as_array_mut().unwrap();
-    // Measurement queries already apply their offset. Batch inspection
-    // continuations slice a copy of the complete original observation.
+    // Measurement queries already apply their offset. Batch inspections
+    // and keyboard reads slice a copy of the complete original observation.
     if inspection && offset > 0 {
         rows.drain(..offset.min(rows.len()));
     }
@@ -66,8 +261,7 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
                 if hint {
                     compact_target(&mut row["evidence"]);
                 } else {
-                    compact_target(row);
-                    row["report"] = json!({"measurementId":args["measurementId"],"instrument":"targets","row":row["id"]});
+                    report_target(row, args);
                 }
                 v["compactTargets"] = json!(true);
             }
@@ -102,6 +296,79 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keyboard_reads_page_complete_steps_without_replaying_keys() {
+        let steps: Vec<_> = (0..=32)
+            .map(|i| json!({"step":i,"selector":"step".repeat(145)}))
+            .collect();
+        let original =
+            json!({"schema":"diometra.tab-order/1","pathId":17,"steps":steps,"stop":"limit"});
+        let mut rows = Vec::new();
+        loop {
+            let mut r = original.clone();
+            page("read", &json!({"id":17,"offset":rows.len()}), &mut r);
+            assert!(r.to_string().len() < 6800);
+            rows.extend(r["steps"].as_array().unwrap().iter().cloned());
+            if r["page"]["nextOffset"].is_null() {
+                break;
+            }
+            assert_eq!(r["page"]["nextOffset"], rows.len());
+            assert_eq!(r["page"]["id"], 17);
+        }
+        assert_eq!(rows, steps);
+        let mut full = original.clone();
+        page("read", &json!({"id":17,"full":true}), &mut full);
+        assert_eq!(full, original);
+    }
+
+    #[test]
+    fn small_ref_batches_keep_css_and_link_back_to_exact_rows() {
+        let refs: Vec<_> = (0..6).map(|i| format!("s3e{i}")).collect();
+        let args = json!({"refs":refs,"fields":["typography","css:font-family","geometry"]});
+        let rows: Vec<_> = refs
+            .iter()
+            .map(|r| {
+                json!({"ref":r,"geometry":{"width":13.5},
+            "typography":{"font-size":"14px","font-family":"woff,".repeat(110)},
+            "css":{"font-family":"woff,".repeat(110)},"unavailable":[] })
+            })
+            .collect();
+        let original = json!({"inspectionId":42,"data":{"items":rows}});
+        let mut reply = original.clone();
+        page("inspect", &args, &mut reply);
+        assert_eq!(reply["compactFields"], json!(["typography"]));
+        assert_eq!(reply["details"], json!({"id":42,"tool":"read","offset":0}));
+        assert!(reply.get("page").is_none());
+        for (i, row) in rows.iter().enumerate() {
+            let item = &reply["data"]["items"][i];
+            for key in ["ref", "geometry", "css", "unavailable"] {
+                assert_eq!(item[key], row[key]);
+            }
+            assert_eq!(item["typography"]["font-size"], "14px");
+        }
+
+        for (tool, args) in [
+            ("read", reply["details"].clone()),
+            ("inspect", json!({"refs":refs,"full":true})),
+        ] {
+            let mut detailed = original.clone();
+            page(tool, &args, &mut detailed);
+            assert!(detailed.get("compactFields").is_none());
+            assert_eq!(detailed["data"]["items"][0], rows[0]);
+        }
+    }
+
+    #[test]
+    fn unsuitable_projection_keeps_full_paginated_rows() {
+        let row = json!({"ref":"s2e7","lines":{"fragments":[1,2,3]},
+            "accessibility":{"name":"x".repeat(1500)}});
+        let mut batch = json!({"inspectionId":2,"data":{"items":vec![row.clone();5]}});
+        page("inspect", &json!({"refs":vec!["s2e7";5]}), &mut batch);
+        assert!(batch.get("compactFields").is_none() && batch.get("details").is_none());
+        assert_eq!(batch["page"]["tool"], "read");
+        assert_eq!(batch["data"]["items"][0], row);
+    }
+
     #[test]
     fn replay_does_not_skip_or_split_a_row() {
         let rows: Vec<_> = (0..12)

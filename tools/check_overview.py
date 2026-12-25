@@ -213,8 +213,8 @@ def review_profile():
             first, = passive["views"]
             assert first["viewport"]["width"] == 900
             assert passive["keyboard"]["coverage"] == "not-run" and "responsive" not in passive
-            assert first["fields"]["omitted"] == first["fields"]["candidates"] - 2
-            assert len(first["fields"]["items"]) == 2
+            assert first["fields"]["omitted"] == first["fields"]["candidates"] - 3
+            assert len(first["fields"]["items"]) == 3
             assert m.tool("inspect", selector="h1", fields=["css:font-size"])["data"]["css"]["font-size"] == "32px"
         with session(page.as_uri(), width=900, review="--review=responsive-keyboard"):
             result = m.tool("page_review")
@@ -606,12 +606,32 @@ def document_evidence():
             assert evidence["data"]["accessibility"]["name"] == "Notice"
             assert evidence["data"]["css"]["z-index"] == "4"
             original = m.tool("read", id=mobile["shotId"])["png"]
+            query = dict(measurementId=mobile["measurementId"], row=info["row"],
+                         source="live", fields=["geometry", "accessibility", "labels"])
+            now = m.tool("inspect", **query)
+            assert not now["matchesShotViewport"] and now["viewport"]["width"] == 900
+            assert now["data"]["geometry"]["y"] == 1800
+            assert now["data"]["labels"]["accessible"]["role"] == "searchbox"
+            replay = m.tool("inspect", atShotViewport=True, **query)
+            assert replay["matchesShotViewport"] and replay["source"] == "live"
+            assert replay["contextOf"]["row"] == info["row"]
+            assert replay["contextOf"]["shotId"] == mobile["shotId"]
+            assert replay["contextOf"]["measurementId"] == mobile["measurementId"]
+            assert replay["data"]["accessibility"]["role"] == "searchbox"
+            assert m.tool("inspect", selector="main", fields=["geometry"])["viewport"] == now["viewport"]
+            for invalid in [dict(ref=hint["blockerRef"]), dict(refs=[hint["blockerRef"]]),
+                            dict(selector="main"), dict(row=-1), dict(row=999999),
+                            dict(source="snapshot"), dict(measurementId=mobile["shotId"])]:
+                m.call("inspect", expect_error=True, **{**query, **invalid})
+            for key in ["measurementId", "row", "source"]:
+                m.call("inspect", expect_error=True, **{k:v for k,v in query.items() if k != key})
             shot = m.tool("crop", **info["recapture"])
             assert shot["shotId"] != mobile["shotId"] and shot["source"] == "liveRow"
             assert shot["contextOf"]["shotId"] == mobile["shotId"] and shot["contextOf"]["row"] == info["row"]
             assert shot["clip"]["y"] > 0 and shot["documentRect"][1] == 1800
             assert struct.unpack(">II", shot["png"][16:24]) == (390, 720) and shot["dpr"] == 1
-            assert m.tool("read", id=shot["shotId"])["png"] == shot["png"]
+            assert m.tool("read", id=shot["shotId"])["png"] != shot["png"]
+            assert shot["marker"] == 1 and shot["accessibility"]["role"] == "searchbox"
             assert m.tool("read", id=mobile["shotId"])["png"] == original
             captured = m.tool("inspect", ref=shot["ref"], fields=["geometry", "accessibility"])["data"]
             assert captured["tag"] == "input" and captured["accessibility"]["role"] == "searchbox"
@@ -623,15 +643,26 @@ def document_evidence():
             assert m.tool("release", ids=ids)["released"] == ids
             for sid in ids:
                 m.call("read", id=sid, expect_error=True)
+            m.tool("release", id=mobile["shotId"])
+            m.call("inspect", **query, expect_error=True)
+            assert m.tool("read", id=replay["inspectionId"])["data"] == replay["data"]
         with session(page.as_uri(), width=900, review="--review"):
             view, = m.tool("page_review")["views"]
             field, = view["document"]["fieldBoxes"]["examples"]
             assert "recapture" not in field
+            query = dict(measurementId=view["measurementId"], row=field["row"],
+                         source="live", fields=["geometry"])
+            assert m.tool("inspect", **query)["matchesShotViewport"]
+            m.call("inspect", atShotViewport=True, expect_error=True, **query)
             m.call("crop", shotId=view["shotId"], liveRow=field["row"], expect_error=True)
+            m.tool("release", id=view["measurementId"])
+            m.call("inspect", expect_error=True, **query)
         with session(page.as_uri(), width=900, review="--review=responsive-keyboard"):
             # The Tab handler replaces the control at the exact same position.
             _, view = m.tool("page_review")["views"]
             field, = view["document"]["fieldBoxes"]["examples"]
+            m.call("inspect", measurementId=view["measurementId"], row=field["row"],
+                   source="live", fields=["geometry"], expect_error=True)
             m.call("crop", **field["recapture"], expect_error=True)
             assert m.tool("inspect", selector="main", fields=["geometry"])["viewport"]["width"] == 900
 

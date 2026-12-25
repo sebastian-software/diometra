@@ -103,6 +103,36 @@ impl Browser {
         result
     }
 
+    pub fn at_shot_viewport<T>(
+        &mut self,
+        shot: &Shot,
+        inspect: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if !shot.is_current_document(self) {
+            return Err("document changed, capture a new shot".into());
+        }
+        let v = &shot.meta["viewport"];
+        let dpr = shot.meta["dpr"].as_f64().ok_or("missing DPR")?;
+        let width = v["width"].as_u64().ok_or("missing width")? as u32;
+        let height = v["height"].as_u64().ok_or("missing height")? as u32;
+        let matches = |view: &Value| view["viewport"] == *v && view["dpr"].as_f64() == Some(dpr);
+        if matches(&self.inspection_view()?) {
+            return inspect(self);
+        }
+        self.with_viewports(|b| {
+            b.resize(width, height, dpr)?;
+            b.eval(&format!(
+                "scrollTo({{left:{},top:{},behavior:'instant'}});true",
+                v["x"], v["y"]
+            ))?;
+            b.settle()?;
+            if !shot.is_current_document(b) || !matches(&b.inspection_view()?) {
+                return Err("could not reproduce shot viewport and scroll".into());
+            }
+            inspect(b)
+        })
+    }
+
     pub(super) fn paired_view(
         &mut self,
         [w, h]: [u32; 2],
@@ -110,6 +140,7 @@ impl Browser {
         hierarchy: bool,
         targets: bool,
         screenshot: &Value,
+        repeats: bool,
     ) -> Result<(Shot, Value), String> {
         // Discard the whole pair if a font, lazy asset or responsive transition
         // moves boxes during acquisition. Never combine evidence across retries.
@@ -126,7 +157,7 @@ impl Browser {
                     && (e.starts_with("geometry changed")
                         || e.starts_with("hierarchy changed during capture"))
             };
-            let facts = match self.measure_with(scope, hierarchy, targets) {
+            let facts = match self.measure_frame(scope, hierarchy, targets, None, repeats) {
                 Err(e) if retry(&e) => continue,
                 other => other?,
             };
@@ -135,7 +166,7 @@ impl Browser {
                 other => other?,
             };
             let check = self
-                .measure_frame(scope, hierarchy, targets, Some(&shot.object))
+                .measure_frame(scope, hierarchy, targets, Some(&shot.object), repeats)
                 .and_then(|mut data| {
                     let links = data
                         .as_object_mut()
@@ -153,6 +184,7 @@ impl Browser {
                 && check.as_ref() == Ok(&facts)
             {
                 shot.meta["attempts"] = json!(attempt);
+                shot.trace_overflow(self);
                 return Ok((shot, facts));
             }
             shot.release(self);
@@ -181,6 +213,7 @@ impl Browser {
                     options.hierarchy,
                     options.targets,
                     &json!({"fullPage":options.full_page,"freezeCss":options.freeze_css}),
+                    false,
                 )?);
             }
             Ok(())

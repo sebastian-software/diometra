@@ -68,11 +68,20 @@
         if (!el.shadowRoot?.activeElement) break
         el = el.shadowRoot.activeElement
       }
-      if (!el || !el.matches(':focus')) return base
+      if (!el || !el.matches(':focus')) {
+        // document.hasFocus() can stay true when a handler removes the
+        // new focus target. An active body alone cannot prove a browser exit.
+        if (previous) {
+          base.previousNodeDetached=!previous.isConnected
+          base.activeElement=el ? {tag:el.localName,selector:path(el)} : null
+        }
+        return base
+      }
       const rect = box(el)
       seen.set(el,JSON.stringify(rect))
-      let group, modal, composite
+      let group, modal, composite, inMain=false
       for (let a = el; a; a = parent(a)) {
+        if (a.matches('main:not([role]),[role="main"]')) inMain=true
         if (!group && a.matches('section,article,form,fieldset,nav,header,footer,main,dialog,[role="group"],[role="region"],[role="tablist"]')) group = a
         if (!modal && a.matches(':modal,[role="dialog"][aria-modal="true"],[role="alertdialog"][aria-modal="true"]')) modal = a
         if (!composite && a.matches('[role="tablist"],[role="listbox"],[role="tree"],[role="grid"],[role="menu"],[role="radiogroup"]')) composite = a
@@ -85,7 +94,7 @@
         domMove = previous === el ? 'same' :
           previous.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING ? 'forward' : 'backward'
       }
-      return {...base, domMove, shotElement:elements.get(el), node:id(el), chain, selector:path(el), rect, tag:el.localName,
+      return {...base, inMain, domMove, shotElement:elements.get(el), node:id(el), chain, selector:path(el), rect, tag:el.localName,
         tabIndex:el.tabIndex, focusVisible:el.matches(':focus-visible'),
         direction:style.direction, writingMode:style.writingMode,
         group:group ? path(group) : null, modal:modal ? path(modal) : null,

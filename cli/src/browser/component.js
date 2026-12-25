@@ -7,7 +7,20 @@ function (el) {
   const lookup = id => id && root.getElementById(id)
   const rendered = node => !!(node?.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
     [...node.getClientRects()].some(r=>r.width && r.height))
-  const panel = node => node ? {tag:node.localName,role:attr(node,'role'),rendered:rendered(node)} : null
+  const panel = node => {
+    if (!node) return null
+    const info={tag:node.localName,role:attr(node,'role'),rendered:rendered(node)}
+    if (!info.rendered) return info
+    const r=node.getBoundingClientRect()
+    info.rect=[r.x,r.y,r.width,r.height]
+    info.outsideViewport=r.left<0 || r.top<0 || r.right>innerWidth || r.bottom>innerHeight
+    info.focusWithin=node.matches(':focus-within')
+    info.modal=node.matches(':modal')
+    info.scrollOverflow=[Math.max(0,node.scrollWidth-node.clientWidth),Math.max(0,node.scrollHeight-node.clientHeight)]
+    const hit=node.getRootNode().elementFromPoint(r.x+r.width/2,r.y+r.height/2)
+    info.centerHit=hit ? node.contains(hit) : null
+    return info
+  }
   const details = el.localName === 'summary' && el.parentElement?.localName === 'details' && el.parentElement
   if (details && details.querySelector(':scope > summary') === el)
     return {kind:'disclosure',expanded:details.open}

@@ -13,6 +13,9 @@ files["content.js"] = ("(() => {\n" + inspector.capture() + "\n" + Path("extensi
 files["NOTICE.txt"] = Path("LICENSES/impeccable.txt").read_bytes()
 
 
+for name in ("LICENSE", "LICENSE-APACHE", "LICENSE-MIT"):
+    files[name] = Path(name).read_bytes()
+
 for size in [16, 48, 128]:
     files[f"icon{size}.png"] = Path("brand", f"icon{size}.png").read_bytes()
 with zipfile.ZipFile("target/diometra-extension.zip", "w", zipfile.ZIP_DEFLATED) as archive:

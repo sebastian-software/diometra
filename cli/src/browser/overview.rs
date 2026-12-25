@@ -48,7 +48,7 @@ pub struct Overview {
     pub document_groups: Value,
 }
 
-fn short(value: &Value) -> Value {
+pub(super) fn short(value: &Value) -> Value {
     match value.as_str() {
         Some(s) if s.chars().count() > 80 => {
             json!(format!("{}…", s.chars().take(80).collect::<String>()))
@@ -67,7 +67,14 @@ fn layout(m: &Measurement) -> Answer {
         let f = &row["facts"];
         let facts = match item["topic"].as_str() {
             Some("rhythm") => {
-                json!({"beforeGroup":f["beforeGroup"],"beforeContentGap":f["beforeContentGap"],"headingBottomRule":f["headingBottomRule"],"headingToBody":f["headingToBody"],"relation":f["relation"]})
+                let mut facts = json!({"beforeGroup":f["beforeGroup"],"beforeContentGap":f["beforeContentGap"],"headingBottomRule":f["headingBottomRule"],"headingToBody":f["headingToBody"],"relation":f["relation"]});
+                for key in ["following", "inlineAction"] {
+                    if f[key]["tag"].is_string() {
+                        facts[key] =
+                            json!({"tag":short(&f[key]["tag"]), "inline":f[key]["inline"]});
+                    }
+                }
+                facts
             }
             Some("wrapping") => {
                 json!({"lines":f["lines"],"fontSize":f["fontSize"],"width":f["width"]})
@@ -106,8 +113,21 @@ pub fn keyboard(path: &Value) -> Value {
             "focusVisible":s["focusVisible"],"element":s["shotElement"]})
         })
         .collect();
-    json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
-        "stops":stops,"attention":path["attention"]})
+    let reason = path["reason"]
+        .as_str()
+        .or_else(|| path["error"].as_str())
+        .map(|s| s.chars().take(160).collect::<String>());
+    let mut result = json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
+        "stops":stops,"attention":path["attention"],"isolation":path["isolation"],"reason":reason});
+    if matches!(
+        path["stop"].as_str(),
+        Some("focus-unobserved" | "focus-left-document")
+    ) && let Some(last) = path["steps"].as_array().and_then(|s| s.last())
+    {
+        result["lastSample"] = json!({"documentFocused":last["documentFocused"],
+            "activeElement":last["activeElement"],"previousNodeDetached":last["previousNodeDetached"]});
+    }
+    result
 }
 
 pub fn link_stops(keyboard: &mut Value, sid: u64) {
@@ -148,6 +168,16 @@ impl Browser {
                         .as_array()
                         .and_then(|list| list.iter().find(|c| c["kind"] == "label"))
                     {
+                        if matches!(
+                            field["labelComparison"].as_str(),
+                            Some("mismatch" | "unknown")
+                        ) && let Some(parts) = label["segments"].as_array()
+                        {
+                            field["segments"]=json!(parts.iter().take(6).map(|p|json!({"text":short(&p["text"]),"visibility":p["visibility"]})).collect::<Vec<_>>());
+                            if parts.len() > 6 {
+                                field["segmentsOmitted"] = json!(parts.len() - 6);
+                            }
+                        }
                         field["associatedLabel"] =
                             json!({"text":short(&label["text"]),"visibility":label["visibility"]});
                     }
@@ -160,8 +190,9 @@ impl Browser {
     }
 
     fn overview_at(&mut self, opts: &Options, size: [u32; 2]) -> Result<Overview, String> {
-        let (mut shot, raw) = self.paired_view(size, ":root", opts.hierarchy, true,
-            &json!({"freezeCss":["position","z-index","display","float","overflow","clip-path","background-color"]}))?;
+        let (mut shot, mut raw) = self.paired_view(size, ":root", opts.hierarchy, true,
+            &json!({"freezeCss":["position","z-index","display","float","overflow","clip-path","background-color","padding","margin"]}),true)?;
+        let repeats = super::families::summarize(&mut raw, &shot);
         let prepare = || -> Result<_, String> {
             let measurement = Measurement::decode(raw)?;
             let hints = layout(&measurement)?;
@@ -186,22 +217,65 @@ impl Browser {
             }
         };
         shot.freeze_blockers(self);
-        let (document, mut document_groups) = self
-            .document_summary(&mut shot)
-            .unwrap_or_else(|_| (json!({"status":"unavailable"}), Value::Null));
-        digest["document"] = document;
+        let mut document_groups = json!({});
         self.discover(&shot, &mut document_groups);
-        digest["fields"] = self.field_overview(&shot, if opts.compact { 2 } else { 6 });
+        repeats.attach(&mut digest, &mut document_groups);
+        let styles = shot.style_outliers();
+        if styles["observed"] != 0 {
+            digest["styleOutliers"] = styles["observed"].clone();
+        }
+        document_groups["styleOutliers"] = styles;
+        digest["document"] = self
+            .document_summary(&mut shot, &mut document_groups)
+            .unwrap_or_else(|_| json!({"status":"unavailable"}));
+        for item in document_groups["unnamedControls"]["items"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(r) = item["row"]
+                .as_u64()
+                .and_then(|id| measurement.row_reference(id as usize))
+            {
+                item["selector"] = r["selector"].clone();
+                item["rect"] = r["rect"].clone();
+            }
+        }
+        let rows: Vec<_> = digest["document"]["unnamedExamples"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|v| v["row"].clone())
+            .collect();
+        if let Ok(mut reading) =
+            self.on_array(&shot.object, include_str!("reading.js"), json!(rows))
+        {
+            for (item, ctx) in digest
+                .pointer_mut("/document/unnamedExamples")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+                .zip(reading["controls"].as_array().into_iter().flatten())
+            {
+                if let Some(obj) = ctx.as_object() {
+                    item.as_object_mut().unwrap().extend(obj.clone());
+                }
+            }
+            document_groups["prose"] = reading["prose"].take();
+            digest["reading"] = reading;
+        }
+        digest["fields"] = self.field_overview(&shot, if opts.compact { 5 } else { 6 });
         let mut path = None;
         if let Some(steps) = opts.tab_steps {
             let options = tab_order::Options {
                 steps,
                 reverse: false,
+                until_main: false,
                 attention: true,
                 annotate: false,
             };
-            match self.tab_order_for(&options, Some(&shot)) {
-                Ok((data, _)) => {
+            match self.review_tabs(&options, &shot) {
+                Ok(data) => {
                     digest["keyboard"] = keyboard(&data);
                     path = Some(data);
                 }
@@ -246,7 +320,15 @@ impl Browser {
 pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<usize> {
     digest["attempts"] = shot.meta["attempts"].clone();
     digest["overflowXPx"] = shot.meta["overflowXPx"].clone();
-    digest["presentation"] = shot.overview_evidence(sid);
+    if let Some(scan) = shot.meta.get("overflowX") {
+        digest["overflowX"] = scan.clone();
+    }
+    let reading = digest
+        .as_object_mut()
+        .unwrap()
+        .remove("reading")
+        .unwrap_or(Value::Null);
+    digest["presentation"] = shot.overview_evidence(sid, &reading);
     link_stops(&mut digest["keyboard"], sid);
     let mid = digest["measurementId"].clone();
     let mut marks = Vec::new();
@@ -300,4 +382,16 @@ pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<us
         "Blue numbers identify elements. Verify the exact ref before a finding. controlRect excludes any extra label area. Unknown labelComparison is inconclusive. For spacing use ref and peerRef. Report measured gaps. Spacing circles are guides. Hit area overlap is unknown. Check inline exceptions."
     );
     marks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_summary_keeps_capture_errors() {
+        let path =
+            json!({"stop":"capture-error","error":"focus changed while sampling","steps":[]});
+        assert_eq!(keyboard(&path)["reason"], "focus changed while sampling");
+    }
 }

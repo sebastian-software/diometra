@@ -44,7 +44,7 @@ jobs:
           cargo build --release --locked
           target/release/diometra skill | cmp - skills/diometra/SKILL.md
           mkdir -p target/skills/diometra
-          cp skills/diometra/SKILL.md target/skills/diometra/
+          cp skills/diometra/SKILL.md LICENSE LICENSE-MIT LICENSE-APACHE target/skills/diometra/
           python3 -B tools/build_extension.py
           python3 -B tools/build_site.py
           version=$(node -p "require('./inspector/package.json').version")
@@ -99,6 +99,21 @@ jobs:
       - name: Verify the review overview, passive mode and mobile Tab traversal
         timeout-minutes: 4
         run: python3 -B tools/check_overview.py
+      - name: Verify isolation, batch reads and authorized component actions
+        timeout-minutes: 3
+        run: python3 -B tools/check_isolation.py
+      - name: Verify build comparisons and masked evaluation inputs in Chrome
+        timeout-minutes: 5
+        run: python3 -B tools/check_contracts.py
+      - name: Check dense lists, selective reads and blind scoring without a model
+        timeout-minutes: 5
+        run: python3 -B tools/check_dense.py
+      - name: Verify large contract reads and paired continuations without a model
+        timeout-minutes: 3
+        run: python3 -B tools/check_scale.py
+      - name: Check selection counts and complete key exports in Chrome without a model
+        timeout-minutes: 3
+        run: python3 -B tools/check_bulk.py
       - name: Save review screenshots, measurements and comparison report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -121,7 +136,7 @@ jobs:
             target/diometra-inspector.js
             target/site/index.html
             target/site/playground/index.html
-            target/skills/diometra/SKILL.md
+            target/skills/diometra/
       - name: Package the tested site for GitHub Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.verify_published
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

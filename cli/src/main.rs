@@ -1,6 +1,7 @@
 mod browser;
 mod capture;
 mod css;
+mod diff;
 mod legacy;
 mod maps;
 mod mcp;
@@ -11,12 +12,45 @@ use serde_json::{Value, json};
 use snapshot::Snapshot;
 use std::{env, fs, process::ExitCode};
 
-const HELP: &str = "diometra skill\ndiometra inspector SESSION [close]\ndiometra views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\ndiometra attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\ndiometra tab-order SESSION STEPS [--reverse] [--annotate] [--attention]\ndiometra focus SESSION [KEY] [--attention]\ndiometra wrap-trial SESSION SELECTOR [--attention]\ndiometra measure SESSION [SCOPE] [--hierarchy] [--targets]\ndiometra report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\ndiometra inspect SESSION SELECTOR FIELD [FIELD ...]\ndiometra screenshot SESSION [SELECTOR]\ndiometra capture SESSION KEY=CSS [KEY=CSS ...]\ndiometra show FILE KEY\ndiometra relate FILE A B\ndiometra live KEY=CSS [KEY=CSS ...]\ndiometra trace FILE KEY PROPERTY\ndiometra uses FILE KEY VARIABLE\ndiometra scan SESSION\ndiometra tokens GRAPH [PREFIX]\ndiometra impact GRAPH --token [OWNER]\ndiometra mcp [SESSION]\ndiometra mcp --review[=responsive|keyboard|responsive-keyboard] [SESSION]\ndiometra mcp --snapshot FILE\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
+const HELP: &str = "diometra --version\ndiometra skill [contract]\ndiometra contract SESSION|- PLAN.json\ndiometra contract-diff BASE.json HEAD.json [FIELD ...]\ndiometra contract-read SNAPSHOT.json QUERY_JSON\ndiometra inspector SESSION [close]\ndiometra views SESSION WIDTHxHEIGHT ... [--full-page] [--dpr=N] [--hierarchy] [--targets] [--scope=CSS]\ndiometra attention FILE [rhythm|wrapping|focus|hierarchy|targets ...]\ndiometra tab-order SESSION STEPS [--until-main] [--reverse] [--annotate] [--attention]\ndiometra focus SESSION [KEY] [--attention]\ndiometra wrap-trial SESSION SELECTOR [--attention]\ndiometra measure SESSION [SCOPE] [--hierarchy] [--targets]\ndiometra report FILE [INSTRUMENT [GROUP [OFFSET [LIMIT]]]]\ndiometra inspect SESSION SELECTOR FIELD [FIELD ...]\ndiometra screenshot SESSION [SELECTOR]\ndiometra capture SESSION KEY=CSS [KEY=CSS ...]\ndiometra show FILE KEY\ndiometra relate FILE A B\ndiometra live KEY=CSS [KEY=CSS ...]\ndiometra trace FILE KEY PROPERTY\ndiometra uses FILE KEY VARIABLE\ndiometra scan SESSION\ndiometra tokens GRAPH [PREFIX]\ndiometra impact GRAPH --token [OWNER]\ndiometra mcp [SESSION]\ndiometra mcp --review[=responsive|keyboard|responsive-keyboard|interactive] [SESSION]\ndiometra mcp --snapshot FILE\nMeasurement results are JSON. Use a dedicated agent-browser session for capture.";
 type Error = (u8, String);
 
 fn execute(args: &[String]) -> Result<Value, Error> {
     let bad = |msg: String| (2, msg);
+    let load_contract = |path: &str| {
+        serde_json::from_slice::<browser::contract::Contract>(
+            &fs::read(path).map_err(|e| (1, e.to_string()))?,
+        )
+        .map_err(|e| bad(e.to_string()))
+    };
     match args {
+        [cmd, session, path] if cmd == "contract" => {
+            let plan = browser::contract::Plan::parse(
+                serde_json::from_slice(&fs::read(path).map_err(|e| (1, e.to_string()))?)
+                    .map_err(|e| bad(e.to_string()))?,
+            )
+            .map_err(bad)?;
+            let browser = if session == "-" {
+                browser::Browser::attach()
+            } else {
+                browser::Browser::for_session(session)
+            };
+            browser
+                .and_then(|mut b| b.contract(plan))
+                .map(|c| json!(c))
+                .map_err(|e| (1, e))
+        }
+        [cmd, base, head, fields @ ..] if cmd == "contract-diff" => {
+            let (a, b) = (load_contract(base)?, load_contract(head)?);
+            if fields.is_empty() {
+                browser::contract::compare(&a, &b).map_err(bad)
+            } else {
+                browser::contract::compare_fields(&a, &b, Some(fields)).map_err(bad)
+            }
+        }
+        [cmd, file, query] if cmd == "contract-read" => load_contract(file)?
+            .read_fields(serde_json::from_str(query).map_err(|e| bad(e.to_string()))?)
+            .map_err(bad),
         [cmd, session, rest @ ..]
             if cmd == "inspector" && (rest.is_empty() || rest == ["close"]) =>
         {
@@ -72,6 +106,7 @@ fn execute(args: &[String]) -> Result<Value, Error> {
             };
             for flag in flags {
                 match flag.as_str() {
+                    "--until-main" => opts.until_main = true,
                     "--reverse" => opts.reverse = true,
                     "--annotate" => opts.annotate = true,
                     "--attention" => opts.attention = true,
@@ -280,6 +315,17 @@ fn main() -> ExitCode {
             }
             _ => {}
         }
+    }
+    if args == ["--version"] {
+        println!("diometra {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+    if args == ["skill", "contract"] {
+        print!(
+            "{}",
+            include_str!("../../skills/diometra/references/contract.md")
+        );
+        return ExitCode::SUCCESS;
     }
     if args == ["skill"] {
         print!("{}", include_str!("../../skills/diometra/SKILL.md"));

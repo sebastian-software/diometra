@@ -4,6 +4,10 @@
 
 Diometra is a Rust CLI and MCP server for frontend teams and coding agents. Compare what people see with the headings Chrome exposes, the names it gives form controls and the path the Tab key takes. When a layout looks wrong, trace the rendered values back to CSS.
 
+[Try a native build or install the skill separately](docs/release.md). The CLI works on its own. In a review, let the agent use Diometra for browser evidence and apply the project's design and accessibility guidance when it interprets the results.
+
+[Compare two builds](docs/contracts.md) to check which controls, names, focus states and form hooks changed after an edit. [Read selected fields](docs/contracts.md#check-an-absolute-requirement) to find unchanged problems, such as a single low-contrast link in an otherwise improved list. [Filter by several fields](docs/contracts.md#find-rows-that-meet-several-conditions) to check which enabled controls have a negative tab index. Use [summary and brief reads](docs/contracts.md#read-large-lists-with-a-bounded-context) for lists of up to 2,000 mounted controls.
+
 ## Start with a screenshot
 
 [See a review of Diometra’s own homepage](https://diometra.dev/#review). A section label looked clickable. The agent compared its styling with a real link, measured the offset from its heading and checked the same area again after the edit.
@@ -14,6 +18,8 @@ With Git, stable Rust, Chrome and agent-browser installed, run these commands fr
 cargo install --locked --path cli
 agent-browser --session demo --engine chrome --headed open http://localhost:3000
 ```
+
+[Compare component states](docs/overview.md#exercise-a-known-trigger) in an explicitly authorized test tab with `diometra mcp --review=interactive demo`. Choose a recorded trigger for a click or hover. For responsive reviews, [run keyboard checks separately](docs/overview.md#keep-keyboard-input-separate) to preserve focus and responsive state.
 
 For a page review, set your agent’s stdio MCP command to `diometra` and its arguments to `["mcp", "--review", "demo"]`. Ask the agent to review the page. [The review profile](docs/overview.md) includes state observations and optional breakpoint comparisons. Start with `page_review {}` for a marked screenshot and measured hints. Pass a returned `ref` to `crop` for a close-up or to `inspect` for the exact element.
 
@@ -73,7 +79,7 @@ For a known heading on a running session use `diometra inspect SESSION 'header h
 
 For a visual workflow use one MCP process. Take a screenshot, locate the candidates under a PNG pixel, then inspect the saved element. With `shotId` and `element`, inspection now defaults to the screenshot. To remeasure the original node in the current tab, explicitly set `"source":"live"`. The [inspection guide](docs/inspection.md) includes field combinations, review notes, replay, diffs and benchmarks.
 
-The binary ships the optional [Diometra skill](skills/diometra/SKILL.md). Run `diometra skill` to print its Markdown or use the skills/diometra directory with a skill manager. Installation and browser connections are separate. No styling rules or external configuration changes are included.
+The binary ships the optional [Diometra skill](skills/diometra/SKILL.md). Run `diometra skill` to print its Markdown or use the skills/diometra directory with a skill manager. For one concrete requirement on a frozen contract, `diometra skill contract` prints the [short query guide](skills/diometra/references/contract.md). Installation and browser connections are separate. No styling rules or external configuration changes are included.
 
 ## Check rendered labels and Tab order
 
@@ -85,6 +91,8 @@ diometra tab-order demo 5 --annotate --attention > path.json
 ```
 
 ## Compare widths and keyboard states
+
+Use [boundary measurements](docs/overview.md#inspect-responsive-boundaries) to distinguish the width at which a control fits from the width at which the whole page fits. The [paragraph report](docs/overview.md#measure-paragraph-line-lengths) counts characters on rendered lines. For a known banner on a disposable test page, [compare two states](docs/overview.md#measure-an-authorized-dismissal) and trace focus into the main content.
 
 Use [responsive views and reading instruments](docs/reading.md) for section spacing, heading wraps and keyboard focus. A single MCP call to `views` returns a screenshot ID and a measurement ID for each size. Ask for optional review hints with `attention` and pass an item's crop arguments to `crop` to see the original image with context.
 
@@ -234,3 +242,7 @@ See [the extraction plan](docs/architecture.md) for what to reuse, the browser b
 ## The name
 
 Diometra combines *dioptra*, [an ancient surveying instrument](https://academic.oup.com/book/9389/chapter-abstract/156218953), with *metron*, the Greek word for measure. Follow a declaration to the screen or start with a rendered element and trace it back to its CSS.
+
+## License
+
+Choose [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for included components.

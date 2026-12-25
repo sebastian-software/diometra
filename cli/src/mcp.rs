@@ -1,7 +1,9 @@
+mod batch;
 mod compact;
 mod compare;
 mod discovery;
 mod page_review;
+mod state_review;
 pub use page_review::Review;
 mod store;
 use crate::browser::visual::{self, Target};
@@ -22,16 +24,38 @@ struct State {
     store: Store,
 }
 
+fn link_overflow(view: &mut Value) {
+    let Some(sid) = view["shotId"].as_u64() else {
+        return;
+    };
+    for path in ["/overflowX/items", "/overflowX/offscreenControls"] {
+        let Some(items) = view.pointer_mut(path).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for item in items {
+            if let Some(el) = item["element"].as_u64() {
+                item["ref"] = json!(format!("s{sid}e{el}"));
+            }
+        }
+    }
+}
+
 fn tools() -> Value {
     let string = json!({"type":"string"});
     let reference = json!({"type":"string","pattern":"^s[0-9]+e[0-9]+$","description":"Exact ref from overview, attention or locate, scoped to the stored shot."});
     let key = json!({"type":"string","description":"A key from the specified capture"});
     let rev = json!({"type":"integer","minimum":1});
     let tool = |name: &str, description: &str, mut props: Value, required: Value| {
-        if matches!(name, "report" | "attention" | "read" | "inspect") {
+        if matches!(
+            name,
+            "report" | "attention" | "read" | "inspect" | "contract_diff" | "contract_read"
+        ) {
             props["full"] = json!({"type":"boolean","description":"For exports only. Omit in reviews to avoid truncation. Follow page.nextOffset with page.tool."});
         }
-        if matches!(name, "attention" | "read" | "compare") {
+        if matches!(
+            name,
+            "attention" | "read" | "compare" | "contract_diff" | "contract_read"
+        ) {
             props["offset"] = json!({"type":"integer","minimum":0});
         }
         json!({
@@ -39,12 +63,22 @@ fn tools() -> Value {
             "inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}
         })
     };
+    let contract_fields = json!({"type":"array","minItems":1,"maxItems":16,"uniqueItems":true,"items":string,
+        "description":"Recorded fields, e.g. control.focused, control.labels, control.disabled, control.tabIndex, contrast.ratio, visibility.self, accessibility.name, geometry.width, fontSize or attributes.data-id."});
+    let conditions = json!({"type":"array","maxItems":8,"description":"All conditions must hold on the same row. Use a typed value for comparisons. Omit value for isNull, isMissing and isSkipped.",
+        "items":{"type":"object","required":["field","op"],"additionalProperties":false,
+        "properties":{"field":string,"op":{"type":"string","enum":["eq","ne","lt","lte","gt","gte","isNull","isMissing","isSkipped"]},
+        "value":{"type":["number","string","boolean"]}}}});
+    let mut alternatives = conditions.clone();
+    alternatives["description"] = json!(
+        "Also require at least one of these conditions on the same row. Omit or leave empty for no OR constraint."
+    );
     let freeze_css = json!({"type":"array","maxItems":16,"items":{"type":"string","maxLength":128,"pattern":"^[-_a-zA-Z0-9]+$"},
         "description":"Extra computed CSS names to store for every indexed element, e.g. color. Geometry and typography are automatic."});
     let coord = json!({"type":"number","minimum":0});
     let rect = json!({"type":"object","properties":{"x":coord,"y":coord,"width":{"type":"number","minimum":1},"height":{"type":"number","minimum":1}},"required":["x","y","width","height"],"additionalProperties":false});
     json!({"tools":[
-        tool("boundary","Pass a breakpoint capture object from overview or document report. Temporarily resize the authorized disposable tab to at-1 and at, return two new indexed PNGs at the top and restore. mediaChanged refers only to the listed conditions.",json!({"measurementId":rev,"at":{"type":"integer","minimum":2,"maximum":8192}}),json!(["measurementId","at"])),
+        tool("boundary","Pass a breakpoint capture object from overview or document report. Temporarily resize the authorized disposable tab to at-1 and at. Upper overflow triggers bounded clearance sampling up to 256 px wider before restoration. Returns two indexed PNGs. mediaChanged refers only to the listed conditions.",json!({"measurementId":rev,"at":{"type":"integer","minimum":2,"maximum":8192}}),json!(["measurementId","at"])),
         tool("observe","After an external state change, capture the current viewport and check the same component ref against its frozen state. Sends no events. Inspect component or use report group components to find refs.",json!({"ref":reference}),json!(["ref"])),
         tool("overview","Start a UI review with one PNG, element refs and measured hints. Set annotate=true for numbered boxes. In disposable tabs with keyboard traversal explicitly permitted, include tabSteps=5 for real Tab order. Otherwise omit tabSteps. Keys change focus and may affect the page. A size temporarily resizes a dedicated tab.",json!({
             "annotate":{"type":"boolean","description":"Mark hints and fields on a PNG copy. Read shotId for original."},
@@ -56,15 +90,18 @@ fn tools() -> Value {
         tool("crop","Frozen pixels: use ref alone, or shotId and region. Add sourcePixels offsets for locate. Only when resizing is authorized, shotId plus liveRow takes a NEW screenshot at that width, restores the viewport and returns a new shotId. Use the original measurement row number.",json!({"ref":reference,"shotId":rev,"region":rect,"liveRow":{"type":"integer","minimum":0}}),json!([])),
         tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus","hierarchy","targets"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("wrap_trial","Experiment on one heading in a disposable tab. Temporarily varies font size and max-width and restores inline style. Can trigger app observers.",json!({"selector":string,"attention":{"type":"boolean"}}),json!(["selector"])),
-        tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Read optional numbered shot IDs separately.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
+        tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. untilMain stops at the first focused node in main. Read optional numbered shot IDs separately.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"untilMain":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set targets for pointer spacing and hit samples. Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"}}),json!([])),
-        tool("report","Pass a hint's report object directly for its exact row. Otherwise list groups or page a group's evidence. Overview document groups: headings, landmarks, unnamedControls, components, breakpoints. Overview target lists prioritize viewport rows, summarize samples and link one peer. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
+        tool("report","Pass a hint's report object directly for its exact row. Use groups for several lists at once. Follow groups[name].next with report. Otherwise list groups or page a group's evidence. Overview document groups: prose (rendered characters and widths per line), headings, landmarks, unnamedControls, patterns (groups with offsets into unnamedControls), styleOutliers (indexed siblings), componentFamilies (page-wide repeated structures), componentOutliers (CSS differences across instances), components, breakpoints. Overview target lists prioritize viewport rows, summarize samples and link one peer. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"groups":{"type":"array","minItems":1,"maxItems":6,"uniqueItems":true,"items":string},"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
-        tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass chosen element with this shotId to inspect.",json!({"shotId":rev,"x":coord,"y":coord}),json!(["shotId","x","y"])),
-        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Both batch forms support live accessibility (no trace or labels). Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Contrast estimates plain sRGB text over a solid ancestor fill. Check status. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
-        tool("read","Replay a stored inspection, keyboard path or screenshot by ID without touching Chrome.",json!({"id":rev}),json!(["id"])),
+        tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass x and y for all hits or points for up to 12 coordinates with three deepest refs each.",json!({"shotId":rev,"x":coord,"y":coord,"points":{"type":"array","minItems":1,"maxItems":12,"items":{"type":"object","properties":{"x":coord,"y":coord},"required":["x","y"],"additionalProperties":false}}}),json!(["shotId"])),
+        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. For small batches compactFields flags summarized fields. Use read with details.id for original evidence. For offscreen elements use measurementId + a returned row (never guess) with source=live, without cropping. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Live batches support accessibility and labels (up to 5 elements for labels). Trace requires one target. Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Contrast estimates plain sRGB text over a solid ancestor fill. Check status. Fonts are rendered faces. lines returns text fragment boxes. labels compares scoped label text and browser name. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"measurementId":rev,"row":{"type":"integer","minimum":0},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"atShotViewport":{"type":"boolean","description":"With source=live and shot refs, a measurement row or selector + shotId, temporarily restore shot dimensions, DPR and scroll. A selector resolves fresh with unverified shot identity. May trigger responsive handlers."},"source":{"enum":["snapshot","live"],"type":"string"},"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}}}),json!(["fields"])),
+        tool("read","Replay a stored contract, inspection, keyboard path or screenshot by ID without touching Chrome. Follow page.nextOffset as offset for remaining steps.",json!({"id":rev}),json!(["id"])),
         tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. No live reads. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|typography|visibility|textRuns|component|css:[-_a-zA-Z0-9]+)$"}}}),json!(["shotId"])),
+        tool("contract","Freeze up to 2000 keyed controls in this build. Use a fixed fixture and state, one logical key per selector. For repeated controls specify by (id or a stable data-* attribute). Only request public attributes. Returns contractId for contract_diff.",json!({"fixture":string,"state":string,"build":string,"targets":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"key":string,"selector":string,"by":string,"attributes":{"type":"array","items":string,"maxItems":12}},"required":["key","selector"],"additionalProperties":false}}}),json!(["fixture","state","build","targets"])),
+        tool("contract_read","Read selected fields from a frozen contract ID. Use selection for exact counts and example keys by target. Repeat the same query in keys mode to export every matching [target,key] pair. Use joint for exact value combinations of 1..3 fields (check complete), summary for distributions or brief for values. Optional target, keys, where (AND) and anyOf (OR group) narrow the rows. Check selection.unknown and fieldCoverage before drawing conclusions. Empty keys returns all. Values follow field order. Check missingKeys and follow page.nextOffset.",json!({"id":rev,"fields":contract_fields,"where":conditions,"anyOf":alternatives,"maxMatches":{"type":"integer","minimum":1,"maximum":2000,"description":"Rows or brief only. If overLimit is true, counts are exact but items are withheld. Use keys for a genuinely large result."},"mode":{"type":"string","enum":["rows","summary","brief","selection","keys","joint"]},"target":string,"keys":{"type":"array","maxItems":128,"uniqueItems":true,"items":string}}),json!(["id","fields"])),
+        tool("contract_diff","Compare two contract IDs across reloads or builds. Pass fields to restrict changes and include per-target distributions for all rows, even unchanged ones. Check comparable, issues and target coverage (capturedFields, fieldGaps). Repeat with page.nextOffset as offset for large comparisons. No browser access.",json!({"before":rev,"after":rev,"fields":contract_fields}),json!(["before","after"])),
         tool("diff","Compare measured fields from two stored inspections.",json!({"before":rev,"after":rev}),json!(["before","after"])),
         tool("release","Free a stored inspection, keyboard path, screenshot, capture, measurement or scan. Use id or ids to free several together. IDs are never reused.",json!({"id":rev,"ids":{"type":"array","items":rev,"minItems":1,"maxItems":64,"uniqueItems":true}}),json!([])),
         tool("capture","Add a snapshot with elements (use spaces around >>> for open roots) and CSS cascade evidence. Returns a revision.",json!({"selectors":{"type":"array","items":{"type":"string"},"minItems":1,"description":"KEY=CSS entries"}}),json!(["selectors"])),
@@ -177,10 +214,11 @@ impl State {
                 let Target::Shot(object, _) = shot.reference(indices[0])? else {
                     unreachable!()
                 };
-                let original = (shot.meta["viewport"].clone(), shot.meta["dpr"].clone());
-                self.live_inspection(Some(original), |browser| {
-                    browser.inspect_refs(&object, &indices, fields)
-                })?
+                self.live_inspection(
+                    Some(&json!(sid)),
+                    args["atShotViewport"] == true,
+                    |browser| browser.inspect_refs(&object, &indices, fields),
+                )?
             }
             _ => return Err("source must be snapshot or live".into()),
         };
@@ -208,15 +246,51 @@ impl State {
             query["element"] = json!(index);
             return self.inspect(&query);
         }
+        let by_row = args.get("measurementId").is_some() || args.get("row").is_some();
+        if let Some(replay) = args.get("atShotViewport")
+            && (!replay.is_boolean()
+                || !self.review_profile.is_none_or(Review::allows_resize)
+                || args["source"] != "live"
+                || (!by_row && args.get("shotId").is_none() && args.get("refs").is_none()))
+        {
+            return Err(
+                "atShotViewport requires resize permission, source=live and shot refs, a measurement row or selector + shotId".into(),
+            );
+        }
         let fields: Vec<String> =
             serde_json::from_value(args["fields"].clone()).map_err(|_| "supply fields")?;
         visual::validate_fields(&fields)?;
+        if by_row {
+            if args["source"] != "live"
+                || ["selector", "limit", "refs", "shotId", "element", "noteId"]
+                    .iter()
+                    .any(|k| args.get(k).is_some())
+            {
+                return Err("use measurementId and row alone with source=live".into());
+            }
+            let mid = &args["measurementId"];
+            if !matches!(self.store.get(mid)?, Record::Measurement(..)) {
+                return Err("expected measurementId".into());
+            }
+            let (sid, shot) = self
+                .store
+                .paired(mid)
+                .ok_or("need the original paired screenshot")?;
+            let target = shot.row_reference(&args["row"])?;
+            let context = json!({"measurementId":mid,"row":args["row"],"shotId":sid,
+                "observedAtMs":shot.meta["observedAtMs"]});
+            let mut response = self.live_inspection(
+                Some(&json!(sid)),
+                args["atShotViewport"] == true,
+                |browser| browser.inspect(target, &fields),
+            )?;
+            response["contextOf"] = context;
+            return Ok(response);
+        }
         if (args.get("refs").is_some() || args.get("limit").is_some())
-            && fields.iter().any(|f| {
-                f.starts_with("trace:") || matches!(f.as_str(), "labels" | "labels:attention")
-            })
+            && fields.iter().any(|f| f.starts_with("trace:"))
         {
-            return Err("use one target for provenance or labels".into());
+            return Err("use one target for provenance".into());
         }
         if let Some(refs) = args.get("refs") {
             return self.inspect_refs(args, refs, &fields);
@@ -238,7 +312,6 @@ impl State {
         if limit.is_some() && args.get("selector").is_none() {
             return Err("limit needs a selector".into());
         }
-        let mut original = None;
         let target = match (
             args.get("selector"),
             args.get("shotId"),
@@ -256,43 +329,77 @@ impl State {
                     link_parent(&mut frozen["data"], id.as_u64().ok_or("invalid shotId")?);
                     return Ok(frozen);
                 }
-                original = Some((shot.meta["viewport"].clone(), shot.meta["dpr"].clone()));
                 shot.reference(index)?
             }
             _ if snapshot => return Err("snapshot requires shotId and element".into()),
+            (Some(Value::String(sel)), Some(id), None, None) if args["atShotViewport"] == true => {
+                self.store.shot(id)?;
+                Target::Selector(sel.clone())
+            }
+            (Some(_), Some(_), None, None) => {
+                return Err(
+                    "selector + shotId requires source=live and atShotViewport=true".into(),
+                );
+            }
             (Some(Value::String(sel)), None, None, None) => Target::Selector(sel.clone()),
             (None, None, None, Some(note)) => Target::Note(note.as_u64().ok_or("invalid noteId")?),
             _ => return Err("select by selector, shotId and element, or noteId".into()),
         };
-        self.live_inspection(original, |browser| match (target, limit) {
-            (Target::Selector(selector), Some(n)) => browser.inspect_many(&selector, &fields, n),
-            (target, _) => browser.inspect(target, &fields),
-        })
+        let replay = args["atShotViewport"] == true;
+        let fresh_selector = replay && matches!(&target, Target::Selector(_));
+        let mut response = self.live_inspection(args.get("shotId"), replay, |browser| {
+            match (target, limit) {
+                (Target::Selector(selector), Some(n)) => {
+                    browser.inspect_many(&selector, &fields, n)
+                }
+                (target, _) => browser.inspect(target, &fields),
+            }
+        })?;
+        if fresh_selector {
+            response["shotIdentity"] = json!("unverified");
+        }
+        Ok(response)
     }
 
     fn live_inspection(
         &mut self,
-        original: Option<(Value, Value)>,
+        sid: Option<&Value>,
+        replay: bool,
         measure: impl FnOnce(&mut Browser) -> Result<Value, String>,
     ) -> Result<Value, String> {
-        let browser = self.connect()?;
-        let mut response = browser.inspection_view()?;
-        response["observedAtMs"] = json!(visual::observed_at_ms());
-        let data = measure(browser)?;
-        if let Some((viewport, dpr)) = original {
-            let after = browser.inspection_view()?;
-            if response["viewport"] != after["viewport"] || response["dpr"] != after["dpr"] {
-                return Err("viewport changed during live inspection".into());
+        self.connect()?;
+        let browser = self.browser.as_mut().unwrap();
+        let original = sid.map(|id| self.store.shot(id)).transpose()?;
+        let inspect = |browser: &mut Browser| {
+            let mut response = browser.inspection_view()?;
+            response["observedAtMs"] = json!(visual::observed_at_ms());
+            let data = measure(browser)?;
+            if let Some(shot) = original {
+                let viewport = &shot.meta["viewport"];
+                let dpr = &shot.meta["dpr"];
+                let after = browser.inspection_view()?;
+                if response["viewport"] != after["viewport"] || response["dpr"] != after["dpr"] {
+                    return Err("viewport changed during live inspection".into());
+                }
+                response["matchesShotViewport"] = json!(
+                    *viewport == response["viewport"] && dpr.as_f64() == response["dpr"].as_f64()
+                );
+                if replay && response["matchesShotViewport"] != true {
+                    return Err("could not reproduce shot viewport".into());
+                }
+                response["shotViewport"] = viewport.clone();
+                response["shotDpr"] = dpr.clone();
             }
-            response["matchesShotViewport"] =
-                json!(viewport == response["viewport"] && dpr.as_f64() == response["dpr"].as_f64());
-            response["shotViewport"] = viewport;
-            response["shotDpr"] = dpr;
+            response["source"] = json!("live");
+            response["data"] = data;
+            response["unavailable"] = json!([]);
+            Ok(response)
+        };
+        if replay {
+            browser.at_shot_viewport(original.ok_or("missing shot")?, inspect)
+        } else {
+            inspect(browser)
         }
-        response["source"] = json!("live");
-        response["data"] = data;
-        response["unavailable"] = json!([]);
-        Ok(response)
     }
 
     fn document_report(&self, a: &Value, groups: &Value) -> Result<Value, String> {
@@ -329,7 +436,19 @@ impl State {
             .collect::<Vec<_>>();
         if let Some((sid, shot)) = self.store.paired(mid) {
             for item in &mut items {
-                if key == "breakpoints" && self.review_profile.is_none_or(Review::allows_resize) {
+                if key == "componentOutliers" {
+                    if let Some(el) = shot.row_element(&item["peerRow"]) {
+                        item["peerRef"] = json!(format!("s{sid}e{el}"));
+                    } else if self.review_profile.is_none_or(Review::allows_resize) {
+                        item["peerRecapture"] = json!({"shotId":sid,"liveRow":item["peerRow"]});
+                    }
+                }
+                if key == "styleOutliers" {
+                    item["ref"] = json!(format!("s{sid}e{}", item["element"]));
+                    item["peerRef"] = json!(format!("s{sid}e{}", item["peerElement"]));
+                } else if key == "breakpoints"
+                    && self.review_profile.is_none_or(Review::allows_resize)
+                {
                     item["capture"] = json!({"measurementId":mid,"at":item["at"]});
                 } else if let Some(el) = shot.row_element(&item["row"]) {
                     item["ref"] = json!(format!("s{sid}e{el}"));
@@ -340,7 +459,17 @@ impl State {
                 }
             }
         }
-        for k in ["complexQueries", "queriesOmitted", "kinds"] {
+        for k in [
+            "complexQueries",
+            "queriesOmitted",
+            "kinds",
+            "sampled",
+            "suggested",
+            "cssCoverage",
+            "scope",
+            "propertiesCompared",
+            "limited",
+        ] {
             if let Some(v) = group.get(k) {
                 reply[k] = v.clone();
             }
@@ -374,7 +503,8 @@ impl State {
             result.digest["keyboard"]["pathId"] = json!(self.store.insert(Record::TabOrder(path))?);
         }
         let shot = self.store.shot(&result.digest["shotId"])?;
-        if let Record::Measurement(_, groups) = self.store.get(&json!(mid))? {
+        if let Record::Measurement(m, groups) = self.store.get(&json!(mid))? {
+            discovery::target_examples(&mut result.digest, m, shot, sid);
             discovery::summarize(
                 &mut result.digest,
                 groups,
@@ -488,6 +618,12 @@ impl State {
         match name {
             "boundary" => return self.boundary(a),
             "observe" => return self.observe(a),
+            "state_review" if matches!(self.review_profile, Some(Review::Interactive)) => {
+                return self.state_review(a);
+            }
+            "exercise" if matches!(self.review_profile, Some(Review::Interactive)) => {
+                return self.exercise(a);
+            }
             "overview" => {
                 let opts = serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
                 return self.overview(opts);
@@ -562,6 +698,13 @@ impl State {
                     shot.meta["contextOf"] = json!({"shotId":a["shotId"],"measurementId":source.meta["measurementId"],
                         "row":row,"observedAtMs":source.meta["observedAtMs"]});
                     let mut reply = shot.meta.clone();
+                    let i = reply["element"].as_u64().ok_or("missing row element")? as usize;
+                    if let Ok(png) = shot.marked(&[i]) {
+                        reply["pngBase64"] = json!(png);
+                        reply["marker"] = json!(1);
+                    }
+                    reply["accessibility"] =
+                        shot.frozen(i, &["accessibility".into()])?["data"]["accessibility"].clone();
                     let sid = self.store.insert(Record::Screenshot(shot))?;
                     reply["shotId"] = json!(sid);
                     reply["ref"] = json!(format!("s{sid}e{}", reply["element"]));
@@ -693,6 +836,7 @@ impl State {
                     .insert(Record::Measurement(Box::new(m), Value::Null))?;
                 return Ok(json!({"measurementId":id,"summary":summary}));
             }
+            "report" if a.get("groups").is_some() => return self.reports(a),
             "report" => {
                 let Record::Measurement(m, groups) = self.store.get(&a["measurementId"])? else {
                     return Err("expected measurementId".into());
@@ -737,23 +881,17 @@ impl State {
                 return Ok(result);
             }
             "screenshot" => {
+                if self.review_profile.is_some() && a != &json!({"fullPage":true,"index":false}) {
+                    return Err(
+                        "review screenshots require fullPage=true and index=false only".into(),
+                    );
+                }
                 let shot = self.connect()?.screenshot(a)?;
                 let mut reply = shot.meta.clone();
                 reply["shotId"] = json!(self.store.insert(Record::Screenshot(shot))?);
                 return Ok(reply);
             }
-            "locate" => {
-                let number = |k: &str| a[k].as_f64().ok_or("expected PNG pixel coordinates");
-                let mut r = self
-                    .store
-                    .shot(&a["shotId"])?
-                    .locate(number("x")?, number("y")?)?;
-                r["shotId"] = a["shotId"].clone();
-                for hit in r["candidates"].as_array_mut().unwrap() {
-                    hit["ref"] = json!(format!("s{}e{}", a["shotId"], hit["element"]));
-                }
-                return Ok(r);
-            }
+            "locate" => return self.locate(a),
             "inspect" => {
                 let mut response = self.inspect(a)?;
                 response["query"] = a.clone();
@@ -768,6 +906,7 @@ impl State {
                         v["shotId"] = a["id"].clone();
                         Ok(v)
                     }
+                    Record::Contract(c) => Ok(json!(c)),
                     Record::TabOrder(v) => {
                         let mut v = v.clone();
                         v["pathId"] = a["id"].clone();
@@ -782,6 +921,41 @@ impl State {
                 };
             }
             "compare" => return compare::element(&self.store, a),
+            "contract" => {
+                let plan = crate::browser::contract::Plan::parse(a.clone())?;
+                self.store.room()?;
+                let data = self.connect()?.contract(plan)?;
+                let id = self.store.insert(Record::Contract(Box::new(data)))?;
+                return Ok(json!({"contractId":id}));
+            }
+            "contract_read" => {
+                let Record::Contract(c) = self.store.get(&a["id"])? else {
+                    return Err("expected contractId".into());
+                };
+                let mut query = a.clone();
+                for k in ["id", "full", "offset"] {
+                    query.as_object_mut().unwrap().remove(k);
+                }
+                let query: crate::browser::contract::Query =
+                    serde_json::from_value(query).map_err(|e| e.to_string())?;
+                return c.read_fields(query);
+            }
+            "contract_diff" => {
+                let get = |v: &Value| match self.store.get(v)? {
+                    Record::Contract(c) => Ok(c.as_ref()),
+                    _ => Err("expected contractId".to_string()),
+                };
+                let fields = a
+                    .get("fields")
+                    .map(|v| serde_json::from_value::<Vec<String>>(v.clone()))
+                    .transpose()
+                    .map_err(|e| e.to_string())?;
+                return crate::browser::contract::compare_fields(
+                    get(&a["before"])?,
+                    get(&a["after"])?,
+                    fields.as_deref(),
+                );
+            }
             "diff" => {
                 let before = self.store.inspection(&a["before"])?;
                 let after = self.store.inspection(&a["after"])?;
@@ -904,7 +1078,15 @@ impl State {
                     .get("arguments")
                     .cloned()
                     .unwrap_or_else(|| json!({}));
-                match self.tool(params["name"].as_str().unwrap_or(""), &args) {
+                match self
+                    .tool(params["name"].as_str().unwrap_or(""), &args)
+                    .map(|mut reply| {
+                        link_overflow(&mut reply);
+                        if let Some(views) = reply.get_mut("views").and_then(Value::as_array_mut) {
+                            views.iter_mut().for_each(link_overflow);
+                        }
+                        reply
+                    }) {
                     Ok(mut v)
                         if v["schema"] == "diometra.page-review/1"
                             || v["schema"] == "diometra.boundary/1" =>
@@ -913,13 +1095,24 @@ impl State {
                     }
                     Ok(mut v) => {
                         compact::page(params["name"].as_str().unwrap_or(""), &args, &mut v);
-                        let image = if v["schema"] == "diometra.crop/1"
+                        let image = if v["source"] == "liveRow"
+                            || v["schema"] == "diometra.crop/1"
                             || v["schema"] == "diometra.overview/1"
                         {
                             v.as_object_mut().and_then(|o| o.remove("pngBase64"))
                         } else {
                             None
                         };
+                        if v["schema"] == "diometra.overview/1" && v.to_string().len() > 6450 {
+                            page_review::compact_view(&mut v);
+                            if v.to_string().len() > 6450 {
+                                page_review::compact_examples(&mut v);
+                                page_review::compact_repeated(&mut v);
+                            }
+                            if v.to_string().len() > 6450 {
+                                page_review::compact_markers(&mut v);
+                            }
+                        }
                         let mut content = vec![json!({"type":"text","text":v.to_string()})];
                         if let Some(png) = image {
                             content.push(json!({"type":"image","mimeType":"image/png","data":png}))
@@ -981,6 +1174,56 @@ pub fn run(
 mod snapshot_tests {
     use super::*;
     #[test]
+    fn only_interactive_profile_accepts_component_input() {
+        for mode in [
+            None,
+            Some(Review::Observe),
+            Some(Review::Keyboard),
+            Some(Review::Responsive),
+            Some(Review::ResponsiveKeyboard),
+            Some(Review::Interactive),
+        ] {
+            let mut s = State {
+                review_profile: mode,
+                ..State::default()
+            };
+            let catalog = s.available();
+            let active = matches!(mode, Some(Review::Interactive));
+            assert_eq!(
+                catalog["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t["name"] == "exercise"),
+                active
+            );
+            let error = s
+                .tool("exercise", &json!({"ref":"s1e1","action":"click"}))
+                .unwrap_err();
+            assert_eq!(error.contains("released record"), active);
+            assert!(s.browser.is_none());
+        }
+    }
+
+    #[test]
+    fn interactive_input_rejects_extra_actions_before_contacting_chrome() {
+        let mut s = State {
+            review_profile: Some(Review::Interactive),
+            ..State::default()
+        };
+        for args in [
+            json!({"ref":"s1e2","action":"click","tabSteps":6}),
+            json!({"ref":"s1e2","action":"submit"}),
+            json!({"ref":"s1e2","action":"hover","selector":"button"}),
+            json!({"ref":"s1e2","action":"click","tabSteps":null}),
+        ] {
+            let error = s.tool("exercise", &args).unwrap_err();
+            assert!(!error.contains("released record"));
+        }
+        assert!(s.browser.is_none());
+    }
+
+    #[test]
     fn review_profile_limits_calls_and_reserves_before_interaction() {
         let mut state = State {
             review_profile: Some(Review::ResponsiveKeyboard),
@@ -988,7 +1231,7 @@ mod snapshot_tests {
         };
         let list = state.available();
         let tools = list["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 11);
+        assert_eq!(tools.len(), 12);
         for mode in [Review::Observe, Review::Keyboard] {
             let mut passive = State {
                 review_profile: Some(mode),

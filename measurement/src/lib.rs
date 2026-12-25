@@ -27,6 +27,10 @@ struct Row {
     has_box: bool,
     #[serde(default)]
     content_box: bool,
+    #[serde(default)]
+    inline: bool,
+    #[serde(default)]
+    inline_action: bool,
     rect: [f64; 4],
     fill: String,
     image: bool,
@@ -158,6 +162,10 @@ impl Measurement {
             summary["targets"] = t
         }
         summary
+    }
+
+    pub fn row_reference(&self, id: usize) -> Option<Value> {
+        self.snapshot.rows.get(id).map(|_| self.reference(id))
     }
 
     fn reference(&self, id: usize) -> Value {
