@@ -50,10 +50,17 @@ def check():
                and d["after"] == "32px" for d in comparison["changes"])
     assert all(d["path"] != "/headingLines" for d in comparison["changes"])
     assert m.tool("compare", ref=target, shotId=desktop["shotId"])["after"]["ref"] == origin
+    # Same inspection vocabulary, even if neither screenshot recorded labels.
+    partial = m.tool("compare", ref=origin, shotId=mobile["shotId"],
+                     fields=["contrast","accessibility","labels","headingLines","fontSize"])
+    assert "labels" in partial["before"]["unavailable"]
+    assert "labels" in partial["after"]["unavailable"]
+    assert any(c["path"] == "/typography/font-size" for c in partial["changes"])
+    assert all(not c["path"].startswith("/labels") for c in partial["changes"])
     unindexed = m.tool("screenshot", index=False)
     for args in [dict(ref=origin, shotId=desktop["shotId"]), dict(ref=origin, shotId=unindexed["shotId"]),
                  dict(ref=f"s{desktop['shotId']}e9999", shotId=mobile["shotId"]),
-                 dict(ref=origin, shotId=mobile["shotId"], fields=["labels"]),
+                 dict(ref=origin, shotId=mobile["shotId"], fields=["bogus"]),
                  dict(ref=origin, shotId=mobile["shotId"], source="live")]:
         m.call("compare", expect_error=True, **args)
     frozen = m.tool("inspect", **ref, fields=fields)

@@ -297,32 +297,138 @@ pub(super) fn response(v: &mut Value) -> Value {
         }
     }
     if v["schema"] == "diometra.page-review/1" && v.to_string().len() > 6450 {
-        // Keep endpoints and the original path ID available when a long
-        // keyboard walk competes with the two sets of marker references.
         v.as_object_mut().unwrap().remove("guide");
-        if let Some(keys) = v["keyboard"].as_object_mut() {
-            if let Some(stops) = keys.get_mut("stops").and_then(Value::as_array_mut)
-                && stops.len() > 5
-            {
-                let omitted = stops.len() - 5;
-                stops.drain(4..4 + omitted);
-                keys.insert("omittedStops".into(), json!(omitted));
-            }
-            if keys.contains_key("pathId") {
-                keys.remove("attention");
-            }
-        }
         for view in v["views"].as_array_mut().unwrap() {
             if let Some(b) = view["breakpoints"].as_object_mut() {
                 b.remove("signals");
             }
+        }
+        if v.to_string().len() > 6450 {
+            compact_path(v);
         }
     }
     content[0] = json!({"type":"text","text":v.to_string()});
     json!({"content":content,"isError":false})
 }
 
-// Preserve every marker and report address. Remove repeated metadata before
+// Keep the familiar endpoint objects. Store intervening stops as rows
+// before dropping any information. The path ID still replays full detail.
+fn compact_path(v: &mut Value) {
+    let Some(keys) = v["keyboard"].as_object_mut() else {
+        return;
+    };
+    if !keys.contains_key("pathId") {
+        return;
+    }
+    if keys
+        .get("attention")
+        .and_then(|a| a["items"].as_array())
+        .is_some_and(Vec::is_empty)
+    {
+        keys.remove("attention");
+    }
+    if let Some(stops) = keys.get_mut("stops").and_then(Value::as_array_mut)
+        && stops.len() > 5
+    {
+        let n = stops.len() - 5;
+        let rows: Vec<_> = stops
+            .drain(4..4 + n)
+            .map(|s| {
+                json!([
+                    s["step"],
+                    s["role"],
+                    s["name"],
+                    s["focusVisible"],
+                    s["segment"],
+                    s["ref"]
+                ])
+            })
+            .collect();
+        keys.insert(
+            "middle".into(),
+            json!({"columns":["step","role","name","focusVisible","segment","ref"],"rows":rows}),
+        );
+    }
+    // Trim redundant examples before losing the focus path or named fields.
+    if v.to_string().len() > 6450 {
+        for view in v["views"].as_array_mut().unwrap() {
+            if let Some(rows) = view["document"]["unnamedExamples"].as_array_mut() {
+                rows.truncate(1);
+            }
+            if let Some(info) = view["presentation"].as_object_mut() {
+                for key in [
+                    "lowestCssContrast",
+                    "lowestNormalTextContrast",
+                    "smallestText",
+                ] {
+                    if let Some(sample) = info.get_mut(key).and_then(Value::as_object_mut) {
+                        for k in ["fg", "bg", "rect"] {
+                            sample.remove(k);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if v.to_string().len() > 6450 {
+        // Keep measured gaps for each marked pair. The report row has
+        // full rectangles and the detailed overlap tests for that pair.
+        for view in v["views"].as_array_mut().unwrap() {
+            for item in view["layout"]["items"].as_array_mut().into_iter().flatten() {
+                if item["report"]["instrument"] == "targets"
+                    && let Some(facts) = item
+                        .pointer_mut("/evidence/facts")
+                        .and_then(Value::as_object_mut)
+                {
+                    facts.remove("peerRect");
+                    if let Some(spacing) = facts.get_mut("spacing").and_then(Value::as_object_mut) {
+                        spacing.retain(|k, _| {
+                            matches!(
+                                k.as_str(),
+                                "horizontalGap"
+                                    | "verticalGap"
+                                    | "targetClearance"
+                                    | "rectanglesOverlap"
+                            )
+                        });
+                    }
+                }
+            }
+        }
+    }
+    if v.to_string().len() > 6450 && v["keyboard"]["middle"].is_object() {
+        // A report can replay these offscreen hints. Only discard rows
+        // without image anchors. Keep all totals and all marked facts.
+        for view in v["views"].as_array_mut().unwrap() {
+            if let Some(items) = view["layout"]["items"].as_array_mut() {
+                let before = items.len();
+                items.retain(|i| {
+                    i["marker"].is_number() || i["ref"].is_string() || i["peerRef"].is_string()
+                });
+                let removed = before - items.len();
+                if removed > 0 {
+                    view["layout"]["hintsOmitted"] = json!(removed);
+                }
+            }
+            if let Some(boxes) = view
+                .pointer_mut("/document/fieldBoxes")
+                .and_then(Value::as_object_mut)
+            {
+                boxes.remove("examples");
+            }
+        }
+    }
+    if v.to_string().len() > 6450
+        && let Some(middle) = v["keyboard"].as_object_mut().unwrap().remove("middle")
+    {
+        v["keyboard"]["omittedStops"] = json!(middle["rows"].as_array().unwrap().len());
+    }
+    if v.to_string().len() > 6450 {
+        v["keyboard"].as_object_mut().unwrap().remove("attention");
+    }
+}
+
+// Preserve every marker and its report address. Remove repeated metadata before
 // trimming expensive details which can be recovered from the frozen report.
 pub(super) fn compact_view(v: &mut Value) {
     let pres = &mut v["presentation"];
@@ -363,7 +469,13 @@ pub(super) fn compact_view(v: &mut Value) {
 }
 pub(super) fn compact_examples(v: &mut Value) {
     for item in v["layout"]["items"].as_array_mut().into_iter().flatten() {
-        item.as_object_mut().unwrap().remove("evidence");
+        if item["marker"].is_number() {
+            if let Some(e) = item["evidence"].as_object_mut() {
+                e.retain(|key, _| key == "facts");
+            }
+        } else {
+            item.as_object_mut().unwrap().remove("evidence");
+        }
     }
     for f in v["fields"]["items"].as_array_mut().into_iter().flatten() {
         f.as_object_mut().unwrap().remove("associatedLabel");
@@ -401,7 +513,14 @@ pub(super) fn compact_repeated(v: &mut Value) {
 pub(super) fn compact_markers(v: &mut Value) {
     v["markersOnly"] = json!(true);
     for f in v["fields"]["items"].as_array_mut().into_iter().flatten() {
+        let flagged = matches!(
+            f["labelComparison"].as_str(),
+            Some("mismatch" | "missing-name")
+        );
         f.as_object_mut().unwrap().retain(|k, _| {
+            if flagged && matches!(k.as_str(), "name" | "visibleLabel" | "nameStatus") {
+                return true;
+            }
             matches!(
                 k.as_str(),
                 "marker" | "ref" | "role" | "labelComparison" | "status"
@@ -410,5 +529,32 @@ pub(super) fn compact_markers(v: &mut Value) {
     }
     for item in v["layout"]["items"].as_array_mut().into_iter().flatten() {
         item.as_object_mut().unwrap().remove("recapture");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_path_keeps_marked_evidence_and_does_not_invent_refs() {
+        let stops: Vec<_> = (1..=16).map(|step| json!({"step":step,"role":"link","name":"Next","segment":1,"focusVisible":true})).collect();
+        let mut v = json!({"keyboard":{"stops":stops,"isolation":"separate-target","pathId":7,
+            "attention":{"items":[{"step":8,"reason":"visual-backtrack"}]}},
+            "views":[{"layout":{"total":2,"items":[{"reason":"x".repeat(6500)},{"marker":1,"ref":"s2e5","report":{"row":4}}]},
+              "document":{"fieldBoxes":{"total":3,"examples":[]}}}]});
+        compact_path(&mut v);
+        let k = &v["keyboard"];
+        assert_eq!(k["stops"][4]["step"], 16);
+        assert_eq!(
+            k["middle"]["rows"][0],
+            json!([5, "link", "Next", true, 1, null])
+        );
+        assert_eq!(k["middle"]["rows"][10][0], 15);
+        assert_eq!(k["attention"]["items"][0]["step"], 8);
+        let layout = &v["views"][0]["layout"];
+        assert_eq!(layout["hintsOmitted"], 1);
+        assert_eq!(layout["items"][0]["report"]["row"], 4);
+        assert_eq!(layout["total"], 2);
     }
 }

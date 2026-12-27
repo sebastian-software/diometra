@@ -206,6 +206,46 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
     {
         return contract_page(args, v, name == "read");
     }
+    // A long walk is active. Summarize it once and point at the stored
+    // path for detail. Never suggest sending another set of keys to page.
+    if name == "tab_order" {
+        if v.to_string().len() <= 6450 {
+            return;
+        }
+        let mut compact = v.clone();
+        compact["details"] = json!({"tool":"read","id":v["pathId"],"offset":0});
+        compact["compactSteps"] = json!(true);
+        for step in compact["steps"].as_array_mut().into_iter().flatten() {
+            if let Some(row) = step.as_object_mut() {
+                row.retain(|key, value| {
+                    !value.is_null()
+                        && matches!(
+                            key.as_str(),
+                            "step"
+                                | "node"
+                                | "segment"
+                                | "accessibility"
+                                | "inMain"
+                                | "focusVisible"
+                                | "documentFocused"
+                                | "rect"
+                                | "tag"
+                                | "tabIndex"
+                                | "previousNodeDetached"
+                                | "activeElement"
+                                | "repeatedFrom"
+                                | "insideModal"
+                        )
+                });
+            }
+        }
+        if compact.to_string().len() <= 6450 {
+            *v = compact;
+        } else {
+            page("read", &json!({"id":v["pathId"]}), v);
+        }
+        return;
+    }
     let inspection = matches!(name, "inspect" | "read");
     if !inspection && !matches!(name, "attention" | "report" | "compare") {
         return;
@@ -296,6 +336,30 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn long_active_walk_is_compact_or_pages_via_read() {
+        let steps: Vec<_> = (0..=16)
+            .map(|i| {
+                json!({"step":i,"selector":"s".repeat(600),"focusVisible":false,"inMain":true,
+                "accessibility":{"name":"Next","role":"link"}})
+            })
+            .collect();
+        let mut path = json!({"schema":"diometra.tab-order/1","pathId":17,"steps":steps});
+        page("tab_order", &json!({"steps":16}), &mut path);
+        assert_eq!(path["steps"].as_array().unwrap().len(), 17);
+        assert_eq!(path["steps"][0]["focusVisible"], false);
+        assert_eq!(path["steps"][16]["accessibility"]["name"], "Next");
+        assert_eq!(path["details"], json!({"tool":"read","id":17,"offset":0}));
+        for step in path["steps"].as_array_mut().unwrap() {
+            step["accessibility"]["name"] = json!("n".repeat(600));
+        }
+        let mut long = json!({"schema":"diometra.tab-order/1","pathId":18,"steps":path["steps"]});
+        page("tab_order", &json!({"steps":16}), &mut long);
+        assert_eq!(long["page"]["tool"], "read");
+        assert_eq!(long["page"]["id"], 18);
+        assert!(long["page"]["nextOffset"].is_number());
+    }
+
     #[test]
     fn keyboard_reads_page_complete_steps_without_replaying_keys() {
         let steps: Vec<_> = (0..=32)

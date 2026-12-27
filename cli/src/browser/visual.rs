@@ -121,6 +121,16 @@ impl Shot {
         }
     }
 
+    // Field probes already bracket the AX read with two label samples. Keep
+    // their semantic result, without shot-local fragments or DOM paths.
+    pub(super) fn freeze_labels(&mut self, index: usize, labels: &Value) {
+        let ax = &labels["accessible"];
+        self.boxes[index]["labels"] = json!({
+            "scope":"summary", "comparison":labels["comparison"],
+            "accessible":{"name":ax["name"],"role":ax["role"],"ignored":ax["ignored"]}
+        });
+    }
+
     pub(super) fn freeze_blockers(&mut self, browser: &mut Browser) {
         let mut ids = Vec::new();
         for b in &self.boxes {
@@ -491,8 +501,10 @@ impl Shot {
                 // viewport coordinates, including when a region has its own origin.
                 data["geometry"] = json!(self.geometry(index)?);
             } else if field == "component"
-                || (matches!(field.as_str(), "visibility" | "textRuns" | "accessibility")
-                    && b.get(field).is_some())
+                || (matches!(
+                    field.as_str(),
+                    "visibility" | "textRuns" | "accessibility" | "labels"
+                ) && !b[field].is_null())
             {
                 data[field] = b[field].clone();
             } else if field == "layout"

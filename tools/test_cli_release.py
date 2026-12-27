@@ -6,7 +6,7 @@ import tarfile
 import tempfile
 import unittest
 
-from cli_release import CONTRACT_GUIDE, SKILL, TARGETS, assemble, cli_package
+from cli_release import CONTRACT_GUIDE, INVESTIGATE, SKILL, TARGETS, assemble, cli_package
 
 
 class ReleaseTests(unittest.TestCase):
@@ -46,6 +46,7 @@ class ReleaseTests(unittest.TestCase):
             for name in ("LICENSE", "LICENSE-MIT", "LICENSE-APACHE"):
                 self.assertEqual(archive.extractfile("diometra/" + name).read(), Path(name).read_bytes())
             self.assertEqual(archive.extractfile("diometra/SKILL.md").read(), SKILL.read_bytes())
+            self.assertEqual(archive.extractfile("diometra/references/investigate.md").read(), INVESTIGATE.read_bytes())
             self.assertEqual(archive.extractfile("diometra/references/contract.md").read(),
                              CONTRACT_GUIDE.read_bytes())
         for name in ("diometra.rb", "diometra-skill.tar.gz"):

@@ -146,16 +146,18 @@ pub fn link_stops(keyboard: &mut Value, sid: u64) {
 }
 
 impl Browser {
-    fn field_overview(&mut self, shot: &Shot, limit: usize) -> Value {
+    fn field_overview(&mut self, shot: &mut Shot, limit: usize) -> Value {
         let mut items = Vec::new();
         let count = shot.fields().count();
-        for element in shot.fields().take(limit) {
+        let elements: Vec<_> = shot.fields().take(limit).collect();
+        for element in elements {
             let result = shot
                 .reference(element)
                 .and_then(|target| self.inspect(target, &["labels:attention".into()]));
             match result {
                 Ok(data) => {
                     let l = &data["labels"];
+                    shot.freeze_labels(element, l);
                     let name = &l["accessible"]["name"];
                     let mut field = json!({"element":element,"name":short(name),
                         "role":l["accessible"]["role"],"visibleLabel":short(&l["comparison"]["text"]),
@@ -264,7 +266,7 @@ impl Browser {
             document_groups["prose"] = reading["prose"].take();
             digest["reading"] = reading;
         }
-        digest["fields"] = self.field_overview(&shot, if opts.compact { 5 } else { 6 });
+        digest["fields"] = self.field_overview(&mut shot, if opts.compact { 5 } else { 6 });
         let mut path = None;
         if let Some(steps) = opts.tab_steps {
             let options = tab_order::Options {

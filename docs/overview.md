@@ -18,6 +18,14 @@ Each view includes up to five hints and five sampled fields. Marker numbers belo
 
 Images and measurements precede keyboard sampling. A failed second capture or restoration returns the first view and `resizeFailure`, skips keys and may leave the tab resized. A changed document also skips keys. Check `keyboard.coverage`, `attempted`, `stop` and the individual stops. Use `read` with the path ID for details. Traversal can change focus, scroll and application state. Calling the tool again starts another review from that state. Never automatically retry a keyboard review.
 
+## Compare evidence across views
+
+For a field in the first view, call `compare` with its ref, the second shot ID and the same field names you use for `inspect`. For example, `{"ref":"s3e69","shotId":5,"fields":["typography","contrast","accessibility","labels"]}`. For multiple elements from one shot use `refs` instead. A batch returns changes and references. Use one ref to see both readings.
+
+Only `sameNode` establishes identity. Inspect each side's `unavailable` list before interpreting an empty diff. Contrast is a CSS estimate where supported. Accessibility is sampled. The field probe in `overview` and `page_review` saves the label comparison and accessible name, role and ignored state for the controls it sampled. Ordinary screenshots have no such label sample. A frozen comparison never fetches missing data from the live page.
+
+For label sources and text segments, call `inspect` with `source:"live"` and `fields:["labels"]`. On an HTML label, `associatedControl` identifies the linked control, its display and whether it has a layout box. Inspect that control separately for its accessibility tree status. Live evidence describes the time of the new measurement.
+
 ## Keep keyboard input separate
 
 Set `DIOMETRA_KEYBOARD_CDP` to the loopback WebSocket endpoint of another disposable Chrome instance with one page open at the same URL, viewport, scroll position and scale. The host opens both pages and owns their lifetime. The review runner uses separate temporary profiles. Diometra checks the target ID, URL, viewport and loading state before traversing the keyboard page. An unusable endpoint skips traversal. It never falls back to sending keys to the primary tab.
@@ -25,6 +33,8 @@ Set `DIOMETRA_KEYBOARD_CDP` to the loopback WebSocket endpoint of another dispos
 When `keyboard.isolation` is `separate-target`, the path belongs to the other page. Its stops have no primary screenshot refs. The two loads can have different banners, application state or personalized content. The path alone cannot establish what received focus on the primary page. Start a fresh keyboard instance for an independent repeat.
 
 With one tab, Diometra samples indexed node identity, geometry, focus, component state and selected DOM attributes before sending keys. A responsive review reports `restoration` after the second width. A changed or unavailable sample skips same-tab traversal. A matching sample cannot establish that all application state survived. Keep the two PNGs even when keyboard coverage is unavailable.
+
+If a long review path includes `keyboard.middle`, combine its rows with `keyboard.stops` by step number. The column names identify values in each row. Under pressure, `layout.hintsOmitted` counts extra unmarked hints removed to make room. Use `attention` with the measurement ID to retrieve them. When space runs out, `omittedStops` counts missing steps. On a standalone `tab_order` call, `compactSteps` indicates a summary with the original start state and focus sequence. For details call `read` with the path ID and follow `page.nextOffset` as `offset`. This replays the stored observation without sending another key.
 
 ## Read several groups or points
 

@@ -19,6 +19,7 @@ TARGETS = (
 )
 LICENSES = ("LICENSE", "LICENSE-MIT", "LICENSE-APACHE")
 SKILL = Path("skills/diometra/SKILL.md")
+INVESTIGATE = SKILL.parent / "references/investigate.md"
 CONTRACT_GUIDE = SKILL.parent / "references/contract.md"
 
 
@@ -69,7 +70,8 @@ def pack(directory, target, binary, version):
 
         if run("--version") != f"diometra {version}\n".encode():
             raise SystemExit("Wrong CLI version")
-        if run("skill") != SKILL.read_bytes() or run("skill", "contract") != CONTRACT_GUIDE.read_bytes():
+        if (run("skill") != SKILL.read_bytes() or run("skill", "contract") != CONTRACT_GUIDE.read_bytes()
+                or run("skill", "investigate") != INVESTIGATE.read_bytes()):
             raise SystemExit("Packaged skill differs from source")
         fixture = Path("examples/targets.json").resolve()
         result = json.loads(run("report", fixture, "targets", "intersection"))
@@ -132,6 +134,7 @@ end
 ''')
     skill = directory / "diometra-skill.tar.gz"
     write_archive(skill, [(SKILL, "diometra/SKILL.md"),
+                          (INVESTIGATE, "diometra/references/investigate.md"),
                           (CONTRACT_GUIDE, "diometra/references/contract.md")]
                   + [(name, f"diometra/{name}") for name in LICENSES])
     for path in (skill, formula):

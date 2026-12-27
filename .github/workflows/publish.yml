@@ -44,6 +44,7 @@ jobs:
           cargo build --release --locked
           target/release/diometra skill | cmp - skills/diometra/SKILL.md
           mkdir -p target/skills/diometra
+          cp -R skills/diometra/references target/skills/diometra/
           cp skills/diometra/SKILL.md LICENSE LICENSE-MIT LICENSE-APACHE target/skills/diometra/
           python3 -B tools/build_extension.py
           python3 -B tools/build_site.py

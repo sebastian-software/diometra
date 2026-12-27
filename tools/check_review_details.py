@@ -103,9 +103,40 @@ def missing_focus(page):
         assert keys["lastSample"]["activeElement"]["tag"] == "body"
 
 
+def field_comparison(page):
+    page.write_text("""<!doctype html><style>
+    html{background:white}label,input{display:block;color:#222}
+    .narrow{display:none}
+    @media(max-width:600px){
+      .wide{display:none}.narrow{display:inline}input{color:#777}
+    }</style><h1>Review</h1>
+    <label for="q"><span class="wide">Search library</span><span class="narrow">Find</span></label>
+    <input id="q" value="sensitive">""")
+    with session(page.as_uri(), width=1200, review="--review=responsive"):
+        desktop, mobile = m.tool("page_review")["views"]
+        ref = desktop["fields"]["items"][0]["ref"]
+        query = dict(ref=ref, shotId=mobile["shotId"],
+                     fields=["labels", "accessibility", "contrast", "typography"])
+        result = m.tool("compare", **query)
+        assert result["status"] == "sameNode"
+        assert result["after"]["ref"] == mobile["fields"]["items"][0]["ref"]
+        assert result["before"]["data"]["labels"]["accessible"]["name"] == "Search library", result
+        assert result["after"]["data"]["labels"]["accessible"]["name"] == "Find", result
+        paths = {change["path"] for change in result["changes"]}
+        assert {"/labels/accessible/name", "/accessibility/name", "/contrast/ratio"} <= paths, result
+        assert "sensitive" not in str(result)
+        live = m.tool("inspect", selector="label", fields=["labels"])
+        control = live["data"]["labels"]["associatedControl"]
+        assert control["selector"] == "#q" and control["hasBox"]
+        assert m.tool("compare", **query) == result
+        batch = m.tool("compare", refs=[ref], shotId=mobile["shotId"], fields=query["fields"])
+        assert {item["path"] for item in batch["items"][0]["changes"]} == paths
+
+
 def check():
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "probe.html"
+        field_comparison(page)
         widths(page)
         text(page)
         states(page)
