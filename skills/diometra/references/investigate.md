@@ -2,6 +2,10 @@
 
 ## Read the evidence
 
+- To check a mixed label use `inspect {"ref":"s3e228","fields":["pixelContrast"],"includeChildren":true}` with a real ref. Check the text and rectangles of each sampled fragment. Children have separate estimates. Treat element-box results as unattributed.
+- In the full catalog, `tab_order {"steps":16,"captureOnEffect":true,"size":[390,844]}` requires permission to resize and send keys. Omit size for current dimensions. Check viewportRestored. Read the shotId at the relevant effectStep before reporting an overlay. A table includes all observed stops, while effectSamples can omit changes. Request the stored path for exact details.
+
+
 - Use `inspect {"ref":"s3e12","fields":["contrast","pixelContrast","control"]}` with the actual ref. Pixel evidence needs a frozen image. Check exact foreground count, local background, CSS ratio and any disagreement. Inspect a smaller text ref for mixed areas. A clean `crop` with `padding:0` shows the original box. Use up to 512 CSS px for context, including on an authorized liveRow capture.
 - On a keyboard path read each step’s effects and any omitted count. Compare expanded state, panel rendering and deltaXYWH. Use hitTest.other to investigate possible blockers. Verify in images and separate coincident movement from a causal claim.
 - Media emulation is temporary. Compare frozen refs with the unmodified baseline. A live read after restoration or a single still cannot show motion over time.

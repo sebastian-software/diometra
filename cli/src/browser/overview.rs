@@ -162,6 +162,11 @@ pub fn keyboard(path: &Value) -> Value {
         .map(|s| s.chars().take(160).collect::<String>());
     let mut result = json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
         "stops":stops,"attention":path["attention"],"isolation":path["isolation"],"reason":reason});
+    for key in ["viewport", "dpr", "viewportRestored"] {
+        if let Some(value) = path.get(key) {
+            result[key] = value.clone();
+        }
+    }
     let effects: Vec<_> = path["steps"]
         .as_array()
         .into_iter()
@@ -330,8 +335,9 @@ impl Browser {
                 until_main: false,
                 attention: true,
                 annotate: false,
+                ..Default::default()
             };
-            match self.review_tabs(&options, &shot) {
+            match self.review_tabs(&options, &shot, opts.size.is_some()) {
                 Ok(data) => {
                     digest["keyboard"] = keyboard(&data);
                     path = Some(data);

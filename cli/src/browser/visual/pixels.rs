@@ -19,7 +19,13 @@ fn between(rgb: Rgb, fg: Rgb, bg: Rgb) -> bool {
 }
 
 impl Raster {
-    pub(super) fn contrast(&self, png: &str, area: Rect, css: &Value) -> Result<Value, String> {
+    pub(super) fn contrast(
+        &self,
+        png: &str,
+        area: Rect,
+        css: &Value,
+        ranges: &[Rect],
+    ) -> Result<Value, String> {
         let unknown = |reason| Ok(json!({"status":"unknown","reason":reason,"sourcePixels":area}));
         let Ok(fg) = serde_json::from_value::<Rgb>(css["foreground"].clone()) else {
             return unknown("unsupported-foreground");
@@ -44,11 +50,19 @@ impl Raster {
         };
         // Include each neighbour once. Exact matches avoid treating antialiased
         // edge shades as text. Require a clear local mode in the surrounding ink gaps.
+        let mut inside = vec![ranges.is_empty(); width * height];
+        for r in ranges {
+            let x = (r.x - area.x) as usize;
+            let y = (r.y - area.y) as usize;
+            for row in y..y + r.height as usize {
+                inside[row * width + x..row * width + x + r.width as usize].fill(true);
+            }
+        }
         let mut near = vec![false; width * height];
         let mut ink = 0;
         for y in 0..height {
             for x in 0..width {
-                if pixel(x, y) != Some(fg) {
+                if !inside[y * width + x] || pixel(x, y) != Some(fg) {
                     continue;
                 }
                 ink += 1;
@@ -76,6 +90,7 @@ impl Raster {
         let mut total = 0;
         for (i, sample) in near.into_iter().enumerate() {
             if sample
+                && inside[i]
                 && let Some(rgb) = pixel(i % width, i / width)
                 && rgb != fg
             {
@@ -144,7 +159,12 @@ mod tests {
         };
         let css = json!({"foreground":fg,"background":[248,249,250],"ratio":5.09});
         Raster::default()
-            .contrast(&base64_simd::STANDARD.encode_to_string(encoded), area, &css)
+            .contrast(
+                &base64_simd::STANDARD.encode_to_string(encoded),
+                area,
+                &css,
+                &[],
+            )
             .unwrap()
     }
 

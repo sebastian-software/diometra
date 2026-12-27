@@ -152,6 +152,13 @@ The response includes the target’s accessibility summary when available and ma
 
 ### Changes during keyboard traversal
 
+In the full catalog, `tab_order {"steps":16,"captureOnEffect":true,"size":[390,844]}` temporarily sizes the current disposable tab at DPR 1 and starts at the top. Omit size for the current viewport. Check `viewport`, `dpr`, `stop`, `attempted` and, after resizing, `viewportRestored`. The separate keyboard browser used by `overview` can also match an explicitly requested size. Its URL, readiness, pixel ratio, viewport and scroll must match before the first key. Resizing cannot rewind application state or focus.
+
+The optional capture mode stores up to four clean, unindexed screenshots immediately after observed changes or possible blockers. It rechecks focus, viewport and effects after capture. Use `read {"id":5}` with the actual `images[].shotId` for the desired `effectStep`. Check `omittedEffectSteps` and release each image ID separately. Numbered segment annotations are separate. The CLI accepts `tab-order SESSION 16 --capture-on-effect`.
+
+Long paths return either compact steps or `stepTable.rows` in `stepTable.columns` order. The table covers every observed step including the starting state. Names may be shortened, and rectangles may be omitted. `effectSteps` lists steps with changes, blockers or unavailable probes. `effectSamples` shows selected changes. Use `read` with the returned `details.id` for the stored path and follow its offsets if needed.
+
+
 Use one authorized pass in a disposable browser. Read the stored path instead of sending more keys to recover omitted details. Each observed key adds `effects` to the step. The summary surfaces up to three steps of interest. For each step the full path keeps up to eight changed targets and counts omissions. The probe visits up to 4,000 elements including open roots, tracking up to 160 landmarks, controls and panels. Check `limited` and `watched`. A missing change is inconclusive.
 
 - `expanded`, `hidden` (ARIA), `open` and `rendered` give before and after values. Rendering checks box size, visibility and element opacity.
@@ -159,6 +166,11 @@ Use one authorized pass in a disposable browser. Read the stored path instead of
 - `hitTest` checks five points inside the focused box. `other` lists possible blockers. Pointer events, transparent layers and clipping affect these samples. Verify against the image before claiming obstruction. These observations establish timing only.
 
 ## Check what appears on screen
+
+For a mixed-color label, use `inspect {"ref":"s3e228","fields":["pixelContrast"],"includeChildren":true}` with a real frozen reference. Each entry in `children` has its own ref and measurement. This follows up to four differently colored direct text children for one level and shares one PNG decode across the batch.
+
+When `basis` is `text-ranges`, the estimate samples the union of the direct text ranges in `fragments`. The previews come from DOM text with whitespace normalized, before any text-transform. Wrapped fragments can have multiple rectangles. Only fully captured ranges are included. Up to four text nodes per element and 2,048 per snapshot are retained, with 72-character previews. Editable and masked text, oversized nodes, long wraps and generated content can be missing. `element-box` indicates a fallback without direct text attribution. Overlapping paint can still affect the result.
+
 
 Request `inspect {"ref":"s3e12","fields":["contrast","pixelContrast"]}` on a small text element. The first field uses the CSS ancestor chain. The second samples the unmarked frozen PNG, including in `compare`. An exact opaque sRGB foreground must occur at least three times. The probe checks unique neighbors at offsets of two or three raster pixels and requires at least eight matching background samples. It rejects competing strong modes and accepts a weaker mode only with consistent antialiasing shades. Check `backgroundDiffers` and `cssRatio` when both estimates exist. Counts describe a color pair in the clipped box. When indexed direct children contain differently colored text, inspect up to four suggested `inspectSeparately` refs. This list is a hint and can miss deeper or generated content. Other content can share the same colors. An unknown result, a box over 262,144 pixels or a color match alone cannot establish compliance.
 
@@ -231,7 +243,7 @@ In an authorized disposable tab without existing media overrides, compare a base
 
 ## Follow an element from the image
 
-For an open review in a disposable test tab, start with `overview {"annotate":true}`. Include `tabSteps` when keyboard traversal is authorized. Take a second overview at `{"size":[390,844],"annotate":true}` if resizing is allowed. Each image has independent references. A number identifies a box, including ordinary fields that have no warning.
+For an open review in a disposable test tab, start with `overview {"annotate":true}`. For authorized keyboard traversal choose either an overview with `tabSteps` or a separate `tab_order` pass with optional state images. Take a second overview at `{"size":[390,844],"annotate":true}` if resizing is allowed. Each image has independent references. A number identifies a box, including ordinary fields that have no warning.
 
 Each indexed hint in `layout.items` and sampled field in `fields.items` has a `ref`. Copy the actual string from the result. The optional `examples` object shows arguments for the first indexed hint or field. For example, for a field with `"marker":2,"ref":"s3e12"` in shot 3, use the following calls.
 

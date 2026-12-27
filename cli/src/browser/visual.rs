@@ -351,6 +351,10 @@ impl Shot {
             .get(index)
             .ok_or("unknown element for this shot")?;
         let r: Rect = serde_json::from_value(b["rect"].clone()).map_err(|_| "invalid element")?;
+        self.project(r)
+    }
+
+    fn project(&self, r: Rect) -> Result<Rect, String> {
         let c: Rect =
             serde_json::from_value(self.meta["clip"].clone()).map_err(|_| "invalid clip")?;
         let w = self.meta["width"].as_f64().ok_or("missing width")?;
@@ -463,6 +467,7 @@ impl Shot {
                     "accessibility",
                     "parentIndex",
                     "otherInk",
+                    "inkFragments",
                     "control",
                 ] {
                     hit.as_object_mut().unwrap().remove(field);
@@ -543,11 +548,43 @@ impl Shot {
                 }
                 data["layout"] = layout;
             } else if field == "pixelContrast" {
+                let mut boxes = Vec::new();
+                let mut fragments = Vec::new();
+                for fragment in b["inkFragments"].as_array().into_iter().flatten() {
+                    let start = boxes.len();
+                    for rect in fragment["rects"].as_array().into_iter().flatten() {
+                        let r: Rect = serde_json::from_value(rect.clone())
+                            .map_err(|_| "invalid text rectangle")?;
+                        boxes.push(self.project(r)?);
+                    }
+                    fragments.push(json!({"text":fragment["text"],"sourcePixels":&boxes[start..]}));
+                }
+                let area = if boxes.is_empty() {
+                    self.pixels(index)?
+                } else {
+                    let mut area = boxes[0];
+                    for r in &boxes[1..] {
+                        let right = (area.x + area.width).max(r.x + r.width);
+                        let bottom = (area.y + area.height).max(r.y + r.height);
+                        area.x = area.x.min(r.x);
+                        area.y = area.y.min(r.y);
+                        area.width = right - area.x;
+                        area.height = bottom - area.y;
+                    }
+                    area
+                };
                 data[field] = raster.contrast(
                     &self.png,
-                    self.pixels(index)?,
+                    area,
                     style.map_or(&Value::Null, |s| &s["contrast"]),
+                    &boxes,
                 )?;
+                if fragments.is_empty() {
+                    data[field]["basis"] = json!("element-box");
+                } else {
+                    data[field]["basis"] = json!("text-ranges");
+                    data[field]["fragments"] = json!(fragments);
+                }
                 if b["otherInk"].is_array() {
                     data[field]["scope"] = json!("own-color-only");
                 }

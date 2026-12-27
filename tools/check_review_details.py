@@ -159,10 +159,15 @@ def pixels(page):
         ref = at(sid,130,100,"h1")
         empty = at(sid,10,10,"span")
         button = at(sid,110,210,"button")
-        mixed = m.tool("inspect", ref=button, fields=["pixelContrast","control"])["data"]
+        mixed = m.tool("inspect", ref=button, includeChildren=True, fields=["pixelContrast","control"])["data"]
         assert mixed["pixelContrast"]["scope"] == "own-color-only" and mixed["control"]["tabIndex"] == 0
         child, = mixed["pixelContrast"]["inspectSeparately"]
         blue = m.tool("inspect", ref=child, fields=["pixelContrast"])["data"]["pixelContrast"]
+        assert [x["text"] for x in mixed["pixelContrast"]["fragments"]] == ["[","]"]
+        assert mixed["pixelContrast"]["children"] == [dict(ref=child,pixelContrast=blue)]
+        assert blue["fragments"][0]["text"] == "show"
+        assert m.tool("inspect",refs=[button],includeChildren=True,fields=["pixelContrast"])["data"]["items"][0]["pixelContrast"] == mixed["pixelContrast"]
+        m.call("inspect",ref=button,includeChildren=True,fields=["geometry"],expect_error=True)
         assert blue["foreground"] == [51,102,204] and 4.04 < blue["ratio"] < 4.07, blue
         fields = ["contrast","pixelContrast","geometry"]
         data = m.tool("inspect", refs=[ref,empty], fields=fields)["data"]["items"]
@@ -196,7 +201,13 @@ def focus_effects(page):
     <main><button onfocus="document.querySelector('aside').hidden=false">Second</button></main>
     <aside hidden style="position:fixed;inset:0;background:white"></aside>""")
     with session(page.as_uri()):
-        path = m.tool("tab_order", steps=2, annotate=True)
+        path = m.tool("tab_order", steps=2, captureOnEffect=True, size=[390,844])
+        assert path["viewport"]["width"] == 390 and path["viewportRestored"]
+        assert [img["effectStep"] for img in path["images"]] == [1,2], path
+        images = [m.tool("read", id=img["shotId"]) for img in path["images"]]
+        assert all(img["width"] == 390 and not img["indexed"] for img in images)
+        assert images[0]["png"] != images[1]["png"]
+        assert m.tool("inspect",selector="h1",fields=["geometry"])["viewport"]["width"] == 1440
         first, second = [step["effects"] for step in path["steps"][1:]]
         assert any(c.get("expanded")==["false","true"] for c in first["changes"]), first
         assert any(c.get("rendered")==[False,True] for c in first["changes"]), first
@@ -204,9 +215,31 @@ def focus_effects(page):
         assert first["hitTest"]["hits"] == 5
         assert second["hitTest"]["tested"] == 5 and second["hitTest"]["hits"] == 0
         assert "aside" in second["hitTest"]["other"][0]
+    with session(page.as_uri(), isolate=True):
+        keys = m.tool("overview", size=[390,844], tabSteps=2)["keyboard"]
+        assert keys["isolation"] == "separate-target" and keys["attempted"] == 2, keys
+        assert keys["viewport"]["width"] == 390 and keys["viewportRestored"], keys
+        assert keys["effects"][0]["changes"] >= 3, keys
     with session(page.as_uri(), review="--review=keyboard", isolate=True):
         keys = m.tool("page_review",tabSteps=2)["keyboard"]
         assert keys["effects"][0]["changes"] >= 3 and keys["effects"][1]["hits"] == 0, keys
+
+
+def fragment_ranges(page):
+    page.write_text("""<!doctype html><style>
+    body{margin:0;font:20px/24px monospace;color:#333;background:white}
+    h1{margin:0;width:8ch;font:inherit}
+    #masked{-webkit-text-security:disc}
+    </style><h1>alpha bravo</h1>
+    <div contenteditable>private-edit</div><div id="masked">private-mask</div>""")
+    with session(page.as_uri()):
+        shot = m.tool("screenshot")["shotId"]
+        refs = [at(shot, 8, 8, "h1"), at(shot, 8, 56, "div"), at(shot, 8, 80, "div")]
+        rows = m.tool("inspect", refs=refs, fields=["pixelContrast"])["data"]["items"]
+        fragment, = rows[0]["pixelContrast"]["fragments"]
+        assert fragment["text"] == "alpha bravo" and len(fragment["sourcePixels"]) == 2, rows
+        assert all(row["pixelContrast"]["basis"] == "element-box" for row in rows[1:])
+        assert "private-" not in str(rows)
 
 
 def scrolling(page):
@@ -224,6 +257,7 @@ def check():
         pixels(page)
         focus_effects(page)
         scrolling(page)
+        fragment_ranges(page)
         field_comparison(page)
         widths(page)
         text(page)

@@ -200,6 +200,112 @@ fn contract_page(args: &Value, v: &mut Value, snapshot: bool) {
     v["page"] = page;
 }
 
+// Keep every stop in the initial response, even for long paths with many
+// overlays. The original, including every selector, remains in the store.
+fn path_table(v: &Value) -> Value {
+    let steps = v["steps"].as_array().expect("keyboard steps");
+    let mut result = json!({"schema":v["schema"],"pathId":v["pathId"],"key":v["key"],
+        "attempted":v["attempted"],"stop":v["stop"],"coverage":v["coverage"],"viewport":v["viewport"],
+        "dpr":v["dpr"],"compactSteps":true,"details":{"tool":"read","id":v["pathId"],"offset":0}});
+    for k in [
+        "viewportRestored",
+        "restorationError",
+        "error",
+        "omittedEffectSteps",
+        "omittedSegments",
+        "attention",
+    ] {
+        if let Some(value) = v.get(k).filter(|x| !x.is_null()) {
+            result[k] = value.clone();
+        }
+    }
+    let images: Vec<_> = v["images"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|img| {
+            let mut item = json!({"shotId":img["shotId"]});
+            for key in ["effectStep", "segment", "annotated"] {
+                if let Some(value) = img.get(key) {
+                    item[key] = value.clone();
+                }
+            }
+            item
+        })
+        .collect();
+    result["images"] = json!(images);
+    let mut changes = Vec::new();
+    for step in steps {
+        let effects = &step["effects"];
+        if effects["changes"].is_array()
+            || effects["hitTest"]["other"].is_array()
+            || effects["coverage"].is_string()
+        {
+            changes.push(json!({"step":step["step"],"effects":effects}));
+        }
+    }
+    result["effectSteps"] = json!(changes.iter().map(|c| &c["step"]).collect::<Vec<_>>());
+    for (cap, rects) in [(56, true), (24, true), (16, false), (0, false)] {
+        let mut columns = vec!["step", "role", "name", "focusVisible", "inMain"];
+        if rects {
+            columns.push("rect");
+        }
+        let mut rows = Vec::new();
+        for s in steps {
+            let shorten = |value: &Value, n| {
+                value.as_str().map(|text| {
+                    let mut short: String = text.chars().take(n).collect();
+                    if text.len() > short.len() {
+                        short.push('…');
+                    }
+                    short
+                })
+            };
+            let mut row = vec![
+                s["step"].clone(),
+                json!(shorten(&s["accessibility"]["role"], 18)),
+                json!(shorten(&s["accessibility"]["name"], cap)),
+                s["focusVisible"].clone(),
+                s["inMain"].clone(),
+            ];
+            if rects {
+                row.push(s["rect"].clone());
+            }
+            rows.push(row);
+        }
+        result["stepTable"] = json!({"columns":columns,"rows":rows});
+        if result.to_string().len() < 5050 {
+            break;
+        }
+        result.as_object_mut().unwrap().remove("attention");
+    }
+    let mut kept = Vec::new();
+    let mut bytes = result.to_string().len() + 80;
+    for mut change in changes {
+        let e = &mut change["effects"];
+        if let Some(items) = e["changes"].as_array_mut() {
+            // Include the first shift alongside an expanded or revealed panel.
+            let shift = items
+                .iter()
+                .find(|i| i["deltaXYWH"][1].as_f64().is_some_and(|dy| dy != 0.))
+                .cloned();
+            items.truncate(2);
+            if let Some(item) = shift
+                && !items.contains(&item)
+            {
+                items.push(item);
+            }
+        }
+        let cost = change.to_string().len() + 1;
+        if bytes + cost <= 6450 {
+            kept.push(change);
+            bytes += cost;
+        }
+    }
+    result["effectSamples"] = json!(kept);
+    result
+}
+
 pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
     if matches!(name, "contract_diff" | "contract_read")
         || (name == "read" && v["schema"] == "diometra.contract/1")
@@ -243,7 +349,7 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
         if compact.to_string().len() <= 6450 {
             *v = compact;
         } else {
-            page("read", &json!({"id":v["pathId"]}), v);
+            *v = path_table(v);
         }
         return;
     }
@@ -338,7 +444,7 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
 mod tests {
     use super::*;
     #[test]
-    fn long_active_walk_is_compact_or_pages_via_read() {
+    fn long_active_walk_keeps_all_stops_with_replay_pointer() {
         let steps: Vec<_> = (0..=16)
             .map(|i| {
                 json!({"step":i,"selector":"s".repeat(600),"focusVisible":false,"inMain":true,
@@ -356,9 +462,13 @@ mod tests {
         }
         let mut long = json!({"schema":"diometra.tab-order/1","pathId":18,"steps":path["steps"]});
         page("tab_order", &json!({"steps":16}), &mut long);
-        assert_eq!(long["page"]["tool"], "read");
-        assert_eq!(long["page"]["id"], 18);
-        assert!(long["page"]["nextOffset"].is_number());
+        assert_eq!(long["details"]["id"], 18);
+        assert_eq!(long["stepTable"]["rows"].as_array().unwrap().len(), 17);
+        assert!(long.to_string().len() <= 6450);
+        let mut huge = json!({"pathId":19,"steps":(0..=64).map(|i|json!({"step":i,"accessibility":{"name":"🌐".repeat(200),"role":"link"},"effects":{"changes":[{"selector":"s".repeat(240)}]}})).collect::<Vec<_>>()});
+        page("tab_order", &json!({"steps":64}), &mut huge);
+        assert_eq!(huge["stepTable"]["rows"].as_array().unwrap().len(), 65);
+        assert!(huge.to_string().len() <= 6450);
     }
 
     #[test]

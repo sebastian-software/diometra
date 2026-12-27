@@ -70,6 +70,31 @@
     // and controls. The identical second pass detects changing overlays.
     const index=new Map(refs.map((ref,i)=>[ref.deref(),i]))
     const priority=[[],[],[]]
+    // Capture direct text only, with the exact Range boxes in document CSS px.
+    // Avoid reading values, editable text and masked text. Keep the two
+    // passes bounded even on full-page screenshots.
+    const range=document.createRange()
+    let remainingFragments=2048
+    function freezeText(el, item) {
+      if (!remainingFragments || el.isContentEditable ||
+          el.matches('input,textarea,select,option,script,style,noscript') ||
+          !el.firstChild) return
+      const fragments=[]
+      let scanned=0
+      for (const node of el.childNodes) {
+        if (++scanned>64 || fragments.length>=4 || !remainingFragments) break
+        if (node.nodeType!==3 || node.length>1024 || !node.data.trim()) continue
+        if (getComputedStyle(el).webkitTextSecurity!=='none') return
+        range.selectNodeContents(node)
+        const rects=Array.from(range.getClientRects()).filter(r=>r.width && r.height).map(box)
+        if (!rects.length || rects.length>8 || rects.some(r=>r.x<clip.x || r.y<clip.y ||
+            r.x+r.width>clip.x+clip.width || r.y+r.height>clip.y+clip.height)) continue
+        const value=node.data.trim().replace(/\s+/g,' ')
+        fragments.push({text:value.length>72 ? value.slice(0,71)+'…' : value,rects})
+        remainingFragments--
+      }
+      if (fragments.length) item.inkFragments=fragments
+    }
     for (const [el,i] of index) {
       const parent=el.assignedSlot || el.parentElement || el.getRootNode().host
       if(index.has(parent)) {
@@ -83,6 +108,7 @@
           if (other.length<4) other.push(i)
         }
       }
+      freezeText(el,boxes[i])
       const r=boxes[i].rect
       if (r.x>=viewport.x+viewport.width || r.y>=viewport.y+viewport.height ||
           r.x+r.width<=viewport.x || r.y+r.height<=viewport.y) continue

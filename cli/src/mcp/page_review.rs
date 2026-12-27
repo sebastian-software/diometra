@@ -173,6 +173,7 @@ impl State {
                 ..Default::default()
             },
             shot,
+            false,
         )?;
         let mut summary = overview::keyboard(&path);
         overview::link_stops(&mut summary, id.as_u64().ok_or("invalid shot ID")?);
