@@ -63,7 +63,7 @@ fn tools() -> Value {
             "inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}
         })
     };
-    let inspection_fields = json!({"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}});
+    let inspection_fields = json!({"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|pixelContrast|control|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}});
     let contract_fields = json!({"type":"array","minItems":1,"maxItems":16,"uniqueItems":true,"items":string,
         "description":"Recorded fields, e.g. control.focused, control.labels, control.disabled, control.tabIndex, contrast.ratio, visibility.self, accessibility.name, geometry.width, fontSize or attributes.data-id."});
     let conditions = json!({"type":"array","maxItems":8,"description":"All conditions must hold on the same row. Use a typed value for comparisons. Omit value for isNull, isMissing and isSkipped.",
@@ -84,20 +84,21 @@ fn tools() -> Value {
         tool("overview","Start a UI review with one PNG, element refs and measured hints. Set annotate=true for numbered boxes. In disposable tabs with keyboard traversal explicitly permitted, include tabSteps=5 for real Tab order. Otherwise omit tabSteps. Keys change focus and may affect the page. A size temporarily resizes a dedicated tab.",json!({
             "annotate":{"type":"boolean","description":"Mark hints and fields on a PNG copy. Read shotId for original."},
             "size":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}},
+            "media":{"type":"object","description":"Authorized disposable tab without existing media overrides only. Temporary CSS preferences. Clears CDP media overrides afterwards. Omit tabSteps.","additionalProperties":false,"minProperties":1,"properties":{"colorScheme":{"type":"string","enum":["dark","light"]},"reducedMotion":{"type":"string","enum":["reduce","no-preference"]}}},
             "tabSteps":{"type":"integer","minimum":1,"maximum":12},
             "hierarchy":{"type":"boolean","description":"Include heading comparisons, up to 128 title candidates."}
         }),json!([])),
         tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. Read images separately. Restores dimensions and scroll.",json!({"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"},"scope":string,"freezeCss":freeze_css}),json!(["sizes"])),
-        tool("crop","Frozen pixels: use ref alone, or shotId and region. Add sourcePixels offsets for locate. Only when resizing is authorized, shotId plus liveRow takes a NEW screenshot at that width, restores the viewport and returns a new shotId. Use the original measurement row number.",json!({"ref":reference,"shotId":rev,"region":rect,"liveRow":{"type":"integer","minimum":0}}),json!([])),
+        tool("crop","Frozen pixels: use ref with optional padding (0..512 CSS px, 0 unmarked), or shotId and region. Add sourcePixels offsets for locate. Only when resizing is authorized, shotId plus liveRow (optional padding) takes a NEW screenshot at that width, restores the viewport and returns a new shotId. Use the original measurement row number.",json!({"ref":reference,"padding":{"type":"integer","minimum":0,"maximum":512},"shotId":rev,"region":rect,"liveRow":{"type":"integer","minimum":0}}),json!([])),
         tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus","hierarchy","targets"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("wrap_trial","Experiment on one heading in a disposable tab. Temporarily varies font size and max-width and restores inline style. Can trigger app observers.",json!({"selector":string,"attention":{"type":"boolean"}}),json!(["selector"])),
-        tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. untilMain stops at the first focused node in main. Read optional numbered shot IDs separately. For compactSteps use read with details.id for full evidence. Follow page.nextOffset via read, never by repeating keys.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"untilMain":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
+        tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Check effects for changes in menus, layout and focus hit tests at each key. untilMain stops at the first focused node in main. Read optional numbered shot IDs separately. For compactSteps use read with details.id for full evidence. Follow page.nextOffset via read, never by repeating keys.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"reverse":{"type":"boolean"},"untilMain":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set targets for pointer spacing and hit samples. Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"}}),json!([])),
         tool("report","Pass a hint's report object directly for its exact row. Use groups for several lists at once. Follow groups[name].next with report. Otherwise list groups or page a group's evidence. Overview document groups: prose (rendered characters and widths per line), headings, landmarks, unnamedControls, patterns (groups with offsets into unnamedControls), styleOutliers (indexed siblings), componentFamilies (page-wide repeated structures), componentOutliers (CSS differences across instances), components, breakpoints. Overview target lists prioritize viewport rows, summarize samples and link one peer. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"groups":{"type":"array","minItems":1,"maxItems":6,"uniqueItems":true,"items":string},"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass x and y for all hits or points for up to 12 coordinates with three deepest refs each.",json!({"shotId":rev,"x":coord,"y":coord,"points":{"type":"array","minItems":1,"maxItems":12,"items":{"type":"object","properties":{"x":coord,"y":coord},"required":["x","y"],"additionalProperties":false}}}),json!(["shotId"])),
-        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. For small batches compactFields flags summarized fields. Use read with details.id for original evidence. For offscreen elements use measurementId + a returned row (never guess) with source=live, without cropping. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Live batches support accessibility and labels (up to 5 elements for labels). Trace requires one target. Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. Contrast estimates plain sRGB text over a solid ancestor fill. Check status. Fonts are rendered faces. lines returns text fragment boxes. Frozen labels contain a summary for sampled overview controls. Live labels compares scoped text and browser name and follows a label to its associatedControl. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"measurementId":rev,"row":{"type":"integer","minimum":0},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"atShotViewport":{"type":"boolean","description":"With source=live and shot refs, a measurement row or selector + shotId, temporarily restore shot dimensions, DPR and scroll. A selector resolves fresh with unverified shot identity. May trigger responsive handlers."},"source":{"enum":["snapshot","live"],"type":"string"},"fields":inspection_fields}),json!(["fields"])),
+        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. For small batches compactFields flags summarized fields. Use read with details.id for original evidence. For offscreen elements use measurementId + a returned row (never guess) with source=live, without cropping. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Live batches support accessibility and labels (up to 5 elements for labels). Trace requires one target. Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. control reads focus, tabIndex, disabled, pressed and expanded. contrast estimates CSS. Add pixelContrast on a frozen text ref to sample the original PNG and check the backdrop. Check status and inspectSeparately refs for differently colored child text. Fonts are rendered faces. lines returns text fragment boxes. Frozen labels contain a summary for sampled overview controls. Live labels compares scoped text and browser name and follows a label to its associatedControl. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"measurementId":rev,"row":{"type":"integer","minimum":0},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"atShotViewport":{"type":"boolean","description":"With source=live and shot refs, a measurement row or selector + shotId, temporarily restore shot dimensions, DPR and scroll. A selector resolves fresh with unverified shot identity. May trigger responsive handlers."},"source":{"enum":["snapshot","live"],"type":"string"},"fields":inspection_fields}),json!(["fields"])),
         tool("read","Replay a stored contract, inspection, keyboard path or screenshot by ID without touching Chrome. Follow page.nextOffset as offset for remaining steps.",json!({"id":rev}),json!(["id"])),
         tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. Use inspect field names. typography includes headingLines when captured. Only recorded fields can change. Check unavailable on each side, especially for accessibility and labels (overview field summary). For missing evidence use inspect on each ref with source=live and atShotViewport=true only if resizing is allowed. Live results are new observations. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":inspection_fields}),json!(["shotId"])),
         tool("contract","Freeze up to 2000 keyed controls in this build. Use a fixed fixture and state, one logical key per selector. For repeated controls specify by (id or a stable data-* attribute). Only request public attributes. Returns contractId for contract_diff.",json!({"fixture":string,"state":string,"build":string,"targets":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"key":string,"selector":string,"by":string,"attributes":{"type":"array","items":string,"maxItems":12}},"required":["key","selector"],"additionalProperties":false}}}),json!(["fixture","state","build","targets"])),
@@ -131,6 +132,16 @@ fn parse_ref(v: &Value) -> Result<(u64, usize), String> {
         return Err(bad.into());
     }
     Ok((id, index))
+}
+
+fn link_ink(shot: &visual::Shot, index: usize, data: &mut Value, sid: u64) {
+    if data.pointer("/pixelContrast/scope").is_some() {
+        let refs: Vec<_> = shot
+            .other_ink(index)
+            .map(|child| format!("s{sid}e{child}"))
+            .collect();
+        data["pixelContrast"]["inspectSeparately"] = json!(refs);
+    }
 }
 
 fn link_parent(data: &mut Value, sid: u64) {
@@ -186,7 +197,14 @@ impl State {
             .map(|r| {
                 let (id, index) = parse_ref(r)?;
                 if id != sid {
-                    return Err("all refs must belong to one shot".to_string());
+                    let first: Vec<_> = refs
+                        .iter()
+                        .filter(|r| parse_ref(r).is_ok_and(|(shot, _)| shot == sid))
+                        .collect();
+                    return Err(format!(
+                        "all refs must belong to one shot. Split by shotId, start with refs={}",
+                        json!(first)
+                    ));
                 }
                 shot.reference(index)?;
                 Ok(index)
@@ -197,9 +215,11 @@ impl State {
             Some("snapshot") => {
                 let mut items = Vec::new();
                 let mut missing = std::collections::BTreeSet::new();
+                let raster = visual::Raster::default();
                 for i in &indices {
-                    let mut frozen = shot.frozen(*i, fields)?;
+                    let mut frozen = shot.frozen_with(*i, fields, &raster)?;
                     let mut item = frozen["data"].take();
+                    link_ink(shot, *i, &mut item, sid);
                     let unavailable = frozen["unavailable"].take();
                     if let Some(fields) = unavailable.as_array() {
                         missing.extend(fields.iter().filter_map(Value::as_str).map(str::to_owned));
@@ -261,6 +281,12 @@ impl State {
         let fields: Vec<String> =
             serde_json::from_value(args["fields"].clone()).map_err(|_| "supply fields")?;
         visual::validate_fields(&fields)?;
+        if fields.iter().any(|f| f == "pixelContrast")
+            && (args["source"] == "live"
+                || (args.get("refs").is_none() && args.get("element").is_none()))
+        {
+            return Err("pixelContrast needs frozen pixels. Use inspect with ref or refs and source=snapshot, or use contrast for live CSS".into());
+        }
         if by_row {
             if args["source"] != "live"
                 || ["selector", "limit", "refs", "shotId", "element", "noteId"]
@@ -327,7 +353,9 @@ impl State {
                     .ok_or("invalid element")?;
                 if snapshot {
                     let mut frozen = shot.frozen(index, &fields)?;
-                    link_parent(&mut frozen["data"], id.as_u64().ok_or("invalid shotId")?);
+                    let sid = id.as_u64().ok_or("invalid shotId")?;
+                    link_parent(&mut frozen["data"], sid);
+                    link_ink(shot, index, &mut frozen["data"], sid);
                     return Ok(frozen);
                 }
                 shot.reference(index)?
@@ -678,12 +706,25 @@ impl State {
                 return Ok(json!({"schema":"diometra.views/1","views":views}));
             }
             "crop" => {
+                let padding = a
+                    .get("padding")
+                    .map(|v| {
+                        v.as_u64()
+                            .filter(|n| *n <= 512)
+                            .ok_or("padding must be 0..512 CSS px")
+                    })
+                    .transpose()?;
                 if let Some(row) = a.get("liveRow") {
                     if !self.review_profile.is_none_or(Review::allows_resize) {
                         return Err("liveRow needs a responsive review session".into());
                     }
-                    if a.as_object().is_none_or(|o| o.len() != 2) {
-                        return Err("use only shotId and liveRow for a new capture".into());
+                    if a.get("shotId").is_none()
+                        || a.as_object()
+                            .is_none_or(|o| o.len() != 2 + usize::from(padding.is_some()))
+                    {
+                        return Err(
+                            "use shotId and liveRow with optional padding for a new capture".into(),
+                        );
                     }
                     let row = row
                         .as_u64()
@@ -695,12 +736,14 @@ impl State {
                         .browser
                         .as_mut()
                         .ok_or("browser missing")?
-                        .recapture_row(source, row)?;
+                        .recapture_row(source, row, padding)?;
                     shot.meta["contextOf"] = json!({"shotId":a["shotId"],"measurementId":source.meta["measurementId"],
                         "row":row,"observedAtMs":source.meta["observedAtMs"]});
                     let mut reply = shot.meta.clone();
                     let i = reply["element"].as_u64().ok_or("missing row element")? as usize;
-                    if let Ok(png) = shot.marked(&[i]) {
+                    if padding == Some(0) {
+                        reply["pngBase64"] = json!(shot.png);
+                    } else if let Ok(png) = shot.marked(&[i]) {
                         reply["pngBase64"] = json!(png);
                         reply["marker"] = json!(1);
                     }
@@ -712,14 +755,19 @@ impl State {
                     return Ok(reply);
                 }
                 if let Some(reference) = a.get("ref") {
-                    if a.as_object().is_none_or(|args| args.len() != 1) {
-                        return Err("use ref alone for an element crop".into());
+                    if a.as_object()
+                        .is_none_or(|args| args.keys().any(|k| k != "ref" && k != "padding"))
+                    {
+                        return Err("use ref with optional padding for an element crop".into());
                     }
                     let (sid, el) = parse_ref(reference)?;
-                    let mut result = self.store.shot(&json!(sid))?.detail(el)?;
+                    let mut result = self.store.shot(&json!(sid))?.detail(el, padding)?;
                     result["shotId"] = json!(sid);
                     result["ref"] = reference.clone();
                     return Ok(result);
+                }
+                if a.get("padding").is_some() {
+                    return Err("padding requires ref".into());
                 }
                 let mut result = self.store.shot(&a["shotId"])?.crop(&a["region"])?;
                 result["shotId"] = a["shotId"].clone();

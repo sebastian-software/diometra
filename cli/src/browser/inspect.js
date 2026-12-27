@@ -6,14 +6,14 @@ function (fields) {
   const data = {tag:el.localName}
   if (fields.includes('accessibility')) data.domRole=el.getAttribute('role')?.slice(0,128) ?? null
   if (fields.includes('component')) data.component=(/*component*/)(el)
-  if (fields.includes('contract')) {
+  if (fields.includes('contract') || fields.includes('control')) {
     // Capture only explicitly requested hooks. Never read field values.
     const names=fields.filter(k=>k.startsWith('attr:')).map(k=>k.slice(5))
-    data.attributes=Object.fromEntries(names.map(k=>[k,el.getAttribute(k)]))
+    if (fields.includes('contract')) data.attributes=Object.fromEntries(names.map(k=>[k,el.getAttribute(k)]))
     data.control={focused:el.matches(':focus'),disabled:el.matches(':disabled'),
       tabIndex:el.tabIndex,labels:el.labels?.length??null,
       expanded:el.getAttribute('aria-expanded'),pressed:el.getAttribute('aria-pressed')}
-    data.fontSize=getComputedStyle(el).fontSize
+    if (fields.includes('contract')) data.fontSize=getComputedStyle(el).fontSize
   }
   const read = (e,names) => {
     const css = getComputedStyle(e)
@@ -42,7 +42,7 @@ function (fields) {
       else if (/^rgba\(.*?, 0\)$/.test(s.backgroundColor)) depth++
       else if (!(background=rgb(s.backgroundColor))) reason='unsupported-fill'
     }
-    data.contrast = reason || !background ? {status:'unknown',reason:reason || 'no-solid-fill'}
+    data.contrast = reason || !background ? {status:'unknown',reason:reason || 'no-solid-fill',foreground:reason==='unsupported-text-paint' || reason==='paint-effect' ? undefined : foreground || undefined}
       : {status:'css-estimate',foreground,background,ancestorDepth:depth}
   }
   if (fields.includes('layout')) {

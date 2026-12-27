@@ -55,6 +55,8 @@
             boxes.push({tag:el.localName, host:el.getRootNode().host?.localName, part:el.getAttribute('part')||undefined,
               field:el.matches('input,textarea,select,[role="textbox"],[role="combobox"]') || undefined,
               component:inspect.call(el,['component']).component || undefined,
+              control:el.matches('button,input,textarea,select,a[href],[tabindex],[aria-expanded],[aria-pressed],summary,[role="button"]')
+                ? inspect.call(el,['control']).control : undefined,
               depth, rect, pointerEvents:css.pointerEvents, styleId:styleId(el)})
             refs.push(new WeakRef(el))
           }
@@ -70,7 +72,17 @@
     const priority=[[],[],[]]
     for (const [el,i] of index) {
       const parent=el.assignedSlot || el.parentElement || el.getRootNode().host
-      if(index.has(parent)) boxes[i].parentIndex=index.get(parent)
+      if(index.has(parent)) {
+        const owner=index.get(parent)
+        boxes[i].parentIndex=owner
+        const fg=styles[boxes[i].styleId]?.contrast?.foreground
+        const base=styles[boxes[owner].styleId]?.contrast?.foreground
+        if (fg && base && fg.some((v,j)=>v!==base[j]) &&
+            Array.prototype.some.call(el.childNodes,n=>n.nodeType===3 && /\S/.test(n.data))) {
+          const other=boxes[owner].otherInk ||= []
+          if (other.length<4) other.push(i)
+        }
+      }
       const r=boxes[i].rect
       if (r.x>=viewport.x+viewport.width || r.y>=viewport.y+viewport.height ||
           r.x+r.width<=viewport.x || r.y+r.height<=viewport.y) continue

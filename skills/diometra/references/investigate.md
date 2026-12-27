@@ -2,6 +2,11 @@
 
 ## Read the evidence
 
+- Use `inspect {"ref":"s3e12","fields":["contrast","pixelContrast","control"]}` with the actual ref. Pixel evidence needs a frozen image. Check exact foreground count, local background, CSS ratio and any disagreement. Inspect a smaller text ref for mixed areas. A clean `crop` with `padding:0` shows the original box. Use up to 512 CSS px for context, including on an authorized liveRow capture.
+- On a keyboard path read each step’s effects and any omitted count. Compare expanded state, panel rendering and deltaXYWH. Use hitTest.other to investigate possible blockers. Verify in images and separate coincident movement from a causal claim.
+- Media emulation is temporary. Compare frozen refs with the unmodified baseline. A live read after restoration or a single still cannot show motion over time.
+
+
 For comparisons use compare with refs from one shot, the other shotId and only the fields you need. Batch results show only changes and refs. Use a single ref for both full readings. Follow page.nextOffset as offset with the same refs. Inspect layout on a frozen ref for its indexed parent ref and float. Live layout adds sibling and layout details. Compare beforeContentGap (preceding content box to heading) with beforeGroup (container spacing). Check headingBottomRule and confirm with pixels before suggesting spacing changes.
 
 Prefer one report with {"measurementId":2,"instrument":"document","groups":["headings","landmarks","components","breakpoints"]} using the actual ID and only groups you need. The groups share a response budget. Follow groups[name].next only for incomplete groups you need. Use the returned call and actual row offsets. For several unmarked points use locate with shotId and points [{"x":12,"y":50},{"x":40,"y":75}] in PNG pixels. It returns up to three deepest refs per point. Retry one point with x and y for all candidates. Skip attention if layout.total is zero. When authorized and available, screenshot {"fullPage":true,"index":false} gives visual context below the fold. Use liveRow for a marked target, read for the clean copy.

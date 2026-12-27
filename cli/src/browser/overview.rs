@@ -4,10 +4,18 @@ use super::{tab_order, visual::Shot, *};
 use crate::measurement::Measurement;
 use serde::Deserialize;
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Media {
+    color_scheme: Option<String>,
+    reduced_motion: Option<String>,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Options {
     pub size: Option<[u32; 2]>,
+    media: Option<Media>,
     #[serde(default)]
     hierarchy: bool,
     #[serde(skip)]
@@ -32,6 +40,23 @@ impl Options {
             && (!(1..=8192).contains(&w) || !(1..=8192).contains(&h) || w * h > 32_000_000)
         {
             return Err("invalid overview size".into());
+        }
+        if let Some(media) = &self.media {
+            if self.tab_steps.is_some() {
+                return Err("use media and tabSteps in separate overviews".into());
+            }
+            if (media.color_scheme.is_none() && media.reduced_motion.is_none())
+                || !matches!(media.color_scheme.as_deref(), None | Some("dark" | "light"))
+                || !matches!(
+                    media.reduced_motion.as_deref(),
+                    None | Some("reduce" | "no-preference")
+                )
+            {
+                return Err(
+                    "media needs colorScheme (dark/light) or reducedMotion (reduce/no-preference)"
+                        .into(),
+                );
+            }
         }
         if self.tab_steps.is_some_and(|n| !(1..=12).contains(&n)) {
             return Err("tabSteps must be 1..12".into());
@@ -101,6 +126,24 @@ fn layout(m: &Measurement) -> Answer {
     Ok(hints)
 }
 
+fn step_effect(step: &Value) -> Option<Value> {
+    let effects = &step["effects"];
+    let hits = &effects["hitTest"];
+    let changes = effects["changes"].as_array().map_or(0, Vec::len) as u64
+        + effects["omitted"].as_u64().unwrap_or(0);
+    if changes == 0
+        && !effects["coverage"].is_string()
+        && !hits["other"].is_array()
+        && hits["tested"] != 0
+    {
+        return None;
+    }
+    let mut summary = json!({"step":step["step"],"changes":changes,"first":effects["changes"][0],
+        "hits":hits["hits"],"tested":hits["tested"],"other":hits["other"][0],"coverage":effects["coverage"]});
+    summary.as_object_mut()?.retain(|_, v| !v.is_null());
+    Some(summary)
+}
+
 pub fn keyboard(path: &Value) -> Value {
     let stops: Vec<_> = path["steps"]
         .as_array()
@@ -119,6 +162,18 @@ pub fn keyboard(path: &Value) -> Value {
         .map(|s| s.chars().take(160).collect::<String>());
     let mut result = json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
         "stops":stops,"attention":path["attention"],"isolation":path["isolation"],"reason":reason});
+    let effects: Vec<_> = path["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(step_effect)
+        .collect();
+    if !effects.is_empty() {
+        result["effects"] = json!(&effects[..effects.len().min(3)]);
+        if effects.len() > 3 {
+            result["omittedEffects"] = json!(effects.len() - 3);
+        }
+    }
     if matches!(
         path["stop"].as_str(),
         Some("focus-unobserved" | "focus-left-document")
@@ -295,6 +350,52 @@ impl Browser {
     }
 
     pub fn overview(&mut self, opts: &Options) -> Result<Overview, String> {
+        let Some(media) = &opts.media else {
+            return self.overview_size(opts);
+        };
+        let preferences = "({colorScheme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches?'reduce':'no-preference'})";
+        let before = self.eval(preferences)?;
+        let mut features = vec![];
+        let mut requested = before.clone();
+        for (key, name, value) in [
+            ("colorScheme", "prefers-color-scheme", &media.color_scheme),
+            (
+                "reducedMotion",
+                "prefers-reduced-motion",
+                &media.reduced_motion,
+            ),
+        ] {
+            if let Some(value) = value {
+                features.push(json!({"name":name,"value":value}));
+                requested[key] = json!(value);
+            }
+        }
+        let result = (|| {
+            self.call("Emulation.setEmulatedMedia", json!({"features":features}))?;
+            self.settle()?;
+            if self.eval(preferences)? != requested {
+                return Err("media emulation did not take effect".to_owned());
+            }
+            self.overview_size(opts)
+        })();
+        let reset = self
+            .call("Emulation.setEmulatedMedia", json!({"features":[]}))
+            .and_then(|_| self.settle())
+            .and_then(|_| self.eval(preferences));
+        if reset.as_ref() != Ok(&before) {
+            if let Ok(o) = result {
+                o.shot.release(self);
+            }
+            return Err("could not verify media restoration, discard the disposable tab".into());
+        }
+        let mut output = result?;
+        let evidence = json!({"before":before,"observed":requested,"restored":true});
+        output.digest["media"] = evidence.clone();
+        output.shot.meta["media"] = evidence;
+        Ok(output)
+    }
+
+    fn overview_size(&mut self, opts: &Options) -> Result<Overview, String> {
         let Some([w, h]) = opts.size else {
             let size = serde_json::from_value(self.eval("[innerWidth,innerHeight]")?)
                 .map_err(|e| e.to_string())?;

@@ -1,5 +1,7 @@
 mod outliers;
+mod pixels;
 use super::*;
+pub use pixels::Raster;
 use serde::Deserialize;
 
 #[derive(PartialEq, Clone, Copy, Deserialize, serde::Serialize)]
@@ -376,16 +378,16 @@ impl Shot {
         super::visual_crop::mark(&self.png, &rects, self.meta["dpr"].as_f64().unwrap_or(1.))
     }
 
-    pub fn detail(&self, index: usize) -> Answer {
+    pub fn detail(&self, index: usize, padding: Option<u64>) -> Answer {
         let mut r = self.pixels(index)?;
         let dpr = self.meta["dpr"].as_f64().unwrap_or(1.);
-        let x = (r.x - 128. * dpr).floor().max(0.);
-        let y = (r.y - 80. * dpr).floor().max(0.);
-        let width = (r.x + r.width + 128. * dpr)
+        let x = (r.x - padding.unwrap_or(128) as f64 * dpr).floor().max(0.);
+        let y = (r.y - padding.unwrap_or(80) as f64 * dpr).floor().max(0.);
+        let width = (r.x + r.width + padding.unwrap_or(128) as f64 * dpr)
             .ceil()
             .min(self.meta["width"].as_f64().unwrap())
             - x;
-        let height = (r.y + r.height + 80. * dpr)
+        let height = (r.y + r.height + padding.unwrap_or(80) as f64 * dpr)
             .ceil()
             .min(self.meta["height"].as_f64().unwrap())
             - y;
@@ -395,6 +397,9 @@ impl Shot {
             width,
             height
         }))?;
+        if padding == Some(0) {
+            return Ok(result);
+        }
         r.x -= x;
         r.y -= y;
         result["pngBase64"] = json!(super::visual_crop::mark(
@@ -457,6 +462,8 @@ impl Shot {
                     "textRuns",
                     "accessibility",
                     "parentIndex",
+                    "otherInk",
+                    "control",
                 ] {
                     hit.as_object_mut().unwrap().remove(field);
                 }
@@ -484,7 +491,20 @@ impl Shot {
     }
 
     /// Return only evidence stored alongside this image, even after navigation.
+    pub fn other_ink(&self, index: usize) -> impl Iterator<Item = u64> + '_ {
+        self.boxes
+            .get(index)
+            .and_then(|b| b["otherInk"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+    }
+
     pub fn frozen(&self, index: usize, fields: &[String]) -> Answer {
+        self.frozen_with(index, fields, &Raster::default())
+    }
+
+    pub fn frozen_with(&self, index: usize, fields: &[String], raster: &Raster) -> Answer {
         let b = self
             .boxes
             .get(index)
@@ -503,7 +523,7 @@ impl Shot {
             } else if field == "component"
                 || (matches!(
                     field.as_str(),
-                    "visibility" | "textRuns" | "accessibility" | "labels"
+                    "visibility" | "textRuns" | "accessibility" | "labels" | "control"
                 ) && !b[field].is_null())
             {
                 data[field] = b[field].clone();
@@ -522,6 +542,15 @@ impl Shot {
                     }
                 }
                 data["layout"] = layout;
+            } else if field == "pixelContrast" {
+                data[field] = raster.contrast(
+                    &self.png,
+                    self.pixels(index)?,
+                    style.map_or(&Value::Null, |s| &s["contrast"]),
+                )?;
+                if b["otherInk"].is_array() {
+                    data[field]["scope"] = json!("own-color-only");
+                }
             } else if field == "contrast"
                 && let Some(v) = style.and_then(|s| s.get("contrast"))
             {
@@ -785,6 +814,9 @@ impl Browser {
     }
     pub fn inspect(&mut self, target: Target, fields: &[String]) -> Answer {
         validate_fields(fields)?;
+        if fields.iter().any(|f| f == "pixelContrast") {
+            return Err("pixelContrast requires a frozen screenshot reference".into());
+        }
         let active = matches!(target, Target::Active);
         let reply = match target {
             Target::Active=>self.call("Runtime.evaluate",json!({"expression":"(()=>{let a=document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return a?.matches(':focus')?a:null})()"}))?,
@@ -892,7 +924,7 @@ impl Browser {
             .iter()
             .any(|f| matches!(f.as_str(), "labels" | "labels:attention"));
         if labels && count > 5 {
-            return Err("live labels support up to five targets per batch".into());
+            return Err("live labels support up to five targets per batch. Split refs into sets of five or use limit=5 with a selector".into());
         }
         if (fonts || accessibility || labels) && count > 0 {
             self.call("DOM.getDocument", json!({"depth":0}))?;
@@ -1084,6 +1116,8 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
             "geometry"
                 | "layout"
                 | "contrast"
+                | "pixelContrast"
+                | "control"
                 | "visibility"
                 | "component"
                 | "textRuns"
@@ -1102,7 +1136,21 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
                         .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
             })
         {
-            return Err(format!("unknown inspection field {f}"));
+            let suggestion = |name: &str| match name {
+                "text" | "content" => "textRuns".to_owned(),
+                "fontSize" | "headingLines" | "font" => "typography".to_owned(),
+                "attributes" | "aria" | "role" | "name" => "accessibility".to_owned(),
+                "css" | "color" | "style" => "css:color".to_owned(),
+                "rect" | "bounds" | "size" => "geometry".to_owned(),
+                _ => name.to_owned(),
+            };
+            let retry: Vec<_> = fields.iter().map(|name| suggestion(name)).collect();
+            let hint = if retry != fields && validate_fields(&retry).is_ok() {
+                format!("try fields={} (suggested alternatives)", json!(retry))
+            } else {
+                "choose geometry, layout, control, accessibility, labels, component, visibility, typography, textRuns, contrast, pixelContrast (snapshot), fonts, lines, css:property or trace:property".into()
+            };
+            return Err(format!("unknown inspection field {f}, {hint}"));
         }
     }
     Ok(())
@@ -1111,6 +1159,13 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn suggest_inspection_fields_without_silently_substituting() {
+        let fields = ["text", "css", "attributes", "fontSize", "control"].map(str::to_owned);
+        let err = validate_fields(&fields).unwrap_err();
+        assert!(err.contains(r#"["textRuns","css:color","accessibility","typography","control"]"#));
+        assert!(validate_fields(&["pixelContrast".into(), "control".into()]).is_ok());
+    }
     #[test]
     fn transform_uses_actual_image_size_and_scrolled_crop() {
         let mut shot = Shot {

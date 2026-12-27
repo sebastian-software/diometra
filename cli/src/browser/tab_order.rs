@@ -171,6 +171,13 @@ impl Browser {
                     break;
                 }
             };
+            step["effects"] = self
+                .on_array(
+                    tracker,
+                    "function(args){return this.effects(args[0],args[1])}",
+                    json!([step["node"], step["rect"]]),
+                )
+                .unwrap_or_else(|_| json!({"coverage":"unavailable"}));
             step["step"] = json!(i);
             if step["documentFocused"] == false {
                 stop = "focus-left-document";
@@ -202,7 +209,7 @@ impl Browser {
                     match self.screenshot(&json!({"index":false})) {
                         Ok(mut shot) => {
                             let mut check = step.clone();
-                            for k in ["step", "accessibility", "repeatedFrom"] {
+                            for k in ["step", "accessibility", "repeatedFrom", "effects"] {
                                 check.as_object_mut().unwrap().remove(k);
                             }
                             if self

@@ -10,8 +10,8 @@ Use the attached Diometra MCP tools for observations. Let the brief and relevant
 ## Start with the question
 
 - **Open review.** Start once with `page_review` if available. Check which actions the profile enables. Only in an authorized disposable tab may you resize or send keys. For an authorized keyboard review request `{"tabSteps":16,"untilMain":true}` if supported. Otherwise use a passive profile.
-- **Full catalog.** Start with `overview {"annotate":true}`. Add `tabSteps:5` only with explicit permission for focus traversal in a disposable tab. In a resizable test tab also take a narrow overview with `size:[390,844]`, or a wide one if already narrow.
-- **Known target.** Go directly to `inspect` with its ref, selector or noteId and only the fields needed. For a point use `locate` with shotId and original PNG pixels. Use `crop` with the ref alone.
+- **Full catalog.** Start with `overview {"annotate":true}`. Keep the initial capture passive. With explicit permission for keyboard traversal in a disposable tab, plan one `tab_order` pass after the visual checks. In a resizable test tab also take a narrow overview with `size:[390,844]`, or a wide one if already narrow.
+- **Known target.** Go directly to `inspect` with its ref, selector or noteId and only the fields needed. For a point use `locate` with shotId and original PNG pixels. Use `crop` with ref and optional padding in CSS px (0 for clean pixels).
 - **Saved measurement only.** Call `snapshot {}` once. Use its measurementId for report or attention. Read again only after a new export.
 
 ## Follow the evidence
@@ -20,9 +20,10 @@ Read the images in view order. Blue markers identify targets. Pick a few consequ
 
 - **Responsive layout.** When resizing is allowed, pass the suggested `breakpoints.capture` to `boundary`. Check both sides, overflow and any offscreen controls. Compare the same elements across widths with `compare` using refs from one shot, the other shotId and the relevant fields. Trust only `sameNode`. Missing nodes may be offscreen or replaced.
 - **Spacing and type.** Check geometry, layout, typography, textRuns and the marker's measured facts. Follow its report object for the exact row. Compare gaps within and between semantic groups. Verify line breaks visually.
-- **Controls.** Check accessibility, labels, contrast and visibility. Follow associatedControl on a live label. Check rendered and clipped segments on a mismatch. A CSS contrast estimate, small inline target or partial Tab path alone cannot establish a violation.
-- **Keyboard.** Check isolation, stop reason, attention and coverage. Merge stops and middle.rows by step using middle.columns. Read pathId for omitted stops. Separate targets have independent node identities. Never repeat active input automatically.
-- **Patterns.** Batch document report groups for the relevant headings, landmarks, components, componentOutliers or styleOutliers. Follow next only for needed rows.
+- **Controls.** Check accessibility, labels, control and visibility. Compare contrast (CSS) with pixelContrast on a frozen text ref, especially over overlapping fills. Check status and the crop. Follow inspectSeparately refs for mixed text colors. Attribute each ratio only to sampled text. Follow associatedControl on a live label. Check rendered and clipped segments on a mismatch. A CSS contrast estimate, small inline target or partial Tab path alone cannot establish a violation.
+- **Keyboard.** Check isolation, stop reason, attention and coverage. Inspect effects per step for changes to menus, layout or hit targets. Hit tests alone cannot prove visual occlusion. Merge stops and middle.rows by step using middle.columns. Read pathId for omitted stops. Separate targets have independent node identities. Never repeat active input automatically.
+- **Preferences.** Only in a disposable tab authorized for emulation with no existing overrides, compare a baseline and `overview {"media":{"colorScheme":"dark","reducedMotion":"reduce"}}` without tabSteps. Check media.restored. Test one feature at a time for attribution.
+- **Patterns.** Batch report groups with instrument `document` for the relevant headings, landmarks, components, componentOutliers or styleOutliers. Follow next only for needed rows.
 
 Prefer snapshot reads. Frozen labels summarize sampled controls. Check unavailable on both sides. For missing detail use inspect with source live, up to five refs for labels. When authorized to resize, atShotViewport restores a shot's dimensions temporarily. Check matchesShotViewport and restoration. Live evidence is a new observation. Never activate a control without specific authorization.
 

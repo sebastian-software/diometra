@@ -16,6 +16,9 @@ struct Query {
 }
 
 pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
+    compare(store, args, &Default::default())
+}
+fn compare(store: &Store, args: &Value, rasters: &[visual::Raster; 2]) -> Result<Value, String> {
     if let Some(refs) = args.get("refs") {
         let refs = refs
             .as_array()
@@ -40,7 +43,7 @@ pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
                 return Err("all refs must belong to one shot".into());
             }
             query["ref"] = r.clone();
-            items.push(element(store, &query)?);
+            items.push(compare(store, &query, rasters)?);
         }
         let meta = |side: &str| {
             let view = &items[0][side];
@@ -89,7 +92,7 @@ pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
     }
     visual::validate_fields(&fields)?;
     let read = |shot: &Shot, id: u64, index: usize| -> Result<Value, String> {
-        let mut snapshot = shot.frozen(index, &fields)?;
+        let mut snapshot = shot.frozen_with(index, &fields, &rasters[usize::from(id == b)])?;
         snapshot["ref"] = json!(format!("s{id}e{index}"));
         snapshot["shotId"] = json!(id);
         if fields.iter().any(|f| f == "typography")

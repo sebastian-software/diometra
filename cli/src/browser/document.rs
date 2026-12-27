@@ -49,7 +49,7 @@ const FIELD_BOXES: &str = r#"function(){
   return {total,outside,examples}
 }"#;
 
-const ROW_CONTEXT: &str = r#"function(row){
+const ROW_CONTEXT: &str = r#"function([row,padding]){
   const el=this.rowRefs[row]?.deref()
   if (!el?.isConnected || el.ownerDocument!==document || !el.checkVisibility({visibilityProperty:true,opacityProperty:true})) return null
   const r=el.getBoundingClientRect()
@@ -58,6 +58,11 @@ const ROW_CONTEXT: &str = r#"function(row){
   const w=Math.min(1280,innerWidth),h=Math.min(720,innerHeight)
   const maxX=Math.max(innerWidth,doc.scrollWidth),maxY=Math.max(innerHeight,doc.scrollHeight)
   if(!r.width || !r.height || x+r.width<=0 || y+r.height<=0 || x>=maxX || y>=maxY)return null
+  if (padding!==null) {
+    const left=Math.max(0,Math.floor(x)-padding),top=Math.max(0,Math.floor(y)-padding)
+    const right=Math.min(maxX,Math.ceil(x+r.width)+padding),bottom=Math.min(maxY,Math.ceil(y+r.height)+padding)
+    return {region:{x:left-scrollX,y:top-scrollY,width:right-left,height:bottom-top},rect:[x,y,r.width,r.height]}
+  }
   const left=Math.max(0,Math.min(maxX-w,Math.floor(x+r.width/2-w/2)))
   const top=Math.max(0,Math.min(maxY-h,Math.floor(y+Math.min(r.height,h/2)/2-h/2)))
   return {region:{x:left-scrollX,y:top-scrollY,width:w,height:h},rect:[x,y,r.width,r.height]}
@@ -429,7 +434,12 @@ impl Browser {
 
     // Only the original DOM node can identify a row after a resize. A selector
     // or a new row at the same ordinal may refer to a replacement.
-    pub(crate) fn recapture_row(&mut self, source: &Shot, row: usize) -> Result<Shot, String> {
+    pub(crate) fn recapture_row(
+        &mut self,
+        source: &Shot,
+        row: usize,
+        padding: Option<u64>,
+    ) -> Result<Shot, String> {
         if source.meta["measurementId"].is_null()
             || row >= source.rows.len()
             || !source.is_current_document(self)
@@ -447,7 +457,7 @@ impl Browser {
             let mut attempts = 0;
             let (info, shot) = loop {
                 attempts += 1;
-                let info = browser.on_array(&source.object, ROW_CONTEXT, json!(row))?;
+                let info = browser.on_array(&source.object, ROW_CONTEXT, json!([row, padding]))?;
                 if !info.is_object() {
                     return Err("original row detached, hidden or outside document".into());
                 }
@@ -481,7 +491,7 @@ impl Browser {
                 .as_u64()
                 .ok_or("row not present in new capture")?;
             if !source.same_document(fresh)
-                || browser.on_array(&source.object, ROW_CONTEXT, json!(row))? != info
+                || browser.on_array(&source.object, ROW_CONTEXT, json!([row, padding]))? != info
             {
                 return Err("row moved during follow-up capture".into());
             }

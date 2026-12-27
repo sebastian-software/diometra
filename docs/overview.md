@@ -150,7 +150,20 @@ The response includes the target’s accessibility summary when available and ma
 
 `keyboard.stops` gives the role and focus-visible state where available. A stop has a `ref` only if its actual node was indexed in the original shot. The ref describes the element before focus traversal. The live layout may have changed.
 
+### Changes during keyboard traversal
+
+Use one authorized pass in a disposable browser. Read the stored path instead of sending more keys to recover omitted details. Each observed key adds `effects` to the step. The summary surfaces up to three steps of interest. For each step the full path keeps up to eight changed targets and counts omissions. The probe visits up to 4,000 elements including open roots, tracking up to 160 landmarks, controls and panels. Check `limited` and `watched`. A missing change is inconclusive.
+
+- `expanded`, `hidden` (ARIA), `open` and `rendered` give before and after values. Rendering checks box size, visibility and element opacity.
+- `deltaXYWH` gives movement and size changes of at least one CSS pixel. Coordinates include document scroll except on fixed elements. Sticky positioning, nested scrolling, animations and unrelated updates can contribute. Deferred updates may be missed.
+- `hitTest` checks five points inside the focused box. `other` lists possible blockers. Pointer events, transparent layers and clipping affect these samples. Verify against the image before claiming obstruction. These observations establish timing only.
+
 ## Check what appears on screen
+
+Request `inspect {"ref":"s3e12","fields":["contrast","pixelContrast"]}` on a small text element. The first field uses the CSS ancestor chain. The second samples the unmarked frozen PNG, including in `compare`. An exact opaque sRGB foreground must occur at least three times. The probe checks unique neighbors at offsets of two or three raster pixels and requires at least eight matching background samples. It rejects competing strong modes and accepts a weaker mode only with consistent antialiasing shades. Check `backgroundDiffers` and `cssRatio` when both estimates exist. Counts describe a color pair in the clipped box. When indexed direct children contain differently colored text, inspect up to four suggested `inspectSeparately` refs. This list is a hint and can miss deeper or generated content. Other content can share the same colors. An unknown result, a box over 262,144 pixels or a color match alone cannot establish compliance.
+
+For context use `crop {"ref":"s3e12","padding":60}`. Padding accepts 0–512 CSS pixels, clipped at the image edges. Zero returns clean pixels. Omitting it retains the marked 128 × 80 CSS pixel margins. For a new capture, `shotId` and `liveRow` also support padding, subject to capture limits.
+
 
 A heading can inherit 32 px while a nested label renders at 48 px. Look at `presentation.items` and `responsive.headings[].before.sampledTextSizes` and its counterpart after resize. For details pass `fields: ["typography", "textRuns", "visibility"]` to `inspect` with a ref, or to `compare` with the other shot ID. A match needs `sameNode`. The two indexes belong to separate shots.
 
@@ -211,6 +224,10 @@ Call `overview` on a live Diometra MCP session. The response includes a viewport
 | `overview {"size":[390,844],"tabSteps":3}` | Resize to the requested CSS dimensions at DPR 1 and scroll to the top. Capture, sample and traverse at that width, then restore viewport and window scroll. |
 
 Resizing and keyboard events can change application state. Restoring viewport dimensions cannot undo page changes or restore keyboard focus. Supply `tabSteps` only for intentional keyboard testing. The allowed range is 1–12. For longer, reverse or annotated paths use `tab_order`. The two size axes each allow 1–8192 CSS px with a 32 million pixel limit.
+
+### Browser preferences
+
+In an authorized disposable tab without existing media overrides, compare a baseline with `overview {"media":{"colorScheme":"dark"}}` or `overview {"media":{"reducedMotion":"reduce"}}`. Alternatives are `light` and `no-preference`. Omit `tabSteps`. The full catalog checks the media queries, captures the image and measurement, clears CDP media overrides even on capture failure and verifies the previous query values. Discard the tab on restoration failure. Application reactions may persist. A live read at the same viewport does not replay media settings. A still image cannot establish animation behavior.
 
 ## Follow an element from the image
 

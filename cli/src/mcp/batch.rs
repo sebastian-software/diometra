@@ -9,6 +9,16 @@ impl State {
             .as_array()
             .filter(|g| (1..=6).contains(&g.len()))
             .ok_or("use 1..6 groups")?;
+        if a.get("instrument").is_none()
+            && let super::Record::Measurement(_, available) = self.store.get(&a["measurementId"])?
+            && groups
+                .iter()
+                .all(|v| v.as_str().is_some_and(|k| available.get(k).is_some()))
+        {
+            let mut query = a.clone();
+            query["instrument"] = json!("document");
+            return self.reports(&query);
+        }
         if !a["instrument"].is_string() || a.get("group").is_some() || a.get("row").is_some() {
             return Err("groups requires one instrument and no group or row".into());
         }

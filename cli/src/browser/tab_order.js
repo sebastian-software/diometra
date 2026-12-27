@@ -17,7 +17,93 @@
     while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
     return el?.matches(':focus') ? el : null
   }
+  // Bounded observations around a real key. These deltas may also include
+  // unrelated page activity. Never re-send a key to reproduce a change.
+  let baseline
+  function state(el) {
+    const r=box(el), css=getComputedStyle(el)
+    if (css.position !== 'fixed') { r[0]+=scrollX; r[1]+=scrollY }
+    return {
+      rendered:!!(r[2] && r[3] && css.visibility==='visible' && css.opacity!=='0'),
+      expanded:el.getAttribute('aria-expanded'), hidden:el.getAttribute('aria-hidden'),
+      open:el.matches('[open],:popover-open'), rect:r
+    }
+  }
+  function watch() {
+    const map=new Map(), roots=[document]
+    let visited=0, limited=false
+    const focused=active()
+    if (focused) map.set(focused,state(focused))
+    for (const root of roots) {
+      const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT)
+      for (let el=walker.nextNode(); el; el=walker.nextNode()) {
+        if (++visited>4000 || map.size>=160) {limited=true; break}
+        if (el.shadowRoot) roots.push(el.shadowRoot)
+        if (el.matches('main,header,footer,nav,h1,h2,form,section,details,dialog,[popover],[aria-expanded],[aria-controls],[role="menu"],[role="dialog"],[role="listbox"],[role="tooltip"],[role="main"]')) {
+          map.set(el,state(el))
+          const controlled=el.getAttribute('aria-controls')?.split(/\s+/)[0]
+          const panel=controlled && root.getElementById(controlled)
+          if (panel && map.size<160) map.set(panel,state(panel))
+        }
+      }
+      if (limited) break
+    }
+    return {map,limited}
+  }
+  function effects(expected,rect) {
+    const focused=active()
+    if ((focused ? id(focused) : null)!==expected ||
+        (focused && JSON.stringify(box(focused))!==JSON.stringify(rect))) return {coverage:'unstable'}
+    const path=makePath(), after=watch(), changes=[]
+    const describe=el=>path(el).slice(0,120)
+    const result={watched:baseline.map.size,limited:baseline.limited||after.limited}
+    for (const [el,before] of baseline.map) {
+      if (!el.isConnected) {changes.push({node:id(el),tag:el.localName,removed:true}); continue}
+      const now=after.map.get(el) || state(el)
+      const delta={}
+      for (const k of ['expanded','hidden','open','rendered']) {
+        if (before[k]!==now[k]) delta[k]=[before[k],now[k]]
+      }
+      if (before.rendered && now.rendered) {
+        const d=now.rect.map((v,i)=>Math.round((v-before.rect[i])*10)/10)
+        if (d.some(v=>Math.abs(v)>=1)) delta.deltaXYWH=d
+      }
+      if (Object.keys(delta).length) changes.push({selector:describe(el),...delta})
+    }
+    if (!baseline.limited) for (const [el,now] of after.map) {
+      if (!baseline.map.has(el) && now.rendered && el.matches('dialog,[popover],[role="dialog"],[role="menu"],[role="listbox"],[role="tooltip"]'))
+        changes.push({selector:describe(el),newlyObserved:true})
+    }
+    // Keep state transitions ahead of secondary movement in long documents.
+    changes.sort((a,b)=>Number(!!a.deltaXYWH)-Number(!!b.deltaXYWH))
+    if (changes.length) result.changes=changes.slice(0,8)
+    if (changes.length>8) result.omitted=changes.length-8
+    if (focused) {
+      const [x,y,w,h]=rect, blockers=new Set()
+      let tested=0,hits=0
+      for (const [u,v] of [[.5,.5],[.2,.2],[.8,.2],[.2,.8],[.8,.8]]) {
+        const a=x+w*u,b=y+h*v
+        if (!w || !h || a<0 || b<0 || a>=innerWidth || b>=innerHeight) continue
+        let hit=document.elementFromPoint(a,b)
+        while (hit?.shadowRoot) {
+          const child=hit.shadowRoot.elementFromPoint(a,b)
+          if (!child || child===hit) break
+          hit=child
+        }
+        if (!hit) continue
+        tested++
+        let el=hit
+        while (el && el!==focused) el=parent(el)
+        if (el) hits++
+        else blockers.add(describe(hit))
+      }
+      result.hitTest={hits,tested}
+      if (blockers.size) result.hitTest.other=[...blockers].slice(0,3)
+    }
+    return result
+  }
   return {
+    effects,
     link(shot) {
       shot.refs.forEach((ref,i)=>{
         const el=ref.deref()
@@ -27,6 +113,7 @@
     prepare(expected) {
       const current = active()
       if (expected !== (current ? id(current) : null) || !document.hasFocus()) return false
+      baseline=watch()
       previous = current
       return true
     },

@@ -90,7 +90,7 @@ impl Review {
                 .unwrap()
                 .remove("liveRow");
             crop["description"] = json!(
-                "Frozen pixels only. Use ref alone or shotId with region in original PNG pixels."
+                "Frozen pixels only. Use ref with optional padding (0..512 CSS px, 0 unmarked) or shotId with region in original PNG pixels."
             );
         }
         let action = match self {

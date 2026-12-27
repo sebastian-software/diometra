@@ -53,7 +53,7 @@ pub fn crop(encoded: &str, view: Rect, area: &mut Rect, scale: f64) -> Result<St
     Ok(base64_simd::STANDARD.encode_to_string(output))
 }
 
-fn decode(encoded: &str) -> Result<(png::OutputInfo, Vec<u8>), String> {
+pub(super) fn decode(encoded: &str) -> Result<(png::OutputInfo, Vec<u8>), String> {
     let bytes = base64_simd::STANDARD
         .decode_to_vec(encoded)
         .map_err(|_| "invalid PNG encoding")?;

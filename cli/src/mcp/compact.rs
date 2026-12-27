@@ -224,6 +224,7 @@ pub(super) fn page(name: &str, args: &Value, v: &mut Value) {
                             "step"
                                 | "node"
                                 | "segment"
+                                | "effects"
                                 | "accessibility"
                                 | "inMain"
                                 | "focusVisible"

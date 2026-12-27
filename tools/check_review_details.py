@@ -40,6 +40,9 @@ def text(page):
             assert sample["text"] == "Beyond the fold" and not sample["inViewport"], sample
             assert sample["fg"] == [170]*3 and sample["bg"] == [255]*3
             assert sample["rect"][1] >= 2000 and "ref" not in sample and "row" in sample
+            detail = m.tool("crop",shotId=v["shotId"],liveRow=sample["row"],padding=55)
+            assert detail["documentRect"][3] <= detail["clip"]["height"] <= detail["documentRect"][3]+112
+            assert detail["ref"] and detail["marker"] == 1
             unnamed, = v["document"]["unnamedExamples"]
             assert unnamed["inViewport"] and unnamed["rect"][2] > 0 and unnamed["ref"]
             query = dict(instrument="document", group="prose", measurementId=v["measurementId"])
@@ -133,9 +136,94 @@ def field_comparison(page):
         assert {item["path"] for item in batch["items"][0]["changes"]} == paths
 
 
+def at(shot, x, y, tag):
+    hit = m.tool("locate", shotId=shot, x=x, y=y)
+    el = next(c["element"] for c in hit["candidates"] if c["tag"] == tag)
+    return f"s{shot}e{el}"
+
+
+def pixels(page):
+    page.write_text("""<!doctype html><style>
+    html{background:#f8f9fa} body{margin:0}
+    h1,aside{position:absolute;left:100px;top:80px;width:200px;height:60px;margin:0}
+    aside{background:#ddf} h1{font:bold 36px/60px sans-serif;color:#36c}
+    span{display:block;width:120px;height:30px}
+    @media(prefers-color-scheme:dark){aside{background:#222}}
+    @media(prefers-reduced-motion:reduce){h1{width:240px}}
+    button{position:absolute;top:200px;left:100px;background:#ddf;color:black;font:bold 24px sans-serif}
+    b{color:#36c}
+    </style><aside></aside><h1>Review</h1><span></span><button>[<b>show</b>]</button>""")
+    with session(page.as_uri(), width=1200):
+        first = m.tool("overview", annotate=True)
+        sid = first["shotId"]
+        ref = at(sid,130,100,"h1")
+        empty = at(sid,10,10,"span")
+        button = at(sid,110,210,"button")
+        mixed = m.tool("inspect", ref=button, fields=["pixelContrast","control"])["data"]
+        assert mixed["pixelContrast"]["scope"] == "own-color-only" and mixed["control"]["tabIndex"] == 0
+        child, = mixed["pixelContrast"]["inspectSeparately"]
+        blue = m.tool("inspect", ref=child, fields=["pixelContrast"])["data"]["pixelContrast"]
+        assert blue["foreground"] == [51,102,204] and 4.04 < blue["ratio"] < 4.07, blue
+        fields = ["contrast","pixelContrast","geometry"]
+        data = m.tool("inspect", refs=[ref,empty], fields=fields)["data"]["items"]
+        sample = data[0]["pixelContrast"]
+        assert sample["status"] == "pixel-estimate" and sample["backgroundDiffers"], sample
+        assert sample["background"] == [221,221,255] and 4.04 < sample["ratio"] < 4.07, sample
+        assert 5.08 < sample["cssRatio"] < 5.1 and data[1]["pixelContrast"]["status"] == "unknown"
+        assert m.tool("crop", ref=ref, padding=60)["sourcePixels"] == dict(x=40,y=20,width=320,height=180)
+        clean = m.tool("crop", ref=ref, padding=0)
+        assert "marker" not in clean and clean["sourcePixels"] == dict(x=100,y=80,width=200,height=60)
+        m.call("crop", ref=ref, padding=513, expect_error=True)
+        m.call("inspect", ref=ref, fields=fields, source="live", expect_error=True)
+        m.call("overview", media={"colorScheme":"blue"}, expect_error=True)
+        m.call("overview", media={"colorScheme":"dark"}, tabSteps=1, expect_error=True)
+        prefs = {"colorScheme":"dark","reducedMotion":"reduce"}
+        second = m.tool("overview", media=prefs)
+        assert second["media"]["observed"] == prefs and second["media"]["restored"]
+        pair = m.tool("compare", ref=ref, shotId=second["shotId"], fields=fields)
+        assert pair["after"]["data"]["pixelContrast"]["background"] == [34]*3, pair
+        assert pair["after"]["data"]["geometry"]["width"] == 240
+        assert m.tool("inspect", ref=ref, fields=fields)["data"]["pixelContrast"] == sample
+        assert m.tool("inspect", selector="h1", fields=["geometry"])["data"]["geometry"]["width"] == 200
+        assert "headings" in m.tool("report",measurementId=first["measurementId"],groups=["headings"])["groups"]
+
+
+def focus_effects(page):
+    page.write_text("""<!doctype html><h1>Test</h1>
+    <button aria-controls="panel" aria-expanded="false"
+      onfocus="this.setAttribute('aria-expanded','true'); document.querySelector('#panel').hidden=false">Menu</button>
+    <div role="menu" id="panel" hidden style="height:80px"></div>
+    <main><button onfocus="document.querySelector('aside').hidden=false">Second</button></main>
+    <aside hidden style="position:fixed;inset:0;background:white"></aside>""")
+    with session(page.as_uri()):
+        path = m.tool("tab_order", steps=2, annotate=True)
+        first, second = [step["effects"] for step in path["steps"][1:]]
+        assert any(c.get("expanded")==["false","true"] for c in first["changes"]), first
+        assert any(c.get("rendered")==[False,True] for c in first["changes"]), first
+        assert any(c.get("deltaXYWH")==[0,80,0,0] for c in first["changes"]), first
+        assert first["hitTest"]["hits"] == 5
+        assert second["hitTest"]["tested"] == 5 and second["hitTest"]["hits"] == 0
+        assert "aside" in second["hitTest"]["other"][0]
+    with session(page.as_uri(), review="--review=keyboard", isolate=True):
+        keys = m.tool("page_review",tabSteps=2)["keyboard"]
+        assert keys["effects"][0]["changes"] >= 3 and keys["effects"][1]["hits"] == 0, keys
+
+
+def scrolling(page):
+    page.write_text("""<!doctype html><h1>Long page</h1>
+    <main style="padding-top:2400px"><button>Go</button></main>""")
+    with session(page.as_uri()):
+        path = m.tool("tab_order", steps=1)["steps"]
+        assert path[1]["view"][1] > 0
+        assert "changes" not in path[1]["effects"], path[1]
+
+
 def check():
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "probe.html"
+        pixels(page)
+        focus_effects(page)
+        scrolling(page)
         field_comparison(page)
         widths(page)
         text(page)
