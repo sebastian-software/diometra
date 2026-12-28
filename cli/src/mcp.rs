@@ -63,7 +63,7 @@ fn tools() -> Value {
             "inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}
         })
     };
-    let inspection_fields = json!({"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|pixelContrast|control|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}});
+    let inspection_fields = json!({"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","pattern":"^(geometry|layout|contrast|pixelContrast|dom|attributes|identity|control|typography|visibility|textRuns|component|fonts|lines|accessibility|labels|labels:attention|(css|trace):[-_a-zA-Z0-9]+)$"}});
     let contract_fields = json!({"type":"array","minItems":1,"maxItems":16,"uniqueItems":true,"items":string,
         "description":"Recorded fields, e.g. control.focused, control.labels, control.disabled, control.tabIndex, contrast.ratio, visibility.self, accessibility.name, geometry.width, fontSize or attributes.data-id."});
     let conditions = json!({"type":"array","maxItems":8,"description":"All conditions must hold on the same row. Use a typed value for comparisons. Omit value for isNull, isMissing and isSkipped.",
@@ -92,13 +92,13 @@ fn tools() -> Value {
         tool("crop","Frozen pixels: use ref with optional padding (0..512 CSS px, 0 unmarked), or shotId and region. Add sourcePixels offsets for locate. Only when resizing is authorized, shotId plus liveRow (optional padding) takes a NEW screenshot at that width, restores the viewport and returns a new shotId. Use the original measurement row number.",json!({"ref":reference,"padding":{"type":"integer","minimum":0,"maximum":512},"shotId":rev,"region":rect,"liveRow":{"type":"integer","minimum":0}}),json!([])),
         tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus","hierarchy","targets"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("wrap_trial","Experiment on one heading in a disposable tab. Temporarily varies font size and max-width and restores inline style. Can trigger app observers.",json!({"selector":string,"attention":{"type":"boolean"}}),json!(["selector"])),
-        tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Check effects for changes in menus, layout and focus hit tests at each key. untilMain stops at the first focused node in main. captureOnEffect stores up to four clean images after changes (read images[].shotId by effectStep). Optional size temporarily resizes an authorized test tab. Check viewportRestored. stepTable.rows follows columns and includes every stop. effectSamples is selective. Use read with details.id only for deeper evidence. Follow page.nextOffset via read, never by repeating keys.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"captureOnEffect":{"type":"boolean"},"size":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}},"reverse":{"type":"boolean"},"untilMain":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
+        tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Check effects for changes in menus, layout and focus hit tests at each key. untilMain stops at the first focused node in main. captureOnEffect returns one image with before/after crops in visualSummary row order. Read full after images by effectStep and shotId. Check offscreenSteps. Optional size temporarily resizes an authorized test tab. Check viewportRestored. stepTable.rows follows columns and includes every stop. effectSamples is selective. Use read with details.id only for deeper evidence. Follow page.nextOffset via read, never by repeating keys.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"captureOnEffect":{"type":"boolean"},"size":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}},"reverse":{"type":"boolean"},"untilMain":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set targets for pointer spacing and hit samples. Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"}}),json!([])),
         tool("report","Pass a hint's report object directly for its exact row. Use groups for several lists at once. Follow groups[name].next with report. Otherwise list groups or page a group's evidence. Overview document groups: prose (rendered characters and widths per line), headings, landmarks, unnamedControls, patterns (groups with offsets into unnamedControls), styleOutliers (indexed siblings), componentFamilies (page-wide repeated structures), componentOutliers (CSS differences across instances), components, breakpoints. Overview target lists prioritize viewport rows, summarize samples and link one peer. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"groups":{"type":"array","minItems":1,"maxItems":6,"uniqueItems":true,"items":string},"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("screenshot","Return a PNG and shotId. Default viewport. Choose at most one of fullPage, selector or region (viewport CSS px). index=false skips element mapping.",json!({"selector":string,"fullPage":{"type":"boolean"},"region":rect,"freezeCss":freeze_css,"index":{"type":"boolean"}}),json!([])),
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass x and y for all hits or points for up to 12 coordinates with three deepest refs each.",json!({"shotId":rev,"x":coord,"y":coord,"points":{"type":"array","minItems":1,"maxItems":12,"items":{"type":"object","properties":{"x":coord,"y":coord},"required":["x","y"],"additionalProperties":false}}}),json!(["shotId"])),
-        tool("inspect","Prefer ref or refs from one shot. Batch up to 50 refs in input order. For small batches compactFields flags summarized fields. Use read with details.id for original evidence. For offscreen elements use measurementId + a returned row (never guess) with source=live, without cropping. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Live batches support accessibility and labels (up to 5 elements for labels). Trace requires one target. Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. control reads focus, tabIndex, disabled, pressed and expanded. contrast estimates CSS. Add pixelContrast on a frozen text ref to sample the original PNG and check the backdrop. Check status and fragments. Set includeChildren=true for differently colored child text and its own ratios in the same response. element-box has no text attribution. Fonts are rendered faces. lines returns text fragment boxes. Frozen labels contain a summary for sampled overview controls. Live labels compares scoped text and browser name and follows a label to its associatedControl. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"measurementId":rev,"row":{"type":"integer","minimum":0},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"includeChildren":{"type":"boolean","description":"With pixelContrast, measure up to four direct child colors."},"atShotViewport":{"type":"boolean","description":"With source=live and shot refs, a measurement row or selector + shotId, temporarily restore shot dimensions, DPR and scroll. A selector resolves fresh with unverified shot identity. May trigger responsive handlers."},"source":{"enum":["snapshot","live"],"type":"string"},"fields":inspection_fields}),json!(["fields"])),
+        tool("inspect","Use refs from one shot. validateOnly checks the request and IDs without browser actions. Check data.failed and items[].error. dom gives structure, identity gives tag/id/role, attributes a limited semantic subset. Batch up to 50 refs in input order. For small batches compactFields flags summarized fields. Use read with details.id for original evidence. For offscreen elements use measurementId + a returned row (never guess) with source=live, without cropping. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Live batches support accessibility and labels (up to 5 elements for labels). Trace requires one target. Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. control reads focus, tabIndex, disabled, pressed and expanded. contrast estimates CSS. Add pixelContrast on a frozen text ref to sample the original PNG and check the backdrop. Check status and fragments. Set includeChildren=true for differently colored child text and its own ratios in the same response. element-box has no text attribution. Fonts are rendered faces. lines returns text fragment boxes. Frozen labels contain a summary for sampled overview controls. Live labels compares scoped text and browser name and follows a label to its associatedControl. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"measurementId":rev,"row":{"type":"integer","minimum":0},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"validateOnly":{"type":"boolean"},"includeChildren":{"type":"boolean","description":"With pixelContrast, measure up to four direct child colors."},"atShotViewport":{"type":"boolean","description":"With source=live and shot refs, a measurement row or selector + shotId, temporarily restore shot dimensions, DPR and scroll. A selector resolves fresh with unverified shot identity. May trigger responsive handlers."},"source":{"enum":["snapshot","live"],"type":"string"},"fields":inspection_fields}),json!(["fields"])),
         tool("read","Replay a stored contract, inspection, keyboard path or screenshot by ID without touching Chrome. Follow page.nextOffset as offset for remaining steps.",json!({"id":rev}),json!(["id"])),
         tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. Use inspect field names. typography includes headingLines when captured. Only recorded fields can change. Check unavailable on each side, especially for accessibility and labels (overview field summary). For missing evidence use inspect on each ref with source=live and atShotViewport=true only if resizing is allowed. Live results are new observations. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":inspection_fields}),json!(["shotId"])),
         tool("contract","Freeze up to 2000 keyed controls in this build. Use a fixed fixture and state, one logical key per selector. For repeated controls specify by (id or a stable data-* attribute). Only request public attributes. Returns contractId for contract_diff.",json!({"fixture":string,"state":string,"build":string,"targets":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"key":string,"selector":string,"by":string,"attributes":{"type":"array","items":string,"maxItems":12}},"required":["key","selector"],"additionalProperties":false}}}),json!(["fixture","state","build","targets"])),
@@ -209,26 +209,51 @@ impl State {
             .filter(|r| (1..=50).contains(&r.len()))
             .ok_or("supply 1..50 refs from one shot")?;
         let (sid, _) = parse_ref(&refs[0])?;
+        let mut groups = std::collections::BTreeMap::new();
+        for r in refs {
+            groups
+                .entry(parse_ref(r)?.0)
+                .or_insert_with(Vec::new)
+                .push(r);
+        }
+        if groups.len() > 1 {
+            let queries: Vec<_> = groups
+                .into_values()
+                .map(|refs| {
+                    let mut next = args.clone();
+                    next["refs"] = json!(refs);
+                    next
+                })
+                .collect();
+            return Err(format!(
+                "all refs must belong to one shot. Run separately: {}",
+                json!(queries)
+            ));
+        }
         let shot = self.store.shot(&json!(sid))?;
         let indices = refs
             .iter()
             .map(|r| {
-                let (id, index) = parse_ref(r)?;
-                if id != sid {
-                    let first: Vec<_> = refs
-                        .iter()
-                        .filter(|r| parse_ref(r).is_ok_and(|(shot, _)| shot == sid))
-                        .collect();
-                    return Err(format!(
-                        "all refs must belong to one shot. Split by shotId, start with refs={}",
-                        json!(first)
-                    ));
-                }
+                let (_, index) = parse_ref(r)?;
                 shot.reference(index)?;
                 Ok(index)
             })
             .collect::<Result<Vec<_>, String>>()?;
         let source = args.get("source").map_or(Some("snapshot"), Value::as_str);
+        if !matches!(source, Some("live" | "snapshot")) {
+            return Err("source must be snapshot or live".into());
+        }
+        if source == Some("live")
+            && refs.len() > 5
+            && fields
+                .iter()
+                .any(|f| matches!(f.as_str(), "labels" | "labels:attention"))
+        {
+            return Err("live labels support up to five targets per batch".into());
+        }
+        if args["validateOnly"] == true {
+            return Ok(json!({"valid":true,"source":source,"targets":refs.len(),"shotId":sid}));
+        }
         let mut result = match source {
             Some("snapshot") => {
                 let mut items = Vec::new();
@@ -336,6 +361,9 @@ impl State {
                 .paired(mid)
                 .ok_or("need the original paired screenshot")?;
             let target = shot.row_reference(&args["row"])?;
+            if args["validateOnly"] == true {
+                return Ok(json!({"valid":true,"source":"live","shotId":sid}));
+            }
             let context = json!({"measurementId":mid,"row":args["row"],"shotId":sid,
                 "observedAtMs":shot.meta["observedAtMs"]});
             let mut response = self.live_inspection(
@@ -383,6 +411,12 @@ impl State {
                     .as_u64()
                     .and_then(|n| usize::try_from(n).ok())
                     .ok_or("invalid element")?;
+                let reference = shot.reference(index)?;
+                if args["validateOnly"] == true {
+                    return Ok(
+                        json!({"valid":true,"source":if snapshot {"snapshot"} else {"live"},"shotId":id}),
+                    );
+                }
                 if snapshot {
                     let raster = visual::Raster::default();
                     let mut frozen = shot.frozen_with(index, &fields, &raster)?;
@@ -398,7 +432,7 @@ impl State {
                     )?;
                     return Ok(frozen);
                 }
-                shot.reference(index)?
+                reference
             }
             _ if snapshot => return Err("snapshot requires shotId and element".into()),
             (Some(Value::String(sel)), Some(id), None, None) if args["atShotViewport"] == true => {
@@ -415,6 +449,12 @@ impl State {
             _ => return Err("select by selector, shotId and element, or noteId".into()),
         };
         let replay = args["atShotViewport"] == true;
+        if limit.is_some_and(|n| !(1..=50).contains(&n)) {
+            return Err("limit must be 1..50".into());
+        }
+        if args["validateOnly"] == true {
+            return Ok(json!({"valid":true,"source":"live","targetChecked":false}));
+        }
         let fresh_selector = replay && matches!(&target, Target::Selector(_));
         let mut response = self.live_inspection(args.get("shotId"), replay, |browser| {
             match (target, limit) {
@@ -460,8 +500,20 @@ impl State {
                 response["shotDpr"] = dpr.clone();
             }
             response["source"] = json!("live");
+            let missing: std::collections::BTreeSet<_> = data["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|it| {
+                    it["unavailable"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                })
+                .collect();
+            response["unavailable"] = json!(missing);
             response["data"] = data;
-            response["unavailable"] = json!([]);
             Ok(response)
         };
         if replay {
@@ -677,6 +729,18 @@ impl State {
                 return Err("unavailable in review mode".into());
             }
         }
+        if name == "inspect"
+            && let Some(check) = a.get("validateOnly")
+        {
+            if !check.is_boolean() {
+                return Err("validateOnly must be boolean".into());
+            }
+            if check == true {
+                return Ok(self
+                    .inspect(a)
+                    .unwrap_or_else(|e| json!({"valid":false,"error":e})));
+            }
+        }
         let arg = |k: &str| a[k].as_str().ok_or_else(|| format!("expected string {k}"));
         if matches!(
             name,
@@ -872,7 +936,11 @@ impl State {
                     images.push(meta);
                 }
                 data["images"] = Value::Array(images);
+                let preview = data.as_object_mut().unwrap().remove("pngBase64");
                 data["pathId"] = json!(self.store.insert(Record::TabOrder(data.clone()))?);
+                if let Some(png) = preview {
+                    data["pngBase64"] = png;
+                }
                 return Ok(data);
             }
             "focus" | "wrap_trial" => {
@@ -1183,8 +1251,8 @@ impl State {
                         page_review::response(&mut v)
                     }
                     Ok(mut v) => {
-                        compact::page(params["name"].as_str().unwrap_or(""), &args, &mut v);
                         let image = if v["source"] == "liveRow"
+                            || v["schema"] == "diometra.tab-order/1"
                             || v["schema"] == "diometra.crop/1"
                             || v["schema"] == "diometra.overview/1"
                         {
@@ -1192,6 +1260,7 @@ impl State {
                         } else {
                             None
                         };
+                        compact::page(params["name"].as_str().unwrap_or(""), &args, &mut v);
                         if v["schema"] == "diometra.overview/1" && v.to_string().len() > 6450 {
                             page_review::compact_view(&mut v);
                             if v.to_string().len() > 6450 {

@@ -4,6 +4,16 @@ function (fields) {
   const rect = r => ({x:r.x,y:r.y,width:r.width,height:r.height})
   const describe = e => e && ({tag:e.localName,rect:rect(e.getBoundingClientRect())})
   const data = {tag:el.localName}
+  // Keep the projection closed. Never serialize markup, values, URLs or arbitrary attributes.
+  if (fields.includes('dom') || fields.includes('attributes') || fields.includes('identity')) {
+    const attr=k=>el.getAttribute(k)?.slice(0,128) ?? null
+    if (fields.includes('dom')) data.dom={tag:el.localName,parent:el.parentElement?.localName??null,
+      children:el.childElementCount,host:el.getRootNode().host?.localName??null}
+    if (fields.includes('identity')) data.identity={tag:el.localName,id:attr('id'),role:attr('role')}
+    if (fields.includes('attributes')) data.attributes=Object.fromEntries(
+      ['id','role','type','tabindex','disabled','hidden','aria-hidden','aria-expanded','aria-pressed','aria-controls','aria-labelledby','aria-describedby']
+        .filter(k=>el.hasAttribute(k)).map(k=>[k,attr(k)]))
+  }
   if (fields.includes('accessibility')) data.domRole=el.getAttribute('role')?.slice(0,128) ?? null
   if (fields.includes('component')) data.component=(/*component*/)(el)
   if (fields.includes('contract') || fields.includes('control')) {

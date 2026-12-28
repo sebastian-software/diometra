@@ -18,6 +18,57 @@ fn between(rgb: Rgb, fg: Rgb, bg: Rgb) -> bool {
         && (0..3).all(|i| (offset(i) * delta(k) - offset(k) * delta(i)).abs() <= 3 * delta(k).abs())
 }
 
+// With small type even the darkest glyph interiors can be blended. Infer
+// only the backdrop and report the CSS foreground as an explicit assumption.
+fn blended(colors: &[Rgb], fg: Rgb, ink: usize, area: Rect, css: &Value) -> Option<Value> {
+    if colors.len() < 16 {
+        return None;
+    }
+    let mut counts = HashMap::<Rgb, usize>::new();
+    for &rgb in colors {
+        *counts.entry(rgb).or_default() += 1;
+    }
+    let (&bg, &n) = counts.iter().max_by_key(|(_, n)| **n)?;
+    if n * 100 < colors.len() * 55 || bg == fg {
+        return None;
+    }
+    let axis = (0..3).max_by_key(|&i| fg[i].abs_diff(bg[i]))?;
+    let span = fg[axis].abs_diff(bg[axis]) as usize;
+    if span < 24 {
+        return None;
+    }
+    let mut strong = 0;
+    let mut supported = 0;
+    let mut shades = 0;
+    for (&rgb, &count) in &counts {
+        if rgb == bg {
+            continue;
+        }
+        if count * 5 >= colors.len() {
+            return None;
+        }
+        if between(rgb, fg, bg) {
+            supported += count;
+            let depth = rgb[axis].abs_diff(bg[axis]) as usize;
+            if depth * 100 >= span * 65 {
+                strong += count;
+            }
+            if depth * 10 >= span && depth * 10 <= span * 9 {
+                shades += 1;
+            }
+        }
+    }
+    if strong < 3 || shades < 3 || supported * 10 < (colors.len() - n) * 9 {
+        return None;
+    }
+    Some(
+        json!({"status":"css-foreground-pixel-backdrop","foreground":fg,"background":bg,
+        "foregroundPixels":ink,"strongBlendPixels":strong,"backgroundPixels":n,"samplePixels":colors.len(),
+        "ratio":diometra_core::contrast::ratio(fg,bg),"cssRatio":css["ratio"],"sourcePixels":area,
+        "backgroundDiffers":css["background"].as_array().map(|_|css["background"]!=json!(bg))}),
+    )
+}
+
 impl Raster {
     pub(super) fn contrast(
         &self,
@@ -84,6 +135,17 @@ impl Raster {
             }
         }
         if ink < 3 {
+            if !ranges.is_empty() && inside.len() <= 32768 {
+                let samples: Vec<_> = inside
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, valid)| **valid)
+                    .filter_map(|(i, _)| pixel(i % width, i / width))
+                    .collect();
+                if let Some(result) = blended(&samples, fg, ink, area, css) {
+                    return Ok(result);
+                }
+            }
             return unknown("insufficient-foreground-pixels");
         }
         let mut counts = HashMap::<Rgb, usize>::new();
@@ -168,6 +230,24 @@ mod tests {
             .unwrap()
     }
 
+    #[test]
+    fn small_text_requires_multiple_blends_and_a_stable_background() {
+        let area = Rect {
+            x: 0.,
+            y: 0.,
+            width: 12.,
+            height: 5.,
+        };
+        let check = |colors: &[Rgb]| blended(colors, [0; 3], 0, area, &Value::Null);
+        let mut sample = vec![[220; 3]; 50];
+        assert!(check(&sample).is_none());
+        sample.extend([[70; 3], [45; 3], [40; 3], [120; 3], [100; 3], [88; 3]]);
+        let value = check(&sample).unwrap();
+        assert_eq!(value["status"], "css-foreground-pixel-backdrop");
+        assert_eq!(value["foregroundPixels"], 0);
+        sample.extend([[220, 20, 20]; 8]);
+        assert!(check(&sample).is_none());
+    }
     #[test]
     fn checks_two_paints_and_rejects_competing_backdrops() {
         let lavender = [221, 221, 255];

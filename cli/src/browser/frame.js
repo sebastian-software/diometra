@@ -53,6 +53,7 @@
           const css = getComputedStyle(el)
           if (css.visibility === 'visible' && css.opacity !== '0') {
             boxes.push({tag:el.localName, host:el.getRootNode().host?.localName, part:el.getAttribute('part')||undefined,
+              structure:inspect.call(el,['dom','identity','attributes']),
               field:el.matches('input,textarea,select,[role="textbox"],[role="combobox"]') || undefined,
               component:inspect.call(el,['component']).component || undefined,
               control:el.matches('button,input,textarea,select,a[href],[tabindex],[aria-expanded],[aria-pressed],summary,[role="button"]')

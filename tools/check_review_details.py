@@ -1,4 +1,5 @@
 """Exercise the review probes in disposable local pages, including one opt-in dismissal."""
+import base64
 from pathlib import Path
 import tempfile
 from unittest.mock import patch
@@ -194,7 +195,10 @@ def pixels(page):
 
 
 def focus_effects(page):
-    page.write_text("""<!doctype html><h1>Test</h1>
+    page.write_text("""<!doctype html><style>
+    body { background: blue }
+    body:has(button:focus) { background: red }
+    </style><h1>Test</h1>
     <button aria-controls="panel" aria-expanded="false"
       onfocus="this.setAttribute('aria-expanded','true'); document.querySelector('#panel').hidden=false">Menu</button>
     <div role="menu" id="panel" hidden style="height:80px"></div>
@@ -203,6 +207,10 @@ def focus_effects(page):
     with session(page.as_uri()):
         path = m.tool("tab_order", steps=2, captureOnEffect=True, size=[390,844])
         assert path["viewport"]["width"] == 390 and path["viewportRestored"]
+        assert path["visualSummary"]["columns"] == ["before", "after"]
+        assert [r["step"] for r in path["visualSummary"]["rows"]] == [1, 2]
+        assert int.from_bytes(path["png"][16:20], "big") == 786
+        assert int.from_bytes(path["png"][20:24], "big") == 430
         assert [img["effectStep"] for img in path["images"]] == [1,2], path
         images = [m.tool("read", id=img["shotId"]) for img in path["images"]]
         assert all(img["width"] == 390 and not img["indexed"] for img in images)
@@ -224,6 +232,32 @@ def focus_effects(page):
         keys = m.tool("page_review",tabSteps=2)["keyboard"]
         assert keys["effects"][0]["changes"] >= 3 and keys["effects"][1]["hits"] == 0, keys
 
+    # Decode the returned PNG in Chrome. The first after must also be the
+    # second before, even though the second focus is lower on the screen.
+    sheet = base64.b64encode(path["png"]).decode()
+    page.write_text("""<!doctype html><canvas width="786" height="430"></canvas>
+    <script>
+    const img = new Image()
+    img.onload = () => {
+      const ctx = document.querySelector('canvas').getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      const pixel = (x,y) => String(ctx.getImageData(x,y,1,1).data.slice(0,3))
+      const colors = [pixel(360,120),pixel(756,120),pixel(360,338),pixel(756,338)]
+      document.body.id = colors.join('-')
+    }
+    img.src='data:image/png;base64,""" + sheet + """'</script>""")
+    with session(page.as_uri(), ready="body[id]"):
+        identity = m.tool("inspect", selector="body", fields=["identity"])["data"]["identity"]
+        assert identity["id"] == "0,0,255-255,0,0-255,0,0-255,255,255", identity
+
+    page.write_text("""<!doctype html><h1>Test</h1>
+    <button style="position:fixed;left:-200px;top:15px">Outside</button>""")
+    with session(page.as_uri()):
+        path = m.tool("tab_order", steps=1, captureOnEffect=True)
+        assert path["offscreenSteps"] == [1], path
+        assert path["visualSummary"]["rows"][0]["offscreen"]
+        assert path["visualSummary"]["rows"][0]["sourcePixels"][0] == 0
+
 
 def fragment_ranges(page):
     page.write_text("""<!doctype html><style>
@@ -242,6 +276,33 @@ def fragment_ranges(page):
         assert "private-" not in str(rows)
 
 
+def live_batch(page):
+    page.write_text("""<!doctype html><style>body{margin:0}button,h1{display:block;width:100px;height:40px;margin:0}</style>
+    <h1>Test</h1><button id="a" onfocus="document.getElementById('b').remove()">A</button>
+    <button id="b">B</button><button id="c" value="sensitive" data-token="secret">C</button>""")
+    with session(page.as_uri()):
+        sid = m.tool("screenshot")["shotId"]
+        refs = [at(sid, 12, y, "button") for y in (50,90,130)]
+        query = dict(refs=refs, source="live", fields=["dom","identity","attributes","accessibility","labels"])
+        assert m.tool("inspect", validateOnly=True, **query)["valid"]
+        assert not m.tool("inspect", validateOnly=True, selector="button", limit=0, fields=["dom"])["valid"]
+        m.call("inspect", selector="button", fields=["dom"], expect_error=True)
+        assert len(m.tool("inspect", selector="button", limit=3, fields=["dom"])["data"]["items"]) == 3
+        assert not m.tool("inspect", validateOnly=True, ref=refs[0], fields=["bogus"])["valid"]
+        m.tool("tab_order", steps=1)
+        result = m.tool("inspect", **query)
+        rows = result["data"]["items"]
+        assert result["data"]["failed"] == 1 and result["data"]["measured"] == 2, result
+        assert [row["ref"] for row in rows] == refs
+        assert rows[1]["error"] == "detached" and rows[1]["unavailable"] == query["fields"]
+        assert rows[0]["accessibility"]["name"] == "A" and rows[2]["identity"]["id"] == "c"
+        assert "sensitive" not in str(rows) and "secret" not in str(rows)
+        assert m.tool("inspect", ref=refs[1], fields=["identity"])["data"]["identity"]["id"] == "b"
+        new = at(m.tool("screenshot")["shotId"], 12, 50, "button")
+        check = m.tool("inspect", refs=[refs[0],new], fields=["geometry"], validateOnly=True)
+        assert not check["valid"] and new in check["error"] and refs[0] in check["error"]
+
+
 def scrolling(page):
     page.write_text("""<!doctype html><h1>Long page</h1>
     <main style="padding-top:2400px"><button>Go</button></main>""")
@@ -254,6 +315,7 @@ def scrolling(page):
 def check():
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "probe.html"
+        live_batch(page)
         pixels(page)
         focus_effects(page)
         scrolling(page)

@@ -162,7 +162,7 @@ pub fn keyboard(path: &Value) -> Value {
         .map(|s| s.chars().take(160).collect::<String>());
     let mut result = json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
         "stops":stops,"attention":path["attention"],"isolation":path["isolation"],"reason":reason});
-    for key in ["viewport", "dpr", "viewportRestored"] {
+    for key in ["viewport", "dpr", "viewportRestored", "offscreenSteps"] {
         if let Some(value) = path.get(key) {
             result[key] = value.clone();
         }

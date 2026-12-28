@@ -468,6 +468,7 @@ impl Shot {
                     "parentIndex",
                     "otherInk",
                     "inkFragments",
+                    "structure",
                     "control",
                 ] {
                     hit.as_object_mut().unwrap().remove(field);
@@ -525,6 +526,10 @@ impl Shot {
                 // The spatial index uses document CSS pixels. Match live inspect's
                 // viewport coordinates, including when a region has its own origin.
                 data["geometry"] = json!(self.geometry(index)?);
+            } else if matches!(field.as_str(), "dom" | "attributes" | "identity")
+                && !b["structure"][field].is_null()
+            {
+                data[field] = b["structure"][field].clone();
             } else if field == "component"
                 || (matches!(
                     field.as_str(),
@@ -859,11 +864,15 @@ impl Browser {
             Target::Active=>self.call("Runtime.evaluate",json!({"expression":"(()=>{let a=document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return a?.matches(':focus')?a:null})()"}))?,
             Target::Selector(sel) => {
                 let js = format!(
-                    "(list=>list.length===1 ? list[0]:null)({}({}))",
+                    "(list=>list.length===1 ? list[0]:list.length)({}({}))",
                     include_str!("../../../probes/select.js").trim(),
                     json!(sel)
                 );
-                self.call("Runtime.evaluate", json!({"expression":js,"timeout":4000}))?
+                let reply = self.call("Runtime.evaluate", json!({"expression":js,"timeout":4000}))?;
+                if let Some(n) = reply["result"]["value"].as_u64().filter(|n| *n > 1) {
+                    return Err(format!("selector matched {n} elements. Use limit for multiple matches or refine the selector"));
+                }
+                reply
             }
             Target::Row(object,index) => self.call("Runtime.callFunctionOn",json!({
                 "objectId":object,"functionDeclaration":"function(i){return this.rowRefs[i]?.deref()}",
@@ -901,7 +910,7 @@ impl Browser {
             "functionDeclaration":"function(ids){return Object.assign(ids.map(i=>this.refs[i]?.deref()), {matched:ids.length})}",
             "arguments":[{"value":indices}]
         }))?;
-        self.inspect_list(reply, group, fields)
+        self.inspect_list(reply, group, fields, true)
     }
 
     pub fn inspect_many(&mut self, selector: &str, fields: &[String], limit: usize) -> Answer {
@@ -909,7 +918,7 @@ impl Browser {
         if !(1..=50).contains(&limit) {
             return Err("limit must be 1..50".into());
         }
-        self.inspect_batch(selector, fields, limit)
+        self.selector_list(selector, fields, limit, true)
     }
 
     pub(super) fn inspect_batch(
@@ -917,6 +926,16 @@ impl Browser {
         selector: &str,
         fields: &[String],
         limit: usize,
+    ) -> Answer {
+        self.selector_list(selector, fields, limit, false)
+    }
+
+    fn selector_list(
+        &mut self,
+        selector: &str,
+        fields: &[String],
+        limit: usize,
+        partial: bool,
     ) -> Answer {
         let group = format!("diometra-list-{}", self.id);
         let expression = format!(
@@ -928,17 +947,84 @@ impl Browser {
             "Runtime.evaluate",
             json!({"expression":expression,"objectGroup":group,"timeout":4000}),
         )?;
-        self.inspect_list(reply, group, fields)
+        self.inspect_list(reply, group, fields, partial)
     }
 
-    fn inspect_list(&mut self, reply: Value, group: String, fields: &[String]) -> Answer {
+    fn inspect_list(
+        &mut self,
+        reply: Value,
+        group: String,
+        fields: &[String],
+        partial: bool,
+    ) -> Answer {
         let result = reply["result"]["objectId"]
             .as_str()
             .filter(|_| reply.get("exceptionDetails").is_none())
             .ok_or("invalid selector or reference list".to_string())
-            .and_then(|object| self.measure_many(object, fields));
+            .and_then(|object| match self.measure_many(object, fields) {
+                Err(_) if partial => self.salvage_list(object, fields),
+                result => result,
+            });
         self.call("Runtime.releaseObjectGroup", json!({"objectGroup":group}))?;
         result
+    }
+
+    // Slow path for a changing page. The array still holds the original node
+    // handles. Never rerun a selector or replace a missing node by its ordinal.
+    fn salvage_list(&mut self, object: &str, fields: &[String]) -> Answer {
+        let counts = self.on_array(
+            object,
+            "function(){return [this.length,this.matched]}",
+            Value::Null,
+        )?;
+        let count = counts[0]
+            .as_u64()
+            .filter(|n| *n <= 50)
+            .ok_or("invalid batch size")? as usize;
+        if count > 5
+            && fields
+                .iter()
+                .any(|f| matches!(f.as_str(), "labels" | "labels:attention"))
+        {
+            return Err("live labels support up to five targets per batch. Split refs into sets of five or use limit=5 with a selector".into());
+        }
+        let handles = self.call(
+            "Runtime.getProperties",
+            json!({"objectId":object,"ownProperties":true}),
+        )?;
+        let mut ids = vec![None; count];
+        for prop in handles["result"].as_array().ok_or("missing handles")? {
+            if let Some(i) = prop["name"].as_str().and_then(|s| s.parse::<usize>().ok())
+                && i < count
+            {
+                ids[i] = prop["value"]["objectId"].as_str();
+            }
+        }
+        let mut items = Vec::with_capacity(count);
+        let mut failed = 0;
+        for id in ids {
+            let item = id
+                .ok_or_else(|| "detached element".to_owned())
+                .and_then(|id| self.measure(id, fields));
+            items.push(match item {
+                Ok(data) => data,
+                Err(e) => {
+                    failed += 1;
+                    let reason = if e.contains("detached") {
+                        "detached"
+                    } else {
+                        "measurement-unavailable"
+                    };
+                    json!({"error":reason,"unavailable":fields})
+                }
+            });
+        }
+        // Losing the document or transport invalidates the batch as a whole.
+        self.on_array(object, "function(){return this.length}", Value::Null)?;
+        Ok(
+            json!({"items":items,"matched":counts[1],"truncated":counts[1].as_u64().unwrap_or_default()>count as u64,
+            "failed":failed,"measured":count-failed,"resampled":true}),
+        )
     }
 
     fn measure_many(&mut self, object: &str, fields: &[String]) -> Answer {
@@ -1154,6 +1240,9 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
                 | "layout"
                 | "contrast"
                 | "pixelContrast"
+                | "dom"
+                | "attributes"
+                | "identity"
                 | "control"
                 | "visibility"
                 | "component"
@@ -1176,7 +1265,7 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
             let suggestion = |name: &str| match name {
                 "text" | "content" => "textRuns".to_owned(),
                 "fontSize" | "headingLines" | "font" => "typography".to_owned(),
-                "attributes" | "aria" | "role" | "name" => "accessibility".to_owned(),
+                "aria" | "role" | "name" => "accessibility".to_owned(),
                 "css" | "color" | "style" => "css:color".to_owned(),
                 "rect" | "bounds" | "size" => "geometry".to_owned(),
                 _ => name.to_owned(),
@@ -1185,7 +1274,7 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
             let hint = if retry != fields && validate_fields(&retry).is_ok() {
                 format!("try fields={} (suggested alternatives)", json!(retry))
             } else {
-                "choose geometry, layout, control, accessibility, labels, component, visibility, typography, textRuns, contrast, pixelContrast (snapshot), fonts, lines, css:property or trace:property".into()
+                "choose geometry, layout, dom, identity, attributes, control, accessibility, labels, component, visibility, typography, textRuns, contrast, pixelContrast (snapshot), fonts, lines, css:property or trace:property".into()
             };
             return Err(format!("unknown inspection field {f}, {hint}"));
         }
@@ -1198,7 +1287,7 @@ mod tests {
     use super::*;
     #[test]
     fn suggest_inspection_fields_without_silently_substituting() {
-        let fields = ["text", "css", "attributes", "fontSize", "control"].map(str::to_owned);
+        let fields = ["text", "css", "role", "fontSize", "control"].map(str::to_owned);
         let err = validate_fields(&fields).unwrap_err();
         assert!(err.contains(r#"["textRuns","css:color","accessibility","typography","control"]"#));
         assert!(validate_fields(&["pixelContrast".into(), "control".into()]).is_ok());

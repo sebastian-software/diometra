@@ -212,6 +212,10 @@ fn path_table(v: &Value) -> Value {
         "restorationError",
         "error",
         "omittedEffectSteps",
+        "offscreenSteps",
+        "visualSummary",
+        "previewError",
+        "missingPairs",
         "omittedSegments",
         "attention",
     ] {
@@ -237,7 +241,8 @@ fn path_table(v: &Value) -> Value {
     let mut changes = Vec::new();
     for step in steps {
         let effects = &step["effects"];
-        if effects["changes"].is_array()
+        if effects["hitTest"]["tested"] == 0
+            || effects["changes"].is_array()
             || effects["hitTest"]["other"].is_array()
             || effects["coverage"].is_string()
         {

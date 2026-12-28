@@ -1,3 +1,4 @@
+mod preview;
 use super::{
     visual::{Shot, Target},
     *,
@@ -159,6 +160,8 @@ impl Browser {
         let mut path = vec![first];
         let mut shots: Vec<Shot> = Vec::new();
         let mut effect_images = Vec::new();
+        let mut summary = preview::Summary::default();
+        let mut missing_pairs = Vec::new();
         let mut omitted_effects = Vec::new();
         let mut omitted = Vec::new();
         let mut stop = "limit";
@@ -180,6 +183,15 @@ impl Browser {
                 stop = "focus-left-document";
                 break;
             }
+            let before = if opts.capture_on_effect && effect_images.len() < 4 {
+                // Capture before the key, then recheck the expected focus. A
+                // previous event image may be several Tab steps out of date.
+                self.screenshot(&json!({"index":false}))
+                    .ok()
+                    .inspect(|shot| shot.release(self))
+            } else {
+                None
+            };
             if self
                 .on_array(
                     tracker,
@@ -232,7 +244,9 @@ impl Browser {
             let segment = step["segment"].clone();
             let effects = &step["effects"];
             if opts.capture_on_effect
-                && (effects["changes"].is_array() || effects["hitTest"]["other"].is_array())
+                && (effects["changes"].is_array()
+                    || effects["hitTest"]["other"].is_array()
+                    || (preview::outside(&step) && !preview::outside(previous)))
             {
                 if effect_images.len() >= 4 {
                     omitted_effects.push(i);
@@ -258,6 +272,12 @@ impl Browser {
                                 })
                             {
                                 shot.meta["effectStep"] = json!(i);
+                                if before
+                                    .as_ref()
+                                    .is_none_or(|b| summary.add(b, &shot, &step).is_err())
+                                {
+                                    missing_pairs.push(i);
+                                }
                                 effect_images.push(shot);
                             } else {
                                 shot.release(self);
@@ -331,12 +351,26 @@ impl Browser {
             "stop":stop,"coverage":"partial","omittedSegments":omitted,"error":error});
         if opts.capture_on_effect {
             data["omittedEffectSteps"] = json!(omitted_effects);
+            if let Err(e) = summary.finish(&mut data) {
+                data["previewError"] = json!(e);
+            }
+            if !missing_pairs.is_empty() {
+                data["missingPairs"] = json!(missing_pairs);
+            }
         }
         let view = &path[0]["view"];
         data["viewport"] = json!({"x":view[0],"y":view[1],"width":view[2],"height":view[3]});
         data["dpr"] = view[4].clone();
         if opts.attention {
             data["attention"] = json!({"profile":"tab-order/1","items":hints(&path,opts.reverse)});
+        }
+        let outside: Vec<_> = path
+            .iter()
+            .filter(|s| preview::outside(s))
+            .map(|s| s["step"].clone())
+            .collect();
+        if !outside.is_empty() {
+            data["offscreenSteps"] = json!(outside);
         }
         data["steps"] = Value::Array(path);
         Ok((data, images))

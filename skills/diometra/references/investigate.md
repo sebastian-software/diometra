@@ -2,11 +2,12 @@
 
 ## Read the evidence
 
+- For uncertain fields or mixed references, try inspect with validateOnly:true. Validation checks stored references without probing the live document. Use limit for multiple selector matches. After a live batch, check data.failed and items[].error. Resampled rows can come from different moments.
 - To check a mixed label use `inspect {"ref":"s3e228","fields":["pixelContrast"],"includeChildren":true}` with a real ref. Check the text and rectangles of each sampled fragment. Children have separate estimates. Treat element-box results as unattributed.
-- In the full catalog, `tab_order {"steps":16,"captureOnEffect":true,"size":[390,844]}` requires permission to resize and send keys. Omit size for current dimensions. Check viewportRestored. Read the shotId at the relevant effectStep before reporting an overlay. A table includes all observed stops, while effectSamples can omit changes. Request the stored path for exact details.
+- In the full catalog, `tab_order {"steps":16,"captureOnEffect":true,"size":[390,844]}` requires permission to resize and send keys. Omit size for current dimensions. Check viewportRestored and offscreenSteps. Match visualSummary rows to steps. Left is before the key, right is after. When scrolled is true the content can differ because the viewport moved. Check missingPairs and omittedEffectSteps. Read the shotId at the relevant effectStep before reporting an overlay. A table includes all observed stops, while effectSamples can omit changes. Request the stored path for exact details.
 
 
-- Use `inspect {"ref":"s3e12","fields":["contrast","pixelContrast","control"]}` with the actual ref. Pixel evidence needs a frozen image. Check exact foreground count, local background, CSS ratio and any disagreement. Inspect a smaller text ref for mixed areas. A clean `crop` with `padding:0` shows the original box. Use up to 512 CSS px for context, including on an authorized liveRow capture.
+- Use `inspect {"ref":"s3e12","fields":["contrast","pixelContrast","control"]}` with the actual ref. Pixel evidence needs a frozen image. For css-foreground-pixel-backdrop only the background is sampled directly. The foreground assumes the CSS color. Check exact foreground count, local background, CSS ratio and any disagreement. Inspect a smaller text ref for mixed areas. A clean `crop` with `padding:0` shows the original box. Use up to 512 CSS px for context, including on an authorized liveRow capture.
 - On a keyboard path read each step’s effects and any omitted count. Compare expanded state, panel rendering and deltaXYWH. Use hitTest.other to investigate possible blockers. Verify in images and separate coincident movement from a causal claim.
 - Media emulation is temporary. Compare frozen refs with the unmodified baseline. A live read after restoration or a single still cannot show motion over time.
 
