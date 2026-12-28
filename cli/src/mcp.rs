@@ -88,11 +88,11 @@ fn tools() -> Value {
             "tabSteps":{"type":"integer","minimum":1,"maximum":12},
             "hierarchy":{"type":"boolean","description":"Include heading comparisons, up to 128 title candidates."}
         }),json!([])),
-        tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. Read images separately. Restores dimensions and scroll.",json!({"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"},"scope":string,"freezeCss":freeze_css}),json!(["sizes"])),
+        tool("views","Resize a dedicated tab for 1 to 6 [width,height] pairs. Return frozen shotId and measurementId for each. With ref, capture up to 3 new sizes and return aligned crops with the original. Otherwise read images separately. Restores dimensions and scroll.",json!({"ref":reference,"sizes":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}}},"dpr":{"type":"integer","minimum":1,"maximum":3},"fullPage":{"type":"boolean"},"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"},"scope":string,"freezeCss":freeze_css}),json!(["sizes"])),
         tool("crop","Frozen pixels: use ref with optional padding (0..512 CSS px, 0 unmarked), or shotId and region. Add sourcePixels offsets for locate. Only when resizing is authorized, shotId plus liveRow (optional padding) takes a NEW screenshot at that width, restores the viewport and returns a new shotId. Use the original measurement row number.",json!({"ref":reference,"padding":{"type":"integer","minimum":0,"maximum":512},"shotId":rev,"region":rect,"liveRow":{"type":"integer","minimum":0}}),json!([])),
         tool("attention","Optional review hints. Pass the paired views shotId for ready-to-use crop arguments. Omit topics for all.",json!({"measurementId":rev,"shotId":rev,"topics":{"type":"array","items":{"enum":["rhythm","wrapping","focus","hierarchy","targets"],"type":"string"}},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
         tool("wrap_trial","Experiment on one heading in a disposable tab. Temporarily varies font size and max-width and restores inline style. Can trigger app observers.",json!({"selector":string,"attention":{"type":"boolean"}}),json!(["selector"])),
-        tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. Check effects for changes in menus, layout and focus hit tests at each key. untilMain stops at the first focused node in main. captureOnEffect returns one image with before/after crops in visualSummary row order. Read full after images by effectStep and shotId. Check offscreenSteps. Optional size temporarily resizes an authorized test tab. Check viewportRestored. stepTable.rows follows columns and includes every stop. effectSamples is selective. Use read with details.id only for deeper evidence. Follow page.nextOffset via read, never by repeating keys.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"captureOnEffect":{"type":"boolean"},"size":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}},"reverse":{"type":"boolean"},"untilMain":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
+        tool("tab_order","Send up to steps real Tab keys (reverse for Shift+Tab) in a dedicated tab. Changes focus and may trigger page actions. Initial state is step 0. followReplacement allows one continuation from a new focus target overlapping the removed control in the same form or under the same unique ID. Check replacements. Check effects for changes in menus, layout and focus hit tests at each key. untilMain stops at the first focused node in main. captureOnEffect returns one image with before/after crops in visualSummary row order. Read full after images by effectStep and shotId. Check offscreenSteps. Optional size temporarily resizes an authorized test tab. Check viewportRestored. stepTable.rows follows columns and includes every stop. effectSamples is selective. Use read with details.id only for deeper evidence. Follow page.nextOffset via read, never by repeating keys.",json!({"steps":{"type":"integer","minimum":1,"maximum":64},"followReplacement":{"type":"boolean"},"captureOnEffect":{"type":"boolean"},"size":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":8192}},"reverse":{"type":"boolean"},"untilMain":{"type":"boolean"},"annotate":{"type":"boolean"},"attention":{"type":"boolean"}}),json!(["steps"])),
         tool("focus","Read current keyboard focus with a screenshot ID. Optionally send one real navigation key in a dedicated tab and capture both states. The key can change application state.",json!({"key":{"type":"string","enum":["Tab","Shift+Tab","Escape","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]},"attention":{"type":"boolean"}}),json!([])),
         tool("measure","Freeze UI measurements for the document or one unique scope (including open roots). Set targets for pointer spacing and hit samples. Set hierarchy for scoped title comparisons using Chrome accessibility data.",json!({"scope":string,"targets":{"type":"boolean"},"hierarchy":{"type":"boolean"}}),json!([])),
         tool("report","Pass a hint's report object directly for its exact row. Use groups for several lists at once. Follow groups[name].next with report. Otherwise list groups or page a group's evidence. Overview document groups: prose (rendered characters and widths per line), headings, landmarks, unnamedControls, patterns (groups with offsets into unnamedControls), styleOutliers (indexed siblings), componentFamilies (page-wide repeated structures), componentOutliers (CSS differences across instances), components, breakpoints. Overview target lists prioritize viewport rows, summarize samples and link one peer. No browser access.",json!({"measurementId":rev,"instrument":{"type":"string","enum":["document","surfaces","borders","elevation","stacking","rhythm","wrapping","focus","hierarchy","targets"]},"group":string,"groups":{"type":"array","minItems":1,"maxItems":6,"uniqueItems":true,"items":string},"row":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}}),json!(["measurementId"])),
@@ -100,7 +100,7 @@ fn tools() -> Value {
         tool("locate","Read frozen bounding box candidates in original PNG pixels. Ordered by depth, not paint order. Pass x and y for all hits or points for up to 12 coordinates with three deepest refs each.",json!({"shotId":rev,"x":coord,"y":coord,"points":{"type":"array","minItems":1,"maxItems":12,"items":{"type":"object","properties":{"x":coord,"y":coord},"required":["x","y"],"additionalProperties":false}}}),json!(["shotId"])),
         tool("inspect","Use refs from one shot. validateOnly checks the request and IDs without browser actions. Check data.failed and items[].error. dom gives structure, identity gives tag/id/role, attributes a limited semantic subset. Batch up to 50 refs in input order. For small batches compactFields flags summarized fields. Use read with details.id for original evidence. For offscreen elements use measurementId + a returned row (never guess) with source=live, without cropping. With ref, refs or shotId + element, defaults to snapshot geometry, typography and saved CSS. Check unavailable. Only source=live reads the current element (check matchesShotViewport). Selector and noteId are live. Selector plus limit returns a list in document order (up to 50). Live batches support accessibility and labels (up to 5 elements for labels). Trace requires one target. Request only needed fields. Use textRuns for nested text styles and visibility for viewport hits and possible blockers. control reads focus, tabIndex, disabled, pressed and expanded. contrast estimates CSS. Add pixelContrast on a frozen text ref to sample the original PNG and check the backdrop. Check status and fragments. Set includeChildren=true for differently colored child text and its own ratios in the same response. element-box has no text attribution. Fonts are rendered faces. lines returns text fragment boxes. Frozen labels contain a summary for sampled overview controls. Live labels compares scoped text and browser name and follows a label to its associatedControl. labels:attention adds optional review hints. trace:property adds CSS provenance.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":50,"items":reference},"selector":string,"limit":{"type":"integer","minimum":1,"maximum":50},"measurementId":rev,"row":{"type":"integer","minimum":0},"shotId":rev,"element":{"type":"integer","minimum":0},"noteId":rev,"validateOnly":{"type":"boolean"},"includeChildren":{"type":"boolean","description":"With pixelContrast, measure up to four direct child colors."},"atShotViewport":{"type":"boolean","description":"With source=live and shot refs, a measurement row or selector + shotId, temporarily restore shot dimensions, DPR and scroll. A selector resolves fresh with unverified shot identity. May trigger responsive handlers."},"source":{"enum":["snapshot","live"],"type":"string"},"fields":inspection_fields}),json!(["fields"])),
         tool("read","Replay a stored contract, inspection, keyboard path or screenshot by ID without touching Chrome. Follow page.nextOffset as offset for remaining steps.",json!({"id":rev}),json!(["id"])),
-        tool("compare","Compare the same DOM node across two frozen images. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. Use inspect field names. typography includes headingLines when captured. Only recorded fields can change. Check unavailable on each side, especially for accessibility and labels (overview field summary). For missing evidence use inspect on each ref with source=live and atShotViewport=true only if resizing is allowed. Live results are new observations. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"fields":inspection_fields}),json!(["shotId"])),
+        tool("compare","For aligned visual crops and sizes use ref and shotIds (1..3 other frozen shots, no fields). Read rows top to bottom. For numeric diffs use shotId instead. Give ref or refs (1–20 from one shot) and the other shotId. Batches return only changes and refs. Repeat with page.nextOffset as offset. Returns both refs, viewports, measured changes and heading line counts when recorded. Use inspect field names. typography includes headingLines when captured. Only recorded fields can change. Check unavailable on each side, especially for accessibility and labels (overview field summary). For missing evidence use inspect on each ref with source=live and atShotViewport=true only if resizing is allowed. Live results are new observations. notIndexed can mean offscreen, hidden or replaced.",json!({"ref":reference,"refs":{"type":"array","minItems":1,"maxItems":20,"items":reference},"shotId":rev,"shotIds":{"type":"array","minItems":1,"maxItems":3,"items":rev},"fields":inspection_fields}),json!([])),
         tool("contract","Freeze up to 2000 keyed controls in this build. Use a fixed fixture and state, one logical key per selector. For repeated controls specify by (id or a stable data-* attribute). Only request public attributes. Returns contractId for contract_diff.",json!({"fixture":string,"state":string,"build":string,"targets":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","properties":{"key":string,"selector":string,"by":string,"attributes":{"type":"array","items":string,"maxItems":12}},"required":["key","selector"],"additionalProperties":false}}}),json!(["fixture","state","build","targets"])),
         tool("contract_read","Read selected fields from a frozen contract ID. Use selection for exact counts and example keys by target. Repeat the same query in keys mode to export every matching [target,key] pair. Use joint for exact value combinations of 1..3 fields (check complete), summary for distributions or brief for values. Optional target, keys, where (AND) and anyOf (OR group) narrow the rows. Check selection.unknown and fieldCoverage before drawing conclusions. Empty keys returns all. Values follow field order. Check missingKeys and follow page.nextOffset.",json!({"id":rev,"fields":contract_fields,"where":conditions,"anyOf":alternatives,"maxMatches":{"type":"integer","minimum":1,"maximum":2000,"description":"Rows or brief only. If overLimit is true, counts are exact but items are withheld. Use keys for a genuinely large result."},"mode":{"type":"string","enum":["rows","summary","brief","selection","keys","joint"]},"target":string,"keys":{"type":"array","maxItems":128,"uniqueItems":true,"items":string}}),json!(["id","fields"])),
         tool("contract_diff","Compare two contract IDs across reloads or builds. Pass fields to restrict changes and include per-target distributions for all rows, even unchanged ones. Check comparable, issues and target coverage (capturedFields, fieldGaps). Repeat with page.nextOffset as offset for large comparisons. No browser access.",json!({"before":rev,"after":rev,"fields":contract_fields}),json!(["before","after"])),
@@ -198,7 +198,7 @@ impl State {
         refs: &Value,
         fields: &[String],
     ) -> Result<Value, String> {
-        if ["selector", "limit", "ref", "shotId", "element", "noteId"]
+        if ["selector", "limit", "ref", "element", "noteId"]
             .iter()
             .any(|k| args.get(k).is_some())
         {
@@ -221,6 +221,7 @@ impl State {
                 .into_values()
                 .map(|refs| {
                     let mut next = args.clone();
+                    next.as_object_mut().unwrap().remove("shotId");
                     next["refs"] = json!(refs);
                     next
                 })
@@ -228,6 +229,14 @@ impl State {
             return Err(format!(
                 "all refs must belong to one shot. Run separately: {}",
                 json!(queries)
+            ));
+        }
+        if args
+            .get("shotId")
+            .is_some_and(|id| id.as_u64() != Some(sid))
+        {
+            return Err(format!(
+                "refs belong to shot {sid}. Omit the conflicting shotId"
             ));
         }
         let shot = self.store.shot(&json!(sid))?;
@@ -762,9 +771,18 @@ impl State {
                 return self.overview(opts);
             }
             "views" => {
+                let mut options = a.clone();
+                let reference = options.as_object_mut().and_then(|o| o.remove("ref"));
                 let opts: crate::browser::views::Views =
-                    serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
+                    serde_json::from_value(options).map_err(|e| e.to_string())?;
                 opts.validate()?;
+                if let Some(r) = &reference {
+                    let (sid, index) = parse_ref(r)?;
+                    self.store.shot(&json!(sid))?.reference(index)?;
+                    if opts.sizes.len() > 3 {
+                        return Err("views with ref accepts up to 3 additional sizes".into());
+                    }
+                }
                 self.store.reserve(2 * opts.sizes.len())?;
                 let mut views = vec![];
                 let mut pairs = self.connect()?.views(&opts)?;
@@ -806,6 +824,15 @@ impl State {
                     first.get_or_insert(sid);
                     view["summary"] = summary;
                     views.push(view)
+                }
+                if let Some(r) = reference {
+                    let ids: Vec<_> = views.iter().map(|v| &v["shotId"]).collect();
+                    // The newly stored IDs remain usable even if image assembly fails.
+                    let mut result = compare::sheet(&self.store, &r, &json!(ids)).unwrap_or_else(
+                        |e| json!({"schema":"diometra.responsive/1","previewError":e}),
+                    );
+                    result["views"]=json!(views.iter().map(|v|json!({"shotId":v["shotId"],"measurementId":v["measurementId"],"viewport":v["viewport"]})).collect::<Vec<_>>());
+                    return Ok(result);
                 }
                 return Ok(json!({"schema":"diometra.views/1","views":views}));
             }
@@ -1252,6 +1279,7 @@ impl State {
                     }
                     Ok(mut v) => {
                         let image = if v["source"] == "liveRow"
+                            || v["schema"] == "diometra.responsive/1"
                             || v["schema"] == "diometra.tab-order/1"
                             || v["schema"] == "diometra.crop/1"
                             || v["schema"] == "diometra.overview/1"

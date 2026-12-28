@@ -40,7 +40,8 @@ def call(name, expect_error=False, **args):
             view["png"] = base64.b64decode(block["data"], validate=True)
             assert view["png"].startswith(b"\x89PNG")
     if (value.get("schema") in ("diometra.screenshot/1","diometra.crop/1","diometra.overview/1")
-            or (name == "tab_order" and "visualSummary" in value)):
+            or (name == "tab_order" and "visualSummary" in value)
+            or (value.get("schema") == "diometra.responsive/1" and any("panelPixels" in r for r in value.get("rows", [])))):
         assert content[1]["mimeType"] == "image/png"
         value["png"] = base64.b64decode(content[1]["data"], validate=True)
         assert value["png"].startswith(b"\x89PNG")

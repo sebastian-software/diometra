@@ -16,6 +16,12 @@ struct Query {
 }
 
 pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
+    if let Some(ids) = args.get("shotIds") {
+        if args.as_object().is_none_or(|o| o.len() != 2) {
+            return Err("visual comparison accepts only ref and shotIds".into());
+        }
+        return sheet(store, &args["ref"], ids);
+    }
     compare(store, args, &Default::default())
 }
 fn compare(store: &Store, args: &Value, rasters: &[visual::Raster; 2]) -> Result<Value, String> {
@@ -135,6 +141,7 @@ pub(super) fn headings(a: u64, from: &Shot, b: u64, to: &Shot) -> Option<Value> 
             if let Some(j) = from.counterpart(i, to) {
                 row["status"] = json!("sameNode");
                 row["afterRef"] = json!(format!("s{b}e{j}"));
+                row["compare"] = json!({"ref":row["ref"],"shotIds":[b]});
                 row["after"] = to.heading(j);
             } else {
                 row["status"] = json!("notIndexed");
@@ -148,4 +155,53 @@ pub(super) fn headings(a: u64, from: &Shot, b: u64, to: &Shot) -> Option<Value> 
     Some(json!({"beforeShotId":a,"afterShotId":b,
         "beforeWidth":from.meta["viewport"]["width"],"afterWidth":to.meta["viewport"]["width"],
         "headings":items,"omitted":from.headings().count().saturating_sub(3)}))
+}
+
+// A visual comparison always follows the original browser node. An absent
+// counterpart has a result row but never gets a substitute picture.
+pub(super) fn sheet(store: &Store, reference: &Value, targets: &Value) -> Result<Value, String> {
+    let (a, i) = parse_ref(reference)?;
+    let from = store.shot(&json!(a))?;
+    from.reference(i)?;
+    let targets = targets
+        .as_array()
+        .filter(|v| (1..=3).contains(&v.len()))
+        .ok_or("supply 1..3 other shotIds")?;
+    let mut ids = vec![a];
+    for id in targets {
+        let id = id.as_u64().ok_or("invalid shotId")?;
+        if ids.contains(&id) {
+            return Err("use distinct shots, excluding the source".into());
+        }
+        ids.push(id);
+    }
+    let mut summary = visual::Sheet::default();
+    let mut rows = Vec::new();
+    for sid in ids {
+        let shot = store.shot(&json!(sid))?;
+        let mut row = json!({"shotId":sid,"viewport":shot.meta["viewport"],"dpr":shot.meta["dpr"],"observedAtMs":shot.meta["observedAtMs"]});
+        if shot.meta["indexed"] != true {
+            row["status"] = json!("unindexed");
+        } else if let Some(j) = if sid == a {
+            Some(i)
+        } else {
+            from.counterpart(i, shot)
+        } {
+            row["status"] = json!(if sid == a { "source" } else { "sameNode" });
+            row["ref"] = json!(format!("s{sid}e{j}"));
+            summary.add(shot, j, &mut row)?;
+        } else {
+            row["status"] = json!(if from.same_document(shot) {
+                "notIndexed"
+            } else {
+                "differentDocument"
+            });
+        }
+        rows.push(row);
+    }
+    let mut result = json!({"schema":"diometra.responsive/1","rows":rows,"order":"top-to-bottom","scale":"css-pixels"});
+    if rows.iter().any(|r| r.get("panelPixels").is_some()) {
+        result["pngBase64"] = json!(summary.encode()?);
+    }
+    Ok(result)
 }

@@ -20,6 +20,13 @@ Images and measurements precede keyboard sampling. A failed second capture or re
 
 ## Compare evidence across views
 
+To see one element across widths, choose a real ref from an indexed screenshot.
+
+- Already captured the views? `compare {"ref":"s3e69","shotIds":[5,7]}` is a pure read. The source shot comes first. Supply one to three distinct additional IDs. The `compare` object on a matched responsive heading is ready to use.
+- Need more widths? With resize permission, `views {"ref":"s3e69","sizes":[[768,900],[390,844]]}` captures the extra views, restores the viewport and returns the same comparison alongside the new shot and measurement IDs. Check for `previewError`. Omit the ref for ordinary view summaries.
+
+Both calls return `diometra.responsive/1`. Read `rows` in order. Only rows with `panelPixels` contribute an image to the vertical strip. Rectangles use [x,y,width,height]. Each panel starts on the left at one preview pixel per CSS pixel, with gray space around shorter rows. Use `sourcePixels` on the original shot for analysis, especially at higher pixel ratios. `clipped` means that the capture missed part of the box. `limited` means the preview stopped at 1600 × 448 CSS pixels. A missing match or a new document has its own status. There is no visual fallback to a similar node. Geometry describes the original box. The text information includes sampled sizes and heading lines when available.
+
 For a field in the first view, call `compare` with its ref, the second shot ID and the same field names you use for `inspect`. For example, `{"ref":"s3e69","shotId":5,"fields":["typography","contrast","accessibility","labels"]}`. For multiple elements from one shot use `refs` instead. A batch returns changes and references. Use one ref to see both readings.
 
 Only `sameNode` establishes identity. Inspect each side's `unavailable` list before interpreting an empty diff. Contrast is a CSS estimate where supported. Accessibility is sampled. The field probe in `overview` and `page_review` saves the label comparison and accessible name, role and ignored state for the controls it sampled. Ordinary screenshots have no such label sample. A frozen comparison never fetches missing data from the live page.
@@ -166,6 +173,8 @@ With `captureOnEffect`, MCP also returns one PNG alongside the path when pairs a
 
 Check `scrolled` before interpreting movement. The two sides can show different document content after scrolling. `offscreenSteps` lists positive-area focus rectangles entirely outside the viewport. In that case the crop shows the nearest viewport edge. Changes elsewhere may require the full image.
 
+When a focused widget hydrates, the default traversal stops if the active node changes between keys. In a disposable session, `followReplacement:true` (CLI `--follow-replacement`) permits one continuation on a stable, newly focused control overlapping the previous control’s center. The previous node must be removed or have no layout box. The root, group, modal, tag, tab index and viewport must match. A surviving form, a uniquely identified replacement form or a matching unique control ID links the observations. Read `replacements` for the step boundary, new node and accessible role. The new control can have different semantics. This is a discontinuity in the path. Only observations may be retried, never a key.
+
 Long paths return either compact steps or `stepTable.rows` in `stepTable.columns` order. The table covers every observed step including the starting state. Names may be shortened, and rectangles may be omitted. `effectSteps` lists steps with changes, blockers or unavailable probes. `effectSamples` shows selected changes. Use `read` with the returned `details.id` for the stored path and follow its offsets if needed.
 
 
@@ -182,7 +191,7 @@ For a mixed-color label, use `inspect {"ref":"s3e228","fields":["pixelContrast"]
 When `basis` is `text-ranges`, the estimate samples the union of the direct text ranges in `fragments`. The previews come from DOM text with whitespace normalized, before any text-transform. Wrapped fragments can have multiple rectangles. Only fully captured ranges are included. Up to four text nodes per element and 2,048 per snapshot are retained, with 72-character previews. Editable and masked text, oversized nodes, long wraps and generated content can be missing. `element-box` indicates a fallback without direct text attribution. Overlapping paint can still affect the result.
 
 
-Small glyphs can contain only antialiased pixels. For bounded direct text ranges with a dominant background and multiple consistent blend levels, `css-foreground-pixel-backdrop` reports a ratio using the **assumed CSS foreground** and the observed background. Check `foregroundPixels` and `strongBlendPixels`. Ambiguous samples stay `unknown`. Neither estimate establishes compliance.
+Small glyphs can contain only antialiased pixels. For bounded direct text ranges with a dominant background and multiple consistent blend levels, `css-foreground-pixel-backdrop` reports a ratio using the **assumed CSS foreground** and the observed background. Check `foregroundPixels` and `strongBlendPixels`. For sparse exact foreground pixels, `backdropMethod: text-range-mode` requires agreement between the local majority and the full text range. Ambiguous samples stay `unknown`. Neither estimate establishes compliance.
 
 Request `inspect {"ref":"s3e12","fields":["contrast","pixelContrast"]}` on a small text element. The first field uses the CSS ancestor chain. The second samples the unmarked frozen PNG, including in `compare`. For a `pixel-estimate`, the exact opaque sRGB foreground must occur at least three times. The probe checks unique neighbors at offsets of two or three raster pixels and requires at least eight matching background samples. It rejects competing strong modes and accepts a weaker mode only with consistent antialiasing shades. Check `backgroundDiffers` and `cssRatio` when both estimates exist. Counts describe a color pair in the clipped box. When indexed direct children contain differently colored text, inspect up to four suggested `inspectSeparately` refs. This list is a hint and can miss deeper or generated content. Other content can share the same colors. An unknown result, a box over 262,144 pixels or a color match alone cannot establish compliance.
 

@@ -19,6 +19,8 @@ pub struct Options {
     pub attention: bool,
     #[serde(default)]
     pub capture_on_effect: bool,
+    #[serde(default)]
+    pub follow_replacement: bool,
     pub size: Option<[u32; 2]>,
 }
 
@@ -75,6 +77,25 @@ fn hints(path: &[Value], reverse: bool) -> Vec<Value> {
         }
     }
     hints
+}
+
+fn compatible(old: &Value, new: &Value) -> bool {
+    let rect = |s: &Value| serde_json::from_value::<[f64; 4]>(s["rect"].clone());
+    let (Ok([x, y, w, h]), Ok([left, top, width, height])) = (rect(old), rect(new)) else {
+        return false;
+    };
+    let (cx, cy) = (x + w / 2., y + h / 2.);
+    new["documentFocused"] == true
+        && w > 0.
+        && h > 0.
+        && cx >= left
+        && cx < left + width
+        && cy >= top
+        && cy < top + height
+        && new["accessibility"]["role"].is_string()
+        && ["tag", "tabIndex", "modal", "group", "inMain", "view"]
+            .iter()
+            .all(|k| old[*k] == new[*k])
 }
 
 impl Browser {
@@ -162,6 +183,7 @@ impl Browser {
         let mut effect_images = Vec::new();
         let mut summary = preview::Summary::default();
         let mut missing_pairs = Vec::new();
+        let mut replacements = Vec::new();
         let mut omitted_effects = Vec::new();
         let mut omitted = Vec::new();
         let mut stop = "limit";
@@ -183,26 +205,96 @@ impl Browser {
                 stop = "focus-left-document";
                 break;
             }
-            let before = if opts.capture_on_effect && effect_images.len() < 4 {
-                // Capture before the key, then recheck the expected focus. A
-                // previous event image may be several Tab steps out of date.
-                self.screenshot(&json!({"index":false}))
-                    .ok()
-                    .inspect(|shot| shot.release(self))
-            } else {
-                None
+            let capture = |browser: &mut Browser| {
+                if opts.capture_on_effect && effect_images.len() < 4 {
+                    browser
+                        .screenshot(&json!({"index":false}))
+                        .ok()
+                        .inspect(|shot| shot.release(browser))
+                } else {
+                    None
+                }
             };
-            if self
-                .on_array(
-                    tracker,
-                    "function(node){return this.prepare(node)}",
-                    previous["node"].clone(),
-                )
-                .ok()
-                != Some(json!(true))
-            {
+            // Recheck identity after the before image. Never replay a key.
+            let mut before = capture(self);
+            let prepare = |browser: &mut Browser, node: &Value| {
+                browser
+                    .on_array(
+                        tracker,
+                        "function(node){return this.prepare(node)}",
+                        node.clone(),
+                    )
+                    .ok()
+                    == Some(json!(true))
+            };
+            if !prepare(self, &previous["node"]) {
                 stop = "unstable";
-                break;
+                if !opts.follow_replacement
+                    || !replacements.is_empty()
+                    || !previous["node"].is_number()
+                {
+                    break;
+                }
+                if self.settle().is_err() {
+                    break;
+                }
+                let Ok(candidate) = self.on_array(
+                    tracker,
+                    "function(node){return this.replacement(node)}",
+                    previous["node"].clone(),
+                ) else {
+                    break;
+                };
+                error = Some(
+                    candidate["reason"]
+                        .as_str()
+                        .unwrap_or("replacement-unstable")
+                        .to_owned(),
+                );
+                let node = candidate["node"].clone();
+                if !node.is_number() || path.iter().any(|s| s["node"] == node) {
+                    break;
+                }
+                // The replacement can still be animating. Retry observations
+                // only. A second identity change aborts the walk.
+                let mut stable = None;
+                for attempt in 0..4 {
+                    if attempt > 0 {
+                        std::thread::sleep(std::time::Duration::from_millis(80));
+                    }
+                    let Ok(next) = self.tab_sample(tracker) else {
+                        continue;
+                    };
+                    if next["node"] != node || !compatible(previous, &next) {
+                        error = Some("replacement-context-changed".into());
+                        break;
+                    }
+                    before = capture(self);
+                    if self
+                        .on_array(tracker, "function(){return this.sample()}", Value::Null)
+                        .is_ok_and(|s| {
+                            s["node"] == node
+                                && s["view"] == next["view"]
+                                && s["rect"] == next["rect"]
+                                && s["group"] == next["group"]
+                                && s["modal"] == next["modal"]
+                        })
+                        && prepare(self, &node)
+                    {
+                        stable = Some(next);
+                        break;
+                    }
+                }
+                let Some(next) = stable else {
+                    break;
+                };
+                replacements.push(json!({
+                    "afterStep":i-1,"fromNode":previous["node"],"toNode":node,"basis":candidate["basis"],
+                    "role":next["accessibility"]["role"],"name":next["accessibility"]["name"],
+                    "selector":next["selector"],"rect":next["rect"]
+                }));
+                error = None;
+                stop = "limit";
             }
             attempts = i;
             let mut step = match self.send_key(key).and_then(|_| self.tab_sample(tracker)) {
@@ -369,10 +461,36 @@ impl Browser {
             .filter(|s| preview::outside(s))
             .map(|s| s["step"].clone())
             .collect();
+        if !replacements.is_empty() {
+            data["replacements"] = json!(replacements);
+        }
         if !outside.is_empty() {
             data["offscreenSteps"] = json!(outside);
         }
         data["steps"] = Value::Array(path);
         Ok((data, images))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn replacement_keeps_the_control_context() {
+        let old = json!({"tag":"input","view":[0,0,800,600,1],"rect":[20,10,120,40],"group":"#search","documentFocused":true,"accessibility":{"role":"searchbox"}});
+        let mut next = old.clone();
+        next["accessibility"]["role"] = json!("combobox");
+        assert!(compatible(&old, &next));
+        for (key, value) in [
+            ("group", json!("#other")),
+            ("view", json!([0, 5, 800, 600, 1])),
+            ("rect", json!([300, 200, 40, 40])),
+            ("modal", json!("#dialog")),
+            ("documentFocused", json!(false)),
+        ] {
+            let mut unrelated = next.clone();
+            unrelated[key] = value;
+            assert!(!compatible(&old, &unrelated));
+        }
     }
 }

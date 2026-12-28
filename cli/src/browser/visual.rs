@@ -1,8 +1,10 @@
 mod outliers;
 mod pixels;
+mod sheet;
 use super::*;
 pub use pixels::Raster;
 use serde::Deserialize;
+pub use sheet::Sheet;
 
 #[derive(PartialEq, Clone, Copy, Deserialize, serde::Serialize)]
 pub struct Rect {

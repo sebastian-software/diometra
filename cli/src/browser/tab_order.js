@@ -19,6 +19,7 @@
   }
   // Bounded observations around a real key. These deltas may also include
   // unrelated page activity. Never re-send a key to reproduce a change.
+  let sampled, sampledRoot, sampledForm
   let baseline
   function state(el) {
     const r=box(el), css=getComputedStyle(el)
@@ -110,6 +111,23 @@
         if (el) elements.set(el,i)
       })
     },
+    replacement(expected) {
+      // A widget can replace its whole form. Follow only the same root
+      // and the same form or a uniquely identified replacement form.
+      const current = active()
+      if (!current || !sampled || !document.hasFocus()) return {reason:'focus-unavailable'}
+      if (sampled.isConnected && sampled.getClientRects().length) return {reason:'previous-still-rendered'}
+      if (id(sampled) !== expected || current.localName !== sampled.localName ||
+          current.getRootNode() !== sampledRoot) return {reason:'context-changed'}
+      const sameID = (a,b) => a?.id && b?.id === a.id &&
+          sampledRoot.querySelectorAll('#' + CSS.escape(a.id)).length === 1
+      if (current.form !== sampledForm) {
+        if (sampledForm?.isConnected || !sameID(sampledForm,current.form)) return {reason:'form-changed'}
+        return {node:id(current),basis:'form-id'}
+      }
+      if (sameID(sampled,current)) return {node:id(current),basis:'unique-id'}
+      return sampledForm ? {node:id(current),basis:'same-form'} : {reason:'unrelated-target'}
+    },
     prepare(expected) {
       const current = active()
       if (expected !== (current ? id(current) : null) || !document.hasFocus()) return false
@@ -164,6 +182,9 @@
         }
         return base
       }
+      sampled=el
+      sampledRoot=el.getRootNode()
+      sampledForm=el.form
       const rect = box(el)
       seen.set(el,JSON.stringify(rect))
       let group, modal, composite, inMain=false

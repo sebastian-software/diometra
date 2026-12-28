@@ -213,6 +213,7 @@ fn path_table(v: &Value) -> Value {
         "error",
         "omittedEffectSteps",
         "offscreenSteps",
+        "replacements",
         "visualSummary",
         "previewError",
         "missingPairs",

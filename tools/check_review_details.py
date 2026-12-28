@@ -267,6 +267,41 @@ def focus_effects(page):
         assert path["visualSummary"]["rows"][0]["sourcePixels"][0] == 0
 
 
+def replacement_context(page):
+    # Exercise the real tracker between observations without relying on a
+    # timer racing the browser's accessibility query or screenshot.
+    root = Path(__file__).resolve().parents[1]
+    tracker = (root / "cli/src/browser/tab_order.js").read_text()
+    path = (root / "probes/path.js").read_text()
+    page.write_text("""<!doctype html><body><button>Start</button><form id="search"><input id="query"></form>
+    <script>
+    document.querySelector("button").onfocus = () => {
+    const tracker = """ + tracker + "(" + path + """)
+    const field = document.querySelector("input")
+    field.focus()
+    const original = tracker.sample()
+    const form = field.form
+    const next = form.cloneNode(true)
+    const control = next.querySelector("input")
+    control.removeAttribute("id")
+    form.after(next)
+    control.focus()
+    const visible = tracker.replacement(original.node)
+    form.remove()
+    next.id = "unrelated"
+    const unrelated = tracker.replacement(original.node)
+    next.id = "search"
+    const matched = tracker.replacement(original.node)
+    const distinct = matched.node !== original.node && !tracker.prepare(original.node)
+    document.body.id = [visible.reason,unrelated.reason,matched.basis,distinct].join('/')
+    }
+    </script>""")
+    with session(page.as_uri(), ready="button"):
+        m.tool("tab_order", steps=1)
+        identity = m.tool("inspect", selector="body", fields=["identity"])["data"]["identity"]
+        assert identity["id"] == "previous-still-rendered/form-changed/form-id/true", identity
+
+
 def fragment_ranges(page):
     page.write_text("""<!doctype html><style>
     body{margin:0;font:20px/24px monospace;color:#333;background:white}
@@ -293,6 +328,8 @@ def live_batch(page):
         refs = [at(sid, 12, y, "button") for y in (50,90,130)]
         query = dict(refs=refs, source="live", fields=["dom","identity","attributes","accessibility","labels"])
         assert m.tool("inspect", validateOnly=True, **query)["valid"]
+        assert m.tool("inspect", validateOnly=True, shotId=sid, **query)["valid"]
+        assert not m.tool("inspect", validateOnly=True, shotId=sid+1, **query)["valid"]
         assert not m.tool("inspect", validateOnly=True, selector="button", limit=0, fields=["dom"])["valid"]
         m.call("inspect", selector="button", fields=["dom"], expect_error=True)
         assert len(m.tool("inspect", selector="button", limit=3, fields=["dom"])["data"]["items"]) == 3
@@ -326,6 +363,7 @@ def check():
         live_batch(page)
         pixels(page)
         focus_effects(page)
+        replacement_context(page)
         scrolling(page)
         fragment_ranges(page)
         field_comparison(page)

@@ -134,19 +134,20 @@ impl Raster {
                 }
             }
         }
-        if ink < 3 {
-            if !ranges.is_empty() && inside.len() <= 32768 {
-                let samples: Vec<_> = inside
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, valid)| **valid)
-                    .filter_map(|(i, _)| pixel(i % width, i / width))
-                    .collect();
-                if let Some(result) = blended(&samples, fg, ink, area, css) {
-                    return Ok(result);
-                }
+        let range_estimate = || {
+            if ranges.is_empty() || inside.len() > 32768 {
+                return None;
             }
-            return unknown("insufficient-foreground-pixels");
+            let samples: Vec<_> = inside
+                .iter()
+                .enumerate()
+                .filter(|(_, valid)| **valid)
+                .filter_map(|(i, _)| pixel(i % width, i / width))
+                .collect();
+            blended(&samples, fg, ink, area, css)
+        };
+        if ink < 3 {
+            return range_estimate().map_or_else(|| unknown("insufficient-foreground-pixels"), Ok);
         }
         let mut counts = HashMap::<Rgb, usize>::new();
         let mut total = 0;
@@ -178,6 +179,21 @@ impl Raster {
             || (n * 2 <= total && !clear_mode)
             || colors.get(1).is_some_and(|(_, second)| second * 5 >= total)
         {
+            // Very few interior pixels may yield too few neighbours to
+            // support a mode. Require agreement with a dominant range-wide
+            // backdrop and reject competing local paints.
+            if n < 8
+                && n * 2 > total
+                && ink <= 16
+                && colors.get(1).is_none_or(|(_, second)| second * 5 < total)
+                && let Some(mut sample) = range_estimate()
+                && sample["background"] == json!(bg)
+            {
+                sample["status"] = json!("pixel-estimate");
+                sample["backdropMethod"] = json!("text-range-mode");
+                sample["neighbors"] = json!(total);
+                return Ok(sample);
+            }
             return unknown("ambiguous-backdrop");
         }
         let mut result = json!({"status":"pixel-estimate","sourcePixels":area,
@@ -248,6 +264,41 @@ mod tests {
         sample.extend([[220, 20, 20]; 8]);
         assert!(check(&sample).is_none());
     }
+    #[test]
+    fn sparse_exact_ink_needs_a_text_range_and_local_agreement() {
+        let area = Rect {
+            x: 0.,
+            y: 0.,
+            width: 30.,
+            height: 1.,
+        };
+        let mut bytes = vec![255u8; 90];
+        bytes[30..39].fill(0);
+        for (i, color) in [45, 80, 155].iter().enumerate() {
+            bytes[60 + i * 3..63 + i * 3].fill(*color);
+        }
+        let mut png = Vec::new();
+        {
+            let mut writer = png::Encoder::new(&mut png, 30, 1);
+            writer.set_color(png::ColorType::Rgb);
+            writer
+                .write_header()
+                .unwrap()
+                .write_image_data(&bytes)
+                .unwrap();
+        }
+        let image = base64_simd::STANDARD.encode_to_string(png);
+        let css = json!({"foreground":[0,0,0]});
+        let raster = Raster::default();
+        let sample = raster.contrast(&image, area, &css, &[area]).unwrap();
+        assert_eq!(sample["backdropMethod"], "text-range-mode");
+        assert_eq!(sample["ratio"], 21.);
+        assert_eq!(
+            raster.contrast(&image, area, &css, &[]).unwrap()["status"],
+            "unknown"
+        );
+    }
+
     #[test]
     fn checks_two_paints_and_rejects_competing_backdrops() {
         let lavender = [221, 221, 255];
