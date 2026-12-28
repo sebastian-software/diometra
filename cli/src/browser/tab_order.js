@@ -1,4 +1,4 @@
-// Hold identity only for the duration of this run, without modifying the page.
+// Hold identity only for the duration of this run.
 (makePath => {
   const elements = new WeakMap()
   const ids = new WeakMap(), seen = new Map()
@@ -149,6 +149,24 @@
       const current = active()
       if (current) imageBoxes.set(current, JSON.stringify(box(current)))
       return this.sample()
+    },
+    fromStart() {
+      // Blur alone leaves Chrome's sequential focus starting point at the
+      // previous stop. Temporarily focus the root before releasing it.
+      const root = document.documentElement
+      if (!document.hasFocus() || document.fullscreenElement ||
+          document.querySelector(':modal') || document.activeElement?.matches('iframe,frame')) return false
+      const temporary = !root.hasAttribute('tabindex')
+      try {
+        if (temporary) root.setAttribute('tabindex','-1')
+        root.focus({preventScroll:true})
+        if (!root.matches(':focus')) return false
+        root.blur()
+      } finally {
+        if (temporary && root.getAttribute('tabindex') === '-1') root.removeAttribute('tabindex')
+      }
+      scrollTo({left:0,top:0,behavior:'instant'})
+      return !active()
     },
     sample() {
       const path = makePath()

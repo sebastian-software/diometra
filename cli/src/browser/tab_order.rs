@@ -5,6 +5,13 @@ use super::{
 };
 use serde::Deserialize;
 
+#[derive(Clone, Copy, PartialEq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Start {
+    Current,
+    Document,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Options {
@@ -21,6 +28,7 @@ pub struct Options {
     pub capture_on_effect: bool,
     #[serde(default)]
     pub follow_replacement: bool,
+    pub start: Option<Start>,
     pub size: Option<[u32; 2]>,
 }
 
@@ -176,7 +184,28 @@ impl Browser {
         capacity: usize,
     ) -> Result<(Value, Vec<Shot>), String> {
         let key = if opts.reverse { "Shift+Tab" } else { "Tab" };
+        let start = opts
+            .start
+            .unwrap_or(if opts.size.is_some() && !opts.reverse {
+                Start::Document
+            } else {
+                Start::Current
+            });
+        if start == Start::Document {
+            if self.on_array(tracker, "function(){return this.fromStart()}", Value::Null)? != true {
+                return Err("cannot establish document focus origin".into());
+            }
+            self.settle()?;
+        }
         let mut first = self.tab_sample(tracker)?;
+        if start == Start::Document
+            && (first["node"].is_number()
+                || first["documentFocused"] != true
+                || first["view"][0].as_f64() != Some(0.)
+                || first["view"][1].as_f64() != Some(0.))
+        {
+            return Err("document focus origin changed before first key".into());
+        }
         first["step"] = json!(0);
         let mut path = vec![first];
         let mut shots: Vec<Shot> = Vec::new();
@@ -439,7 +468,7 @@ impl Browser {
                 }
             }
         }
-        let mut data = json!({"schema":"diometra.tab-order/1","key":key,"requested":opts.steps,"attempted":attempts,
+        let mut data = json!({"schema":"diometra.tab-order/1","key":key,"start":start,"requested":opts.steps,"attempted":attempts,
             "stop":stop,"coverage":"partial","omittedSegments":omitted,"error":error});
         if opts.capture_on_effect {
             data["omittedEffectSteps"] = json!(omitted_effects);

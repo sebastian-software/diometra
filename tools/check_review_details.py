@@ -17,6 +17,12 @@ def widths(page):
         desktop, _ = m.tool("page_review")["views"]
         pair = m.tool("boundary", **desktop["breakpoints"]["capture"])
         assert [v["overflowXPx"] for v in pair["views"]] == [0, 53]
+        summary = pair["visualSummary"]
+        assert summary["reason"] == "horizontal-clipping" and summary["sameNode"]
+        assert [r["shotId"] for r in summary["rows"]] == [v["shotId"] for v in pair["views"]]
+        assert [r["type"]["tag"] for r in summary["rows"]] == ["main", "main"]
+        assert m.tool("compare", ref=summary["rows"][0]["ref"],
+                      shotIds=[summary["rows"][1]["shotId"]])["png"] == pair["png"]
         result = pair["clearance"]
         assert result["overflowClearsAtPx"] == 804, result
         assert result["controlsVisibleAtPx"] == 798, result
@@ -172,6 +178,8 @@ def pixels(page):
         child, = mixed["pixelContrast"]["inspectSeparately"]
         blue = m.tool("inspect", ref=child, fields=["pixelContrast"])["data"]["pixelContrast"]
         assert [x["text"] for x in mixed["pixelContrast"]["fragments"]] == ["[","]"]
+        assert mixed["pixelContrast"]["textEvidence"] == "symbols-only" and mixed["pixelContrast"]["warning"]
+        assert blue["textEvidence"] == "text"
         assert mixed["pixelContrast"]["children"] == [dict(ref=child,pixelContrast=blue)]
         assert blue["fragments"][0]["text"] == "show"
         assert m.tool("inspect",refs=[button],includeChildren=True,fields=["pixelContrast"])["data"]["items"][0]["pixelContrast"] == mixed["pixelContrast"]
@@ -316,6 +324,7 @@ def fragment_ranges(page):
         fragment, = rows[0]["pixelContrast"]["fragments"]
         assert fragment["text"] == "alpha bravo" and len(fragment["sourcePixels"]) == 2, rows
         assert all(row["pixelContrast"]["basis"] == "element-box" for row in rows[1:])
+        assert all(row["pixelContrast"]["textEvidence"] == "unattributed" for row in rows[1:])
         assert "private-" not in str(rows)
 
 
@@ -348,6 +357,24 @@ def live_batch(page):
         assert not check["valid"] and new in check["error"] and refs[0] in check["error"]
 
 
+def origins(page):
+    page.write_text("""<!doctype html><h1>Test</h1><button id="first">A</button>
+    <button id="second">B</button><button id="third">C</button>""")
+    with session(page.as_uri()):
+        wide = m.tool("tab_order", steps=2, start="document")
+        narrow = m.tool("tab_order", steps=1, size=[390,844])
+        assert wide["start"] == narrow["start"] == "document"
+        assert "node" not in narrow["steps"][0] and narrow["attempted"] == 1
+        assert narrow["steps"][1]["selector"] == wide["steps"][1]["selector"]
+        resumed = m.tool("tab_order", steps=1, size=[390,844], start="current")
+        assert resumed["steps"][1]["selector"] == wide["steps"][2]["selector"]
+        m.call("tab_order", steps=1, start="invalid", expect_error=True)
+    page.write_text("""<!doctype html><dialog><h1>Test</h1><button>Close</button></dialog>
+    <script>document.querySelector("dialog").showModal()</script>""")
+    with session(page.as_uri()):
+        m.call("tab_order", steps=1, start="document", expect_error=True)
+
+
 def scrolling(page):
     page.write_text("""<!doctype html><h1>Long page</h1>
     <main style="padding-top:2400px"><button>Go</button></main>""")
@@ -364,6 +391,7 @@ def check():
         pixels(page)
         focus_effects(page)
         replacement_context(page)
+        origins(page)
         scrolling(page)
         fragment_ranges(page)
         field_comparison(page)

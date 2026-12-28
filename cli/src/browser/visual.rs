@@ -1,3 +1,4 @@
+mod boundary;
 mod outliers;
 mod pixels;
 mod sheet;
@@ -586,10 +587,25 @@ impl Shot {
                     style.map_or(&Value::Null, |s| &s["contrast"]),
                     &boxes,
                 )?;
-                if fragments.is_empty() {
+                if boxes.is_empty() {
+                    data[field]["textEvidence"] = json!("unattributed");
+                    data[field]["warning"] =
+                        json!("Box sample only. No text range supports a text contrast claim.");
                     data[field]["basis"] = json!("element-box");
                 } else {
                     data[field]["basis"] = json!("text-ranges");
+                    let text = fragments
+                        .iter()
+                        .filter_map(|f| f["text"].as_str())
+                        .flat_map(str::chars);
+                    if text.clone().any(char::is_alphanumeric) {
+                        data[field]["textEvidence"] = json!("text");
+                    } else {
+                        data[field]["textEvidence"] = json!("symbols-only");
+                        data[field]["warning"] = json!(
+                            "Only symbols or punctuation. Do not attribute this ratio to adjacent words."
+                        );
+                    }
                     data[field]["fragments"] = json!(fragments);
                 }
                 if b["otherInk"].is_array() {

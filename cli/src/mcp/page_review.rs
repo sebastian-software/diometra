@@ -265,6 +265,11 @@ pub(super) fn response(v: &mut Value) -> Value {
         let png = view.as_object_mut().unwrap().remove("pngBase64").unwrap();
         content.push(json!({"type":"image","mimeType":"image/png","data":png}));
     }
+    if v["schema"] == "diometra.boundary/1"
+        && let Some(png) = v.as_object_mut().unwrap().remove("pngBase64")
+    {
+        content.push(json!({"type":"image","mimeType":"image/png","data":png}));
+    }
     if v["schema"] == "diometra.page-review/1" && v.to_string().len() > 6450 {
         for view in v["views"].as_array_mut().unwrap() {
             compact_view(view);

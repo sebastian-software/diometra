@@ -208,6 +208,7 @@ fn path_table(v: &Value) -> Value {
         "attempted":v["attempted"],"stop":v["stop"],"coverage":v["coverage"],"viewport":v["viewport"],
         "dpr":v["dpr"],"compactSteps":true,"details":{"tool":"read","id":v["pathId"],"offset":0}});
     for k in [
+        "start",
         "viewportRestored",
         "restorationError",
         "error",

@@ -5,7 +5,7 @@ use crate::browser::visual_crop;
 
 const GAP: usize = 8;
 const MAX_W: usize = 1600;
-const MAX_H: usize = 448;
+pub(super) const MAX_H: usize = 448;
 
 #[derive(Default)]
 pub struct Sheet {

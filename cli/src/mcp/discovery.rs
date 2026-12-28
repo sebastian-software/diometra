@@ -184,6 +184,7 @@ impl State {
             .as_mut()
             .ok_or("missing browser")?
             .boundary(source, &edge, end as u32)?;
+        let change = shots[0].boundary_change(&shots[1]);
         let mut views = Vec::new();
         for shot in shots {
             let mut view = shot.meta.clone();
@@ -193,6 +194,25 @@ impl State {
         }
         let mut reply = json!({"schema":"diometra.boundary/1","at":edge["at"],"conditions":edge["conditions"],
             "conditionsOmitted":edge["conditionsOmitted"],"mediaChanged":views[0]["mediaMatches"]!=views[1]["mediaMatches"],"views":views});
+        if let Some((index, reason)) = change {
+            let sid = &reply["views"][0]["shotId"];
+            let reference = json!(format!("s{sid}e{index}"));
+            let targets = json!([reply["views"][1]["shotId"]]);
+            if let Ok(mut sheet) = super::compare::sheet(&self.store, &reference, &targets)
+                && sheet["rows"]
+                    .as_array()
+                    .is_some_and(|rows| rows.iter().all(|r| r["panelPixels"].is_array()))
+            {
+                for row in sheet["rows"].as_array_mut().unwrap() {
+                    row.as_object_mut().unwrap().retain(|k, _| {
+                        !matches!(k.as_str(), "observedAtMs" | "dpr" | "viewport" | "status")
+                    });
+                }
+                reply["visualSummary"] = json!({"image":3,"reason":reason,"order":sheet["order"],
+                    "scale":sheet["scale"],"sameNode":true,"rows":sheet["rows"]});
+                reply["pngBase64"] = sheet["pngBase64"].take();
+            }
+        }
         if !search.is_null() {
             reply["clearance"] = search;
         }
