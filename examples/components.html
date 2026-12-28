@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Delivery · Diometra component fixture</title>
+<style>
+  body { margin: 0; color: #173248; background: #f7f6f1; font: 18px/1.5 system-ui }
+  main { max-width: 720px; margin: 50px auto; padding: 0 24px }
+  h1 { font: 46px Georgia }
+  summary { cursor: pointer; font-weight: 600 }
+  section, details { padding: 20px 0; border-top: 1px solid #b2b4a9 }
+  section { display: flex; align-items: center; justify-content: space-between }
+  section div { position: relative }
+  button { background: #173248; color: white; border: 0; padding: 11px 20px; font: inherit; border-radius: 6px }
+  button:focus-visible, summary:focus-visible { outline: 3px solid #a93c10; outline-offset: 3px }
+  dialog, aside { background: white; color: inherit; padding: 24px; border: 1px solid #b2b4a9 }
+  dialog::backdrop { background: #162a3d70 }
+  [role=tooltip] { position: absolute; left: 100%; top: 0; width: 340px; background: #173248; color: white; padding: 10px }
+  #help:not(:is(:hover,:focus)) + span { display: none }
+</style>
+<main>
+  <h1>Delivery &amp; returns</h1>
+  <details>
+    <summary>How do I return my order?</summary>
+    <p>Send your items back within 30 days using the prepaid label inside your parcel.</p>
+  </details>
+  <section>Shipping fee
+    <div><button id="help" aria-describedby="hint">Fees</button><span id="hint" role="tooltip">Delivery is free on orders over €50.</span></div>
+  </section>
+  <section>Delivery window <button popovertarget="times">Show times</button></section>
+  <aside id="times" popover>Monday to Friday, between 9 am and 5 pm</aside>
+  <section>Delivery address <button command="show-modal" commandfor="address">View address</button></section>
+  <dialog id="address" aria-labelledby="title">
+    <h2 id="title">Delivery address</h2>
+    <p>Sample Street 12<br>55116 Mainz</p>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+</main>
+</html>

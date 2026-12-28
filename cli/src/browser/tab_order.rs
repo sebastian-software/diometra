@@ -1,3 +1,4 @@
+mod preview;
 use super::{
     visual::{Shot, Target},
     *,
@@ -11,9 +12,14 @@ pub struct Options {
     #[serde(default)]
     pub reverse: bool,
     #[serde(default)]
+    pub until_main: bool,
+    #[serde(default)]
     pub annotate: bool,
     #[serde(default)]
     pub attention: bool,
+    #[serde(default)]
+    pub capture_on_effect: bool,
+    pub size: Option<[u32; 2]>,
 }
 
 impl Options {
@@ -21,7 +27,12 @@ impl Options {
         if !(1..=64).contains(&self.steps) {
             return Err("steps must be 1..64".into());
         }
-        Ok(if self.annotate { self.steps.min(4) } else { 0 })
+        if let Some([w, h]) = self.size
+            && (w == 0 || h == 0 || w > 8192 || h > 8192 || w * h > 32_000_000)
+        {
+            return Err("invalid tab_order size".into());
+        }
+        Ok(self.steps.min(4) * (usize::from(self.annotate) + usize::from(self.capture_on_effect)))
     }
 }
 
@@ -82,7 +93,27 @@ impl Browser {
     }
 
     pub fn tab_order(&mut self, opts: &Options) -> Result<(Value, Vec<Shot>), String> {
-        self.tab_order_for(opts, None)
+        opts.capacity()?;
+        let Some([w, h]) = opts.size else {
+            return self.tab_order_for(opts, None);
+        };
+        let mut observation = None;
+        let reset = self.with_viewports(|b| {
+            b.resize(w, h, 1.)?;
+            b.eval("scrollTo({left:0,top:0,behavior:'instant'});true")?;
+            b.settle()?;
+            observation = Some(b.tab_order_for(opts, None));
+            Ok(())
+        });
+        let Some(path) = observation else {
+            return Err(reset.err().unwrap_or_else(|| "viewport unavailable".into()));
+        };
+        let (mut data, shots) = path?;
+        data["viewportRestored"] = json!(reset.is_ok());
+        if let Err(e) = reset {
+            data["restorationError"] = json!(e);
+        }
+        Ok((data, shots))
     }
 
     pub(crate) fn tab_order_for(
@@ -128,11 +159,21 @@ impl Browser {
         first["step"] = json!(0);
         let mut path = vec![first];
         let mut shots: Vec<Shot> = Vec::new();
+        let mut effect_images = Vec::new();
+        let mut summary = preview::Summary::default();
+        let mut missing_pairs = Vec::new();
+        let mut omitted_effects = Vec::new();
         let mut omitted = Vec::new();
         let mut stop = "limit";
         let mut error = None;
         let mut attempts = 0;
+        if opts.until_main && path[0]["inMain"] == true {
+            stop = "main";
+        }
         for i in 1..=opts.steps {
+            if stop == "main" {
+                break;
+            }
             let previous = &path[i - 1];
             if previous["tag"] == "iframe" || previous["tag"] == "frame" {
                 stop = "unsupported-frame";
@@ -142,6 +183,15 @@ impl Browser {
                 stop = "focus-left-document";
                 break;
             }
+            let before = if opts.capture_on_effect && effect_images.len() < 4 {
+                // Capture before the key, then recheck the expected focus. A
+                // previous event image may be several Tab steps out of date.
+                self.screenshot(&json!({"index":false}))
+                    .ok()
+                    .inspect(|shot| shot.release(self))
+            } else {
+                None
+            };
             if self
                 .on_array(
                     tracker,
@@ -163,11 +213,22 @@ impl Browser {
                     break;
                 }
             };
+            step["effects"] = self
+                .on_array(
+                    tracker,
+                    "function(args){return this.effects(args[0],args[1])}",
+                    json!([step["node"], step["rect"]]),
+                )
+                .unwrap_or_else(|_| json!({"coverage":"unavailable"}));
             step["step"] = json!(i);
-            if step["documentFocused"] == false || !step["node"].is_number() {
+            if step["documentFocused"] == false {
                 stop = "focus-left-document";
+            } else if !step["node"].is_number() {
+                stop = "focus-unobserved";
             } else if step["tag"] == "iframe" || step["tag"] == "frame" {
                 stop = "unsupported-frame";
+            } else if opts.until_main && step["inMain"] == true {
+                stop = "main";
             } else if let Some(start) = path.iter().position(|v| {
                 v["node"] == step["node"] && v["activeDescendant"] == step["activeDescendant"]
             }) {
@@ -181,16 +242,67 @@ impl Browser {
                 step["repeatedFrom"] = json!(start);
             }
             let segment = step["segment"].clone();
+            let effects = &step["effects"];
+            if opts.capture_on_effect
+                && (effects["changes"].is_array()
+                    || effects["hitTest"]["other"].is_array()
+                    || (preview::outside(&step) && !preview::outside(previous)))
+            {
+                if effect_images.len() >= 4 {
+                    omitted_effects.push(i);
+                } else {
+                    match self.screenshot(&json!({"index":false})) {
+                        Ok(mut shot) => {
+                            // A later key must never be used to reconstruct an earlier state.
+                            let check = self.on_array(
+                                tracker,
+                                "function(args){return this.effects(args[0],args[1])}",
+                                json!([step["node"], step["rect"]]),
+                            );
+                            let current = self.on_array(
+                                tracker,
+                                "function(){return this.sample()}",
+                                Value::Null,
+                            );
+                            if check.as_ref() == Ok(effects)
+                                && current.is_ok_and(|s| {
+                                    s["view"] == step["view"]
+                                        && s["node"] == step["node"]
+                                        && s["segment"] == segment
+                                })
+                            {
+                                shot.meta["effectStep"] = json!(i);
+                                if before
+                                    .as_ref()
+                                    .is_none_or(|b| summary.add(b, &shot, &step).is_err())
+                                {
+                                    missing_pairs.push(i);
+                                }
+                                effect_images.push(shot);
+                            } else {
+                                shot.release(self);
+                                omitted_effects.push(i);
+                                stop = "unstable";
+                            }
+                        }
+                        Err(e) => {
+                            error = Some(e);
+                            omitted_effects.push(i);
+                        }
+                    }
+                }
+            }
             if opts.annotate
+                && stop != "unstable"
                 && step["node"].is_number()
                 && !omitted.contains(&segment)
                 && !shots.iter().any(|s| s.meta["segment"] == segment)
             {
-                if shots.len() < capacity {
+                if shots.len() < capacity.min(4) {
                     match self.screenshot(&json!({"index":false})) {
                         Ok(mut shot) => {
                             let mut check = step.clone();
-                            for k in ["step", "accessibility", "repeatedFrom"] {
+                            for k in ["step", "accessibility", "repeatedFrom", "effects"] {
                                 check.as_object_mut().unwrap().remove(k);
                             }
                             if self
@@ -220,7 +332,7 @@ impl Browser {
                 break;
             }
         }
-        let mut images = vec![];
+        let mut images = effect_images;
         for mut shot in shots {
             match super::visual_crop::annotate(&shot.png, &path, &shot.meta["segment"]) {
                 Ok(png) => {
@@ -237,8 +349,28 @@ impl Browser {
         }
         let mut data = json!({"schema":"diometra.tab-order/1","key":key,"requested":opts.steps,"attempted":attempts,
             "stop":stop,"coverage":"partial","omittedSegments":omitted,"error":error});
+        if opts.capture_on_effect {
+            data["omittedEffectSteps"] = json!(omitted_effects);
+            if let Err(e) = summary.finish(&mut data) {
+                data["previewError"] = json!(e);
+            }
+            if !missing_pairs.is_empty() {
+                data["missingPairs"] = json!(missing_pairs);
+            }
+        }
+        let view = &path[0]["view"];
+        data["viewport"] = json!({"x":view[0],"y":view[1],"width":view[2],"height":view[3]});
+        data["dpr"] = view[4].clone();
         if opts.attention {
             data["attention"] = json!({"profile":"tab-order/1","items":hints(&path,opts.reverse)});
+        }
+        let outside: Vec<_> = path
+            .iter()
+            .filter(|s| preview::outside(s))
+            .map(|s| s["step"].clone())
+            .collect();
+        if !outside.is_empty() {
+            data["offscreenSteps"] = json!(outside);
         }
         data["steps"] = Value::Array(path);
         Ok((data, images))

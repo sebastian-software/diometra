@@ -86,6 +86,13 @@ function (makePath) {
   const host = target.getRootNode().host
   if (host) collect(host,true)
   if (target.matches('button,a[href],[role="button"],[role="tab"]')) candidate(target,'content',target)
-  return {target:path(target),host:host?path(host):null,slot:target.assignedSlot?path(target.assignedSlot):null,
+  // Follow the browser's own association, including implicit labels and
+  // tree-scoped IDs. Never read or return a control's value.
+  const control = target instanceof HTMLLabelElement ? target.control : null
+  const associatedControl = control && {
+    selector:path(control), tag:control.localName,
+    display:getComputedStyle(control).display, hasBox:control.getClientRects().length > 0
+  }
+  return {...(associatedControl ? {associatedControl} : {}),target:path(target),host:host?path(host):null,slot:target.assignedSlot?path(target.assignedSlot):null,
     candidates,unresolved,truncated}
 }

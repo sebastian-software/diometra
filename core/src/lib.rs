@@ -2,11 +2,15 @@
 //! Optional review heuristics are isolated in attention. No browser or serialization dependencies.
 pub mod attention;
 pub mod contrast;
+pub mod families;
 pub mod hierarchy;
 pub mod instruments;
 pub mod labels;
+pub mod outliers;
+pub mod predicate;
 pub mod reading;
 pub mod shadow;
+pub mod statistics;
 pub mod targets;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {

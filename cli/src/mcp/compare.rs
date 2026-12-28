@@ -16,6 +16,9 @@ struct Query {
 }
 
 pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
+    compare(store, args, &Default::default())
+}
+fn compare(store: &Store, args: &Value, rasters: &[visual::Raster; 2]) -> Result<Value, String> {
     if let Some(refs) = args.get("refs") {
         let refs = refs
             .as_array()
@@ -40,7 +43,7 @@ pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
                 return Err("all refs must belong to one shot".into());
             }
             query["ref"] = r.clone();
-            items.push(element(store, &query)?);
+            items.push(compare(store, &query, rasters)?);
         }
         let meta = |side: &str| {
             let view = &items[0][side];
@@ -78,22 +81,18 @@ pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
     if from.meta["indexed"] != true || to.meta["indexed"] != true {
         return Err("compare needs two indexed shots".into());
     }
-    let fields = q
+    let mut fields = q
         .fields
         .unwrap_or_else(|| vec!["geometry".into(), "typography".into()]);
-    visual::validate_fields(&fields)?;
-    if fields.iter().any(|f| {
-        !matches!(
-            f.as_str(),
-            "geometry" | "typography" | "component" | "textRuns" | "visibility"
-        ) && !f.starts_with("css:")
-    }) {
-        return Err(
-            "compare supports geometry, typography, visibility, component, textRuns and css:property".into(),
-        );
+    // These are the display keys emitted by responsive.headings.
+    for field in &mut fields {
+        if matches!(field.as_str(), "headingLines" | "fontSize") {
+            *field = "typography".into();
+        }
     }
+    visual::validate_fields(&fields)?;
     let read = |shot: &Shot, id: u64, index: usize| -> Result<Value, String> {
-        let mut snapshot = shot.frozen(index, &fields)?;
+        let mut snapshot = shot.frozen_with(index, &fields, &rasters[usize::from(id == b)])?;
         snapshot["ref"] = json!(format!("s{id}e{index}"));
         snapshot["shotId"] = json!(id);
         if fields.iter().any(|f| f == "typography")
@@ -112,10 +111,11 @@ pub(super) fn element(store: &Store, args: &Value) -> Result<Value, String> {
     let after = read(to, b, j)?;
     // A one-sided capture is missing evidence, not a style change.
     let mut changes = store::diff(&before["data"], &after["data"]);
-    changes
-        .as_array_mut()
-        .unwrap()
-        .retain(|d| d["capturedBefore"] == true && d["capturedAfter"] == true);
+    changes.as_array_mut().unwrap().retain(|d| {
+        d["capturedBefore"] == true
+            && d["capturedAfter"] == true
+            && d["path"] != "/layout/parent/element"
+    });
     Ok(
         json!({"schema":"diometra.compare/1","status":"sameNode","before":before,"after":after,"changes":changes}),
     )

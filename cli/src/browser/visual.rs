@@ -1,4 +1,7 @@
+mod outliers;
+mod pixels;
 use super::*;
+pub use pixels::Raster;
 use serde::Deserialize;
 
 #[derive(PartialEq, Clone, Copy, Deserialize, serde::Serialize)]
@@ -120,6 +123,16 @@ impl Shot {
         }
     }
 
+    // Field probes already bracket the AX read with two label samples. Keep
+    // their semantic result, without shot-local fragments or DOM paths.
+    pub(super) fn freeze_labels(&mut self, index: usize, labels: &Value) {
+        let ax = &labels["accessible"];
+        self.boxes[index]["labels"] = json!({
+            "scope":"summary", "comparison":labels["comparison"],
+            "accessible":{"name":ax["name"],"role":ax["role"],"ignored":ax["ignored"]}
+        });
+    }
+
     pub(super) fn freeze_blockers(&mut self, browser: &mut Browser) {
         let mut ids = Vec::new();
         for b in &self.boxes {
@@ -178,15 +191,31 @@ impl Shot {
         }
     }
 
+    pub fn triggers(&self, sid: u64) -> Value {
+        let triggers = self
+            .boxes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| {
+                let kind = b["component"]["kind"].as_str()?;
+                (kind == "disclosure" || kind.ends_with("-trigger"))
+                    .then(|| json!({"kind":kind,"ref":format!("s{sid}e{i}")}))
+            })
+            .take(12)
+            .collect::<Vec<_>>();
+        json!(triggers)
+    }
+
     pub fn component(&self, index: usize) -> Option<&Value> {
         self.boxes.get(index)?.get("component")
     }
 
-    pub fn overview_evidence(&self, sid: u64) -> Value {
+    pub fn overview_evidence(&self, sid: u64, reading: &Value) -> Value {
         let mut hints = vec![];
         let mut sampled = 0;
         let mut smallest = f64::INFINITY;
         let mut lowest = f64::INFINITY;
+        let mut normal = f64::INFINITY;
         let mut summary = json!({});
         for (i, b) in self.boxes.iter().enumerate() {
             let v = &b["visibility"];
@@ -215,11 +244,28 @@ impl Shot {
                     .as_u64()
                     .and_then(|n| self.styles.get(n as usize))
                     && let Some(ratio) = style["contrast"]["ratio"].as_f64()
-                    && ratio < lowest
                 {
+                    let r = &b["rect"];
+                    let context = || {
+                        json!({"ref":format!("s{sid}e{i}"),"px":size,"ratio":(ratio*100.).round()/100.,
+                        "text":b["excerpt"],"inViewport":true,"rect":[r["x"].as_f64().unwrap_or_default()-self.meta["viewport"]["x"].as_f64().unwrap_or_default(),r["y"].as_f64().unwrap_or_default()-self.meta["viewport"]["y"].as_f64().unwrap_or_default(),r["width"],r["height"]],
+                        "fg":style["contrast"]["foreground"],"bg":style["contrast"]["background"]})
+                    };
+                    let weight = run["fontWeight"]
+                        .as_str()
+                        .and_then(|s| s.parse::<u16>().ok());
+                    if size < 24.
+                        && (size < 56. / 3. || weight.is_some_and(|w| w < 700))
+                        && ratio < normal
+                    {
+                        normal = ratio;
+                        summary["lowestNormalTextContrast"] = context();
+                    }
+                    if ratio >= lowest {
+                        continue;
+                    }
                     lowest = ratio;
-                    summary["lowestCssContrast"] =
-                        json!({"ref":format!("s{sid}e{i}"),"ratio":(ratio*100.).round()/100.});
+                    summary["lowestCssContrast"] = context();
                 }
             }
             let heading = b.get("headingLines").is_some();
@@ -259,6 +305,32 @@ impl Shot {
             }
             hints.push((!heading, row));
         }
+        // Below the fold there is no screenshot hit test. Keep row identity
+        // and explicit viewport evidence instead of fabricating a shot ref.
+        if reading["sampled"].is_number() {
+            summary["offscreenSampled"] = reading["sampled"].clone();
+        }
+        for item in reading["offscreen"].as_array().into_iter().flatten() {
+            let rgb = |k: &str| serde_json::from_value::<[u8; 3]>(item[k].clone()).ok();
+            let (Some(fg), Some(bg), Some(px)) = (rgb("fg"), rgb("bg"), item["px"].as_f64()) else {
+                continue;
+            };
+            let ratio = diometra_core::contrast::ratio(fg, bg);
+            let mut context = item.clone();
+            context["ratio"] = json!((ratio * 100.).round() / 100.);
+            context.as_object_mut().unwrap().remove("weight");
+            if ratio < normal
+                && px < 24.
+                && (px < 56. / 3. || item["weight"].as_f64().is_some_and(|w| w < 700.))
+            {
+                normal = ratio;
+                summary["lowestNormalTextContrast"] = context.clone();
+            }
+            if ratio < lowest {
+                lowest = ratio;
+                summary["lowestCssContrast"] = context;
+            }
+        }
         hints.sort_by_key(|r| r.0);
         summary["sampled"] = json!(sampled);
         summary["total"] = json!(hints.len());
@@ -279,6 +351,10 @@ impl Shot {
             .get(index)
             .ok_or("unknown element for this shot")?;
         let r: Rect = serde_json::from_value(b["rect"].clone()).map_err(|_| "invalid element")?;
+        self.project(r)
+    }
+
+    fn project(&self, r: Rect) -> Result<Rect, String> {
         let c: Rect =
             serde_json::from_value(self.meta["clip"].clone()).map_err(|_| "invalid clip")?;
         let w = self.meta["width"].as_f64().ok_or("missing width")?;
@@ -306,16 +382,16 @@ impl Shot {
         super::visual_crop::mark(&self.png, &rects, self.meta["dpr"].as_f64().unwrap_or(1.))
     }
 
-    pub fn detail(&self, index: usize) -> Answer {
+    pub fn detail(&self, index: usize, padding: Option<u64>) -> Answer {
         let mut r = self.pixels(index)?;
         let dpr = self.meta["dpr"].as_f64().unwrap_or(1.);
-        let x = (r.x - 128. * dpr).floor().max(0.);
-        let y = (r.y - 80. * dpr).floor().max(0.);
-        let width = (r.x + r.width + 128. * dpr)
+        let x = (r.x - padding.unwrap_or(128) as f64 * dpr).floor().max(0.);
+        let y = (r.y - padding.unwrap_or(80) as f64 * dpr).floor().max(0.);
+        let width = (r.x + r.width + padding.unwrap_or(128) as f64 * dpr)
             .ceil()
             .min(self.meta["width"].as_f64().unwrap())
             - x;
-        let height = (r.y + r.height + 80. * dpr)
+        let height = (r.y + r.height + padding.unwrap_or(80) as f64 * dpr)
             .ceil()
             .min(self.meta["height"].as_f64().unwrap())
             - y;
@@ -325,6 +401,9 @@ impl Shot {
             width,
             height
         }))?;
+        if padding == Some(0) {
+            return Ok(result);
+        }
         r.x -= x;
         r.y -= y;
         result["pngBase64"] = json!(super::visual_crop::mark(
@@ -381,11 +460,16 @@ impl Shot {
             if (r.x..r.x + r.width).contains(&px) && (r.y..r.y + r.height).contains(&py) {
                 let mut hit = b.clone();
                 for field in [
+                    "excerpt",
                     "styleId",
                     "visibility",
                     "textRuns",
                     "accessibility",
                     "parentIndex",
+                    "otherInk",
+                    "inkFragments",
+                    "structure",
+                    "control",
                 ] {
                     hit.as_object_mut().unwrap().remove(field);
                 }
@@ -413,7 +497,20 @@ impl Shot {
     }
 
     /// Return only evidence stored alongside this image, even after navigation.
+    pub fn other_ink(&self, index: usize) -> impl Iterator<Item = u64> + '_ {
+        self.boxes
+            .get(index)
+            .and_then(|b| b["otherInk"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+    }
+
     pub fn frozen(&self, index: usize, fields: &[String]) -> Answer {
+        self.frozen_with(index, fields, &Raster::default())
+    }
+
+    pub fn frozen_with(&self, index: usize, fields: &[String], raster: &Raster) -> Answer {
         let b = self
             .boxes
             .get(index)
@@ -429,9 +526,15 @@ impl Shot {
                 // The spatial index uses document CSS pixels. Match live inspect's
                 // viewport coordinates, including when a region has its own origin.
                 data["geometry"] = json!(self.geometry(index)?);
+            } else if matches!(field.as_str(), "dom" | "attributes" | "identity")
+                && !b["structure"][field].is_null()
+            {
+                data[field] = b["structure"][field].clone();
             } else if field == "component"
-                || (matches!(field.as_str(), "visibility" | "textRuns" | "accessibility")
-                    && b.get(field).is_some())
+                || (matches!(
+                    field.as_str(),
+                    "visibility" | "textRuns" | "accessibility" | "labels" | "control"
+                ) && !b[field].is_null())
             {
                 data[field] = b[field].clone();
             } else if field == "layout"
@@ -449,6 +552,47 @@ impl Shot {
                     }
                 }
                 data["layout"] = layout;
+            } else if field == "pixelContrast" {
+                let mut boxes = Vec::new();
+                let mut fragments = Vec::new();
+                for fragment in b["inkFragments"].as_array().into_iter().flatten() {
+                    let start = boxes.len();
+                    for rect in fragment["rects"].as_array().into_iter().flatten() {
+                        let r: Rect = serde_json::from_value(rect.clone())
+                            .map_err(|_| "invalid text rectangle")?;
+                        boxes.push(self.project(r)?);
+                    }
+                    fragments.push(json!({"text":fragment["text"],"sourcePixels":&boxes[start..]}));
+                }
+                let area = if boxes.is_empty() {
+                    self.pixels(index)?
+                } else {
+                    let mut area = boxes[0];
+                    for r in &boxes[1..] {
+                        let right = (area.x + area.width).max(r.x + r.width);
+                        let bottom = (area.y + area.height).max(r.y + r.height);
+                        area.x = area.x.min(r.x);
+                        area.y = area.y.min(r.y);
+                        area.width = right - area.x;
+                        area.height = bottom - area.y;
+                    }
+                    area
+                };
+                data[field] = raster.contrast(
+                    &self.png,
+                    area,
+                    style.map_or(&Value::Null, |s| &s["contrast"]),
+                    &boxes,
+                )?;
+                if fragments.is_empty() {
+                    data[field]["basis"] = json!("element-box");
+                } else {
+                    data[field]["basis"] = json!("text-ranges");
+                    data[field]["fragments"] = json!(fragments);
+                }
+                if b["otherInk"].is_array() {
+                    data[field]["scope"] = json!("own-color-only");
+                }
             } else if field == "contrast"
                 && let Some(v) = style.and_then(|s| s.get("contrast"))
             {
@@ -476,6 +620,15 @@ impl Shot {
             .iter()
             .enumerate()
             .filter_map(|(i, b)| (b["field"] == true).then_some(i))
+    }
+
+    pub fn row_reference(&self, row: &Value) -> Result<Target, String> {
+        let index = row
+            .as_u64()
+            .and_then(|i| usize::try_from(i).ok())
+            .filter(|&i| i < self.rows.len())
+            .ok_or("unknown row for this measurement")?;
+        Ok(Target::Row(self.object.clone(), index))
     }
 
     pub fn reference(&self, index: usize) -> Result<Target, String> {
@@ -675,8 +828,14 @@ impl Browser {
         for style in &mut styles {
             finish_contrast(style);
         }
-        let meta = json!({"observedAtMs":observed_at,"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
+        let mut meta = json!({"observedAtMs":observed_at,"schema":"diometra.screenshot/1","width":width,"height":height,"clip":clip,
             "viewport":data["viewport"],"overflowXPx":data["overflowX"],"dpr":dpr,"indexed":indexed,"elements":boxes.len(),"pointUnit":"image-px"});
+        if data["overflow"].is_object() {
+            meta["overflowX"] = outliers::overflow(
+                data["overflow"].take(),
+                data["overflowX"].as_f64().unwrap_or_default(),
+            );
+        }
         if nodes.len() != boxes.len() {
             return Err("inconsistent node index".into());
         }
@@ -697,16 +856,23 @@ impl Browser {
     }
     pub fn inspect(&mut self, target: Target, fields: &[String]) -> Answer {
         validate_fields(fields)?;
+        if fields.iter().any(|f| f == "pixelContrast") {
+            return Err("pixelContrast requires a frozen screenshot reference".into());
+        }
         let active = matches!(target, Target::Active);
         let reply = match target {
             Target::Active=>self.call("Runtime.evaluate",json!({"expression":"(()=>{let a=document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return a?.matches(':focus')?a:null})()"}))?,
             Target::Selector(sel) => {
                 let js = format!(
-                    "(list=>list.length===1 ? list[0]:null)({}({}))",
+                    "(list=>list.length===1 ? list[0]:list.length)({}({}))",
                     include_str!("../../../probes/select.js").trim(),
                     json!(sel)
                 );
-                self.call("Runtime.evaluate", json!({"expression":js,"timeout":4000}))?
+                let reply = self.call("Runtime.evaluate", json!({"expression":js,"timeout":4000}))?;
+                if let Some(n) = reply["result"]["value"].as_u64().filter(|n| *n > 1) {
+                    return Err(format!("selector matched {n} elements. Use limit for multiple matches or refine the selector"));
+                }
+                reply
             }
             Target::Row(object,index) => self.call("Runtime.callFunctionOn",json!({
                 "objectId":object,"functionDeclaration":"function(i){return this.rowRefs[i]?.deref()}",
@@ -744,7 +910,7 @@ impl Browser {
             "functionDeclaration":"function(ids){return Object.assign(ids.map(i=>this.refs[i]?.deref()), {matched:ids.length})}",
             "arguments":[{"value":indices}]
         }))?;
-        self.inspect_list(reply, group, fields)
+        self.inspect_list(reply, group, fields, true)
     }
 
     pub fn inspect_many(&mut self, selector: &str, fields: &[String], limit: usize) -> Answer {
@@ -752,6 +918,25 @@ impl Browser {
         if !(1..=50).contains(&limit) {
             return Err("limit must be 1..50".into());
         }
+        self.selector_list(selector, fields, limit, true)
+    }
+
+    pub(super) fn inspect_batch(
+        &mut self,
+        selector: &str,
+        fields: &[String],
+        limit: usize,
+    ) -> Answer {
+        self.selector_list(selector, fields, limit, false)
+    }
+
+    fn selector_list(
+        &mut self,
+        selector: &str,
+        fields: &[String],
+        limit: usize,
+        partial: bool,
+    ) -> Answer {
         let group = format!("diometra-list-{}", self.id);
         let expression = format!(
             "(list=>Object.assign(list.slice(0,{limit}),{{matched:list.length}}))({}({}))",
@@ -762,17 +947,84 @@ impl Browser {
             "Runtime.evaluate",
             json!({"expression":expression,"objectGroup":group,"timeout":4000}),
         )?;
-        self.inspect_list(reply, group, fields)
+        self.inspect_list(reply, group, fields, partial)
     }
 
-    fn inspect_list(&mut self, reply: Value, group: String, fields: &[String]) -> Answer {
+    fn inspect_list(
+        &mut self,
+        reply: Value,
+        group: String,
+        fields: &[String],
+        partial: bool,
+    ) -> Answer {
         let result = reply["result"]["objectId"]
             .as_str()
             .filter(|_| reply.get("exceptionDetails").is_none())
             .ok_or("invalid selector or reference list".to_string())
-            .and_then(|object| self.measure_many(object, fields));
+            .and_then(|object| match self.measure_many(object, fields) {
+                Err(_) if partial => self.salvage_list(object, fields),
+                result => result,
+            });
         self.call("Runtime.releaseObjectGroup", json!({"objectGroup":group}))?;
         result
+    }
+
+    // Slow path for a changing page. The array still holds the original node
+    // handles. Never rerun a selector or replace a missing node by its ordinal.
+    fn salvage_list(&mut self, object: &str, fields: &[String]) -> Answer {
+        let counts = self.on_array(
+            object,
+            "function(){return [this.length,this.matched]}",
+            Value::Null,
+        )?;
+        let count = counts[0]
+            .as_u64()
+            .filter(|n| *n <= 50)
+            .ok_or("invalid batch size")? as usize;
+        if count > 5
+            && fields
+                .iter()
+                .any(|f| matches!(f.as_str(), "labels" | "labels:attention"))
+        {
+            return Err("live labels support up to five targets per batch. Split refs into sets of five or use limit=5 with a selector".into());
+        }
+        let handles = self.call(
+            "Runtime.getProperties",
+            json!({"objectId":object,"ownProperties":true}),
+        )?;
+        let mut ids = vec![None; count];
+        for prop in handles["result"].as_array().ok_or("missing handles")? {
+            if let Some(i) = prop["name"].as_str().and_then(|s| s.parse::<usize>().ok())
+                && i < count
+            {
+                ids[i] = prop["value"]["objectId"].as_str();
+            }
+        }
+        let mut items = Vec::with_capacity(count);
+        let mut failed = 0;
+        for id in ids {
+            let item = id
+                .ok_or_else(|| "detached element".to_owned())
+                .and_then(|id| self.measure(id, fields));
+            items.push(match item {
+                Ok(data) => data,
+                Err(e) => {
+                    failed += 1;
+                    let reason = if e.contains("detached") {
+                        "detached"
+                    } else {
+                        "measurement-unavailable"
+                    };
+                    json!({"error":reason,"unavailable":fields})
+                }
+            });
+        }
+        // Losing the document or transport invalidates the batch as a whole.
+        self.on_array(object, "function(){return this.length}", Value::Null)?;
+        Ok(
+            json!({"items":items,"matched":counts[1],"truncated":counts[1].as_u64().unwrap_or_default()>count as u64,
+            "failed":failed,"measured":count-failed,"resampled":true}),
+        )
     }
 
     fn measure_many(&mut self, object: &str, fields: &[String]) -> Answer {
@@ -791,7 +1043,13 @@ impl Browser {
         }
         let fonts = fields.iter().any(|f| f == "fonts");
         let accessibility = fields.iter().any(|f| f == "accessibility");
-        if (fonts || accessibility) && count > 0 {
+        let labels = fields
+            .iter()
+            .any(|f| matches!(f.as_str(), "labels" | "labels:attention"));
+        if labels && count > 5 {
+            return Err("live labels support up to five targets per batch. Split refs into sets of five or use limit=5 with a selector".into());
+        }
+        if (fonts || accessibility || labels) && count > 0 {
             self.call("DOM.getDocument", json!({"depth":0}))?;
             let properties = self.call(
                 "Runtime.getProperties",
@@ -807,21 +1065,38 @@ impl Browser {
                     *request = json!({"objectId":property["value"]["objectId"]});
                 }
             }
-            let ids = self.batch("DOM.requestNode", requests)?;
-            if fonts {
-                let fonts = self.batch("CSS.getPlatformFontsForNode", ids.clone())?;
-                for (item, mut f) in items.iter_mut().zip(fonts) {
-                    item["fonts"] = f["fonts"].take()
+            // Reuse the single-target path, including the second label sample
+            // surrounding the AX read. All handles belong to the list group.
+            if labels {
+                for (item, request) in items.iter_mut().zip(&requests) {
+                    *item = self.measure(
+                        request["objectId"].as_str().ok_or("missing label target")?,
+                        fields,
+                    )?;
                 }
-            }
-            if accessibility {
-                let requests = ids
-                    .into_iter()
-                    .map(|n| json!({"nodeId":n["nodeId"],"fetchRelatives":false}))
-                    .collect();
-                let trees = self.batch("Accessibility.getPartialAXTree", requests)?;
-                for (item, tree) in items.iter_mut().zip(trees) {
-                    item["accessibility"] = Self::ax_summary(&tree["nodes"][0]);
+            } else {
+                // Do not queue thousands of CDP replies while waiting for the first.
+                let mut ids = Vec::with_capacity(count);
+                for chunk in requests.chunks(50) {
+                    ids.extend(self.batch("DOM.requestNode", chunk.to_vec())?);
+                }
+                if fonts {
+                    let fonts = self.batch("CSS.getPlatformFontsForNode", ids.clone())?;
+                    for (item, mut f) in items.iter_mut().zip(fonts) {
+                        item["fonts"] = f["fonts"].take()
+                    }
+                }
+                if accessibility {
+                    for (rows, chunk) in items.chunks_mut(50).zip(ids.chunks(50)) {
+                        let requests = chunk
+                            .iter()
+                            .map(|n| json!({"nodeId":n["nodeId"],"fetchRelatives":false}))
+                            .collect();
+                        let trees = self.batch("Accessibility.getPartialAXTree", requests)?;
+                        for (item, tree) in rows.iter_mut().zip(trees) {
+                            Self::save_ax(item, &tree["nodes"][0]);
+                        }
+                    }
                 }
             }
             if self.on_array(
@@ -837,13 +1112,29 @@ impl Browser {
         Ok(data)
     }
 
-    fn ax_summary(a: &Value) -> Value {
+    fn save_ax(item: &mut Value, a: &Value) {
         let mut v =
             json!({"name":a["name"]["value"],"role":a["role"]["value"],"ignored":a["ignored"]});
         if a["role"]["value"] == "heading" {
             v["level"] = json!(super::hierarchy::level(a));
         }
-        v
+        v["domRole"] = item
+            .as_object_mut()
+            .unwrap()
+            .remove("domRole")
+            .unwrap_or(Value::Null);
+        if a["ignored"] == true {
+            v["ignoredReasons"] = json!(
+                a["ignoredReasons"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|reason| reason["name"].as_str())
+                    .take(12)
+                    .collect::<Vec<_>>()
+            );
+        }
+        item["accessibility"] = v;
     }
 
     fn measure(&mut self, object: &str, fields: &[String]) -> Answer {
@@ -882,7 +1173,7 @@ impl Browser {
                     measured["labels"] = super::labels::finish(first, a, wants("labels:attention"));
                 }
                 if wants("accessibility") {
-                    measured["accessibility"] = Self::ax_summary(a);
+                    Self::save_ax(&mut measured, a);
                 }
             }
             if !traces.is_empty() {
@@ -948,6 +1239,11 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
             "geometry"
                 | "layout"
                 | "contrast"
+                | "pixelContrast"
+                | "dom"
+                | "attributes"
+                | "identity"
+                | "control"
                 | "visibility"
                 | "component"
                 | "textRuns"
@@ -966,7 +1262,21 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
                         .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
             })
         {
-            return Err(format!("unknown inspection field {f}"));
+            let suggestion = |name: &str| match name {
+                "text" | "content" => "textRuns".to_owned(),
+                "fontSize" | "headingLines" | "font" => "typography".to_owned(),
+                "aria" | "role" | "name" => "accessibility".to_owned(),
+                "css" | "color" | "style" => "css:color".to_owned(),
+                "rect" | "bounds" | "size" => "geometry".to_owned(),
+                _ => name.to_owned(),
+            };
+            let retry: Vec<_> = fields.iter().map(|name| suggestion(name)).collect();
+            let hint = if retry != fields && validate_fields(&retry).is_ok() {
+                format!("try fields={} (suggested alternatives)", json!(retry))
+            } else {
+                "choose geometry, layout, dom, identity, attributes, control, accessibility, labels, component, visibility, typography, textRuns, contrast, pixelContrast (snapshot), fonts, lines, css:property or trace:property".into()
+            };
+            return Err(format!("unknown inspection field {f}, {hint}"));
         }
     }
     Ok(())
@@ -975,6 +1285,13 @@ pub fn validate_fields(fields: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn suggest_inspection_fields_without_silently_substituting() {
+        let fields = ["text", "css", "role", "fontSize", "control"].map(str::to_owned);
+        let err = validate_fields(&fields).unwrap_err();
+        assert!(err.contains(r#"["textRuns","css:color","accessibility","typography","control"]"#));
+        assert!(validate_fields(&["pixelContrast".into(), "control".into()]).is_ok());
+    }
     #[test]
     fn transform_uses_actual_image_size_and_scrolled_crop() {
         let mut shot = Shot {

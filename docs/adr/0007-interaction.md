@@ -1,6 +1,6 @@
 # ADR-0007 · Record bounded keyboard paths and controlled trials
 
-**Accepted** · Updated 2026-12-18 · [All decisions](README.md)
+**Accepted** · Updated 2026-12-24 · [All decisions](README.md)
 
 ## Context
 
@@ -20,6 +20,8 @@ Never send input during passive measurement. Require an explicit action and a di
 
 ## Evidence and review
 
-2026-12-18 · Adopted [bounded Tab paths](../keyboard.md) after testing a modal cycle, an intercepted key, a composite widget, reverse traversal, open shadow roots and segment changes. Every path reports partial coverage. Activation trials remain future work.
+2026-12-24 · [A local dismissal trial](../../tools/check_review_details.py) compares search field position, visible result boxes and actual Tab stops before and after a host-selected action. The post-action trace stays in the same disposable document because an isolated browser can retain the original banner. A main-landmark stop keeps a predictable upper bound even when navigation precedes the field.
+
+2026-12-18 · Adopted [bounded Tab paths](../keyboard.md) after testing a modal cycle, an intercepted key, a composite widget, reverse traversal, open shadow roots and segment changes. Every path reports partial coverage.
 
 One local release run of [check_htmlplus.py](../../tools/check_htmlplus.py) on Chrome 151 at 640 × 510 with html+ 387ed96 followed three Tab stops from Email to Continue. One unannotated path call took 75.9 ms, returned 2,649 response bytes and stored no PNGs. Three focus calls took 247.8 ms in total, returned 9,683 response bytes and stored six PNGs totaling 104,959 bytes. The latter also compute pixel differences. The sample excludes setup, reset and image reads. Rerun on representative pages before changing storage or timing assumptions.

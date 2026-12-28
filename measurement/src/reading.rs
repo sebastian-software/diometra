@@ -51,10 +51,16 @@ pub(super) fn analyze(rows: &[Row]) -> Result<Reading, String> {
             Ok(Node {
                 parent: r.parent,
                 content_box: r.content_box,
+                inline_action: r.inline && r.inline_action,
                 rect: r.input()?.rect,
                 flow: r.has_box && !matches!(r.position.as_str(), "absolute" | "fixed"),
                 section: r.section,
                 heading: r.heading.is_some(),
+                heading_fragments: r
+                    .heading
+                    .as_ref()
+                    .filter(|h| !h.truncated && h.writing_mode == "horizontal-tb")
+                    .map(|h| h.fragments.as_slice()),
                 labels_section: r.heading.as_ref().is_some_and(|h| h.labels_section),
                 lines: r.heading.as_ref().and_then(Heading::lines),
                 focused: r.focus.is_some(),
@@ -99,8 +105,16 @@ impl Measurement {
         match name {
             "rhythm"=>{
                 let r=&self.reading.links[id];
+                let neighbor = |p| {
+                    let mut reference = self.reference(p);
+                    let row = &self.snapshot.rows[p];
+                    reference["tag"] = json!(row.tag);
+                    reference["inline"] = json!(row.inline);
+                    reference
+                };
                 json!({"relation":r.relation,"section":r.section.map(|p|self.reference(p)),
-                    "previous":r.previous.map(|p|self.reference(p)),"following":r.following.map(|p|self.reference(p)),
+                    "previous":r.previous.map(|p|self.reference(p)),"following":r.following.map(neighbor),
+                    "inlineAction":r.inline_action.map(neighbor),
                     "beforeContentGap":r.content_gap,"previousContent":r.previous_content.map(|p|self.reference(p)),
                     "headingBottomRule":row.heading.as_ref().map(|_|edge(&row.edges[2])),
                     "boxGap":r.box_gap,"beforeGroup":r.outer,"headingToBody":row.heading.as_ref().and(r.inner),"insideGroup":r.inner,

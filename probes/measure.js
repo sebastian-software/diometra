@@ -7,6 +7,16 @@
   const root = roots[0]
   const section = 'section,article,fieldset,[role="region"],[role="group"]'
   const heading = 'h1,h2,h3,h4,h5,h6,legend,[role="heading"]'
+  const controls = 'button,input,textarea,select,summary,a[href],[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"]'
+  // Bracketed actions such as [edit] may have a separate span for
+  // each bracket. Keep wrappers with prose as ordinary body text.
+  function wrapsAction(el) {
+    if (!el.previousElementSibling?.matches(heading)) return false
+    const action = el.querySelector(controls)
+    if (!action || !action.checkVisibility({opacityProperty:true,visibilityProperty:true})) return false
+    return Array.from(el.childNodes).every(n =>
+      n.matches?.(controls) || !/[\p{L}\p{N}]/u.test(n.textContent))
+  }
   const chain = []
   let active = document.activeElement
   while (active) {
@@ -29,9 +39,17 @@
         if (!child || child===hit || child.getRootNode()!==hit.shadowRoot) break
         hit=child
       }
-      let inside=false
-      for (let node=hit;node;node=composedParent(node)) if (node===el) {inside=true;break}
-      samples.push({x,y,inside,hit:hit && path(hit)})
+      let relation=hit ? 'other-branch' : 'no-hit'
+      for (let node=hit;node;node=composedParent(node)) {
+        if (node===el) { relation='inside'; break }
+        if (node.localName==='label' && node.control===el) relation='associated-label'
+      }
+      if (relation==='other-branch') {
+        for (let node=composedParent(el);node;node=composedParent(node)) {
+          if (node===hit) { relation='ancestor'; break }
+        }
+      }
+      samples.push({x,y,inside:relation==='inside',relation,hit:hit && path(hit)})
     }
     return samples
   }
@@ -45,6 +63,24 @@
   }
   let sampled = 0
   const stack = blocked ? [] : [[root, null, parentDisplay]]
+  // Private to paired overviews. Intern computed values and sample on both
+  // sides of the PNG so a changing style invalidates the entire pair.
+  const repeats = options?.repeats && {nodes:[], styles:[], limited:false}
+  const styleIds = new Map()
+  function record(el,c,box) {
+    if (repeats.nodes.length>=16384) {repeats.limited=true; return}
+    if (!box) {repeats.nodes.push(null);return}
+    const values=[c.fontSize,c.fontWeight,c.lineHeight,c.letterSpacing,c.padding,c.margin,
+      c.backgroundColor,c.borderRadius,c.gap].map(v=>v && v.length<=128 ? v : null)
+    const key=JSON.stringify(values)
+    if (!styleIds.has(key)) styleIds.set(key,repeats.styles.push(values)-1)
+    const state=['aria-current','aria-selected','aria-pressed','aria-expanded','aria-checked']
+      .map(k=>el.getAttribute(k)).concat(el.matches(':disabled'),el.matches(':checked'))
+    const classes=Array.from(el.classList).filter(k=>k.length<=64).sort().slice(0,8)
+    const host=el.getRootNode().host?.localName
+    repeats.nodes.push({classes,host,inline:c.display==='inline',style:styleIds.get(key),state,
+      type:el.localName==='input' ? el.type : undefined})
+  }
   const effects = ['transform','translate','rotate','scale','filter','backdrop-filter',
     'perspective','clip-path','mask-image','mask-border-source']
   while (stack.length) {
@@ -90,7 +126,11 @@
       if (el===active && el.matches(':focus')) extra.focus={
         chain,focusVisible:el.matches(':focus-visible'),samples:samplesFor(el),outlineOffset:c.outlineOffset
       }
-      const control = el.matches('button,input,textarea,select,summary,a[href],[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"]')
+      const control = el.matches(controls)
+      if (box && c.display.startsWith('inline')) {
+        extra.inline=true
+        if (control || wrapsAction(el)) extra.inlineAction=true
+      }
       if (targets && box && (control || el.matches('area[href],[role="radio"],[role="menuitem"],[role="option"],[role="slider"],[role="combobox"]'))) {
         let inert=false
         for(let p=el;p;p=composedParent(p)) if(p.inert) {inert=true;break}
@@ -100,7 +140,7 @@
         const visible = parts.some(p=>p.right>0 && p.bottom>0 && p.left<innerWidth && p.top<innerHeight)
         const sample = !excluded && visible && sampled < 512
         if (sample) sampled++
-        extra.target = {excluded, inline:c.display==='inline', fragments:parts.length,
+        extra.target = {excluded, clipped:c.clipPath!=='none' || c.clip!=='auto', inline:c.display==='inline', fragments:parts.length,
           boxes:parts.length>1 && parts.length<=32 ? parts.map(p=>[p.x,p.y,p.width,p.height]) : undefined,
           sampling:excluded ? 'excluded' : !visible ? 'outside' : sample ? 'attempted' : 'limit',
           samples:sample ? (extra.focus?.samples || samplesFor(el,parts)) : []}
@@ -111,6 +151,7 @@
           Array.prototype.some.call(content.childNodes,n=>n.nodeType===3 && n.data.trim())))
         extra.contentBox=true
       if (hierarchy) elements.push(el)
+      if (repeats) record(el,c,box)
       options?.row?.(el)
       rows.push({
         ...extra,
@@ -131,6 +172,7 @@
       stack.push([children[i], next, c.display === 'contents' ? display : c.display])
   }
   const data = {schema:'diometra.measurement/1',readingVersion:1,scope,viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],rows}
+  if (repeats) data.repeats=repeats
   if (targets) data.targetsVersion=1
   return hierarchy ? hierarchy(data, elements, path, composedParent) : data
 })

@@ -19,6 +19,7 @@ h1 { margin: 0; width: 640px; height: 100px; font-size: 64px; color: #234; }
 document.addEventListener('keydown', event => {
   const title = document.querySelector('h1')
   if (event.key === 'ArrowRight') title.style.fontSize = '48px'
+  if (event.key === 'Escape') scrollTo(0, 64)
   if (event.key === 'ArrowLeft') title.replaceWith(title.cloneNode(true))
 })
 </script>"""
@@ -49,10 +50,17 @@ def check():
                and d["after"] == "32px" for d in comparison["changes"])
     assert all(d["path"] != "/headingLines" for d in comparison["changes"])
     assert m.tool("compare", ref=target, shotId=desktop["shotId"])["after"]["ref"] == origin
+    # Same inspection vocabulary, even if neither screenshot recorded labels.
+    partial = m.tool("compare", ref=origin, shotId=mobile["shotId"],
+                     fields=["contrast","accessibility","labels","headingLines","fontSize"])
+    assert "labels" in partial["before"]["unavailable"]
+    assert "labels" in partial["after"]["unavailable"]
+    assert any(c["path"] == "/typography/font-size" for c in partial["changes"])
+    assert all(not c["path"].startswith("/labels") for c in partial["changes"])
     unindexed = m.tool("screenshot", index=False)
     for args in [dict(ref=origin, shotId=desktop["shotId"]), dict(ref=origin, shotId=unindexed["shotId"]),
                  dict(ref=f"s{desktop['shotId']}e9999", shotId=mobile["shotId"]),
-                 dict(ref=origin, shotId=mobile["shotId"], fields=["labels"]),
+                 dict(ref=origin, shotId=mobile["shotId"], fields=["bogus"]),
                  dict(ref=origin, shotId=mobile["shotId"], source="live")]:
         m.call("compare", expect_error=True, **args)
     frozen = m.tool("inspect", **ref, fields=fields)
@@ -75,6 +83,10 @@ def check():
     assert live["source"] == "live" and live["viewport"] == desktop["viewport"]
     assert live["matchesShotViewport"] is False
     assert live["shotViewport"] == mobile["viewport"] and live["shotDpr"] == 2
+    replay = m.tool("inspect", **ref, source="live", atShotViewport=True, fields=fields)
+    assert replay["matchesShotViewport"] and replay["dpr"] == 2
+    assert replay["data"]["geometry"]["width"] == 300
+    assert m.tool("inspect", selector="h1", fields=fields)["viewport"] == desktop["viewport"]
     diff = m.tool("diff", before=frozen["inspectionId"], after=live["inspectionId"])
     assert (diff["beforeSource"], diff["afterSource"]) == ("snapshot", "live")
     assert any(d["path"] == "/css/font-size" and d["before"] == "32px"
@@ -115,6 +127,12 @@ def check():
     assert m.tool("compare", ref=origin, shotId=mobile["shotId"]) == comparison
     (output / "comparison.json").write_text(json.dumps(comparison, indent=2))
     m.call("inspect", expect_error=True, **same_ref, source="live", fields=fields)
+    m.tool("focus", key="Escape")
+    assert m.tool("inspect", selector="h1", fields=fields)["viewport"]["y"] == 64
+    # The mobile reference is stale. Never fall back to the replacement node.
+    m.call("inspect", expect_error=True, **ref, source="live", atShotViewport=True, fields=fields)
+    restored = m.tool("inspect", selector="h1", fields=fields)
+    assert restored["viewport"] == dict(desktop["viewport"],y=64) and restored["dpr"] == desktop["dpr"]
     assert m.tool("inspect", **ref, fields=fields)["data"] == frozen["data"]
     m.call("inspect", expect_error=True, **ref, source="typo", fields=fields)
     m.call("inspect", expect_error=True, selector="h1", source="snapshot", fields=fields)

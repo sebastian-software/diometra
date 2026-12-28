@@ -68,6 +68,10 @@ Negative clearance means overlap of the tested shapes. Zero means tangency. The 
 
 The probe covers visible native buttons, inputs, selects, textareas, summaries, links and selected ARIA roles, including open shadow roots. It does not discover arbitrary event handlers. A role on a host and an internal button may implement the same action. Check for duplicate or equivalent actions, text context, user-agent sizing and essential presentation. Labels, pseudo-elements, clipping, shape, transforms, overlaps, closed roots and frames can change the effective hit region. Neither a hint nor an empty group establishes conformance.
 
+### Explain missed samples
+
+`facts.hitRelations` counts only missed points. A miss can hit a label associated with the control or its contents (`associated-label`), a composed ancestor (`ancestor`), another branch (`other-branch`) or nothing (`no-hit`). Older captures can report `unknown`. Full rows retain `samples[].relation` and the hit path. `clipped` flags a CSS clip or clip-path on the target itself. It cannot establish how much was hidden. Check the image before diagnosing a blocked control. These observations leave the underlying hit count unchanged.
+
 ## Coverage and cost
 
 The browser samples the center and four inset corners that fall inside the viewport for up to 512 viewport candidates. For a multi-line target with several visible boxes it samples the centers of up to five visible boxes instead. It never clicks or scrolls to gather samples. A full-page PNG does not extend the sampling viewport. The Rust sweep checks up to 250,000 vertically plausible pairs. When `coverage.truncated` is true the intersection counts cover only the checked pairs. Read `unsampled` separately to assess hit sampling.

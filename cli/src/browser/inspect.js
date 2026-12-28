@@ -4,7 +4,27 @@ function (fields) {
   const rect = r => ({x:r.x,y:r.y,width:r.width,height:r.height})
   const describe = e => e && ({tag:e.localName,rect:rect(e.getBoundingClientRect())})
   const data = {tag:el.localName}
+  // Keep the projection closed. Never serialize markup, values, URLs or arbitrary attributes.
+  if (fields.includes('dom') || fields.includes('attributes') || fields.includes('identity')) {
+    const attr=k=>el.getAttribute(k)?.slice(0,128) ?? null
+    if (fields.includes('dom')) data.dom={tag:el.localName,parent:el.parentElement?.localName??null,
+      children:el.childElementCount,host:el.getRootNode().host?.localName??null}
+    if (fields.includes('identity')) data.identity={tag:el.localName,id:attr('id'),role:attr('role')}
+    if (fields.includes('attributes')) data.attributes=Object.fromEntries(
+      ['id','role','type','tabindex','disabled','hidden','aria-hidden','aria-expanded','aria-pressed','aria-controls','aria-labelledby','aria-describedby']
+        .filter(k=>el.hasAttribute(k)).map(k=>[k,attr(k)]))
+  }
+  if (fields.includes('accessibility')) data.domRole=el.getAttribute('role')?.slice(0,128) ?? null
   if (fields.includes('component')) data.component=(/*component*/)(el)
+  if (fields.includes('contract') || fields.includes('control')) {
+    // Capture only explicitly requested hooks. Never read field values.
+    const names=fields.filter(k=>k.startsWith('attr:')).map(k=>k.slice(5))
+    if (fields.includes('contract')) data.attributes=Object.fromEntries(names.map(k=>[k,el.getAttribute(k)]))
+    data.control={focused:el.matches(':focus'),disabled:el.matches(':disabled'),
+      tabIndex:el.tabIndex,labels:el.labels?.length??null,
+      expanded:el.getAttribute('aria-expanded'),pressed:el.getAttribute('aria-pressed')}
+    if (fields.includes('contract')) data.fontSize=getComputedStyle(el).fontSize
+  }
   const read = (e,names) => {
     const css = getComputedStyle(e)
     return Object.fromEntries(names.map(k => [k,css.getPropertyValue(k)]))
@@ -32,7 +52,7 @@ function (fields) {
       else if (/^rgba\(.*?, 0\)$/.test(s.backgroundColor)) depth++
       else if (!(background=rgb(s.backgroundColor))) reason='unsupported-fill'
     }
-    data.contrast = reason || !background ? {status:'unknown',reason:reason || 'no-solid-fill'}
+    data.contrast = reason || !background ? {status:'unknown',reason:reason || 'no-solid-fill',foreground:reason==='unsupported-text-paint' || reason==='paint-effect' ? undefined : foreground || undefined}
       : {status:'css-estimate',foreground,background,ancestorDepth:depth}
   }
   if (fields.includes('layout')) {

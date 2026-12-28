@@ -7,13 +7,48 @@ pub(super) fn summarize(d: &mut Value, groups: &Value, shot: &Shot, sid: u64, re
         shot.row_element(&item["row"])
             .map(|el| format!("s{sid}e{el}"))
     };
+    if let Some(items) = groups["prose"]["items"]
+        .as_array()
+        .filter(|v| !v.is_empty())
+    {
+        let mut lines = Vec::new();
+        for item in items {
+            if let Some(chars) = item["characters"].as_array() {
+                // A paragraph's last line is often deliberately short.
+                for (line, n) in chars.iter().take(chars.len().saturating_sub(1)).enumerate() {
+                    if let Some(count) = n.as_u64() {
+                        lines.push((count, line, item));
+                    }
+                }
+            }
+        }
+        let mut summary = json!({"paragraphs":items.len(),"limited":groups["prose"]["limited"]});
+        lines.sort_by_key(|e| e.0);
+        for (key, sample) in [("shortest", lines.first()), ("longest", lines.last())] {
+            if let Some((count, line, item)) = sample {
+                summary[key] = json!({"chars":count,"line":line+1,"ref":reference(item)});
+            }
+        }
+        d["prose"] = summary;
+    }
     if let Some(items) = groups["breakpoints"]["items"].as_array() {
         let edges = &groups["breakpoints"];
         let mut summary = json!({"observed":edges["observed"],"at":items.iter().take(6).map(|i|&i["at"]).collect::<Vec<_>>()});
-        if resize && let Some(edge) = items.first() {
-            summary["capture"] = json!({"measurementId":d["measurementId"],"at":edge["at"]});
+        if let Some(edge) = items.iter().find(|e| e["at"] == edges["suggested"]) {
+            summary["suggested"] = edge["at"].clone();
+            summary["signals"] = edge["signals"].clone();
+            summary["condition"] = edge["conditions"][0].clone();
+            if resize {
+                summary["capture"] = json!({"measurementId":d["measurementId"],"at":edge["at"]});
+            }
         }
         d["breakpoints"] = summary;
+    }
+    if let Some(patterns) = groups["patterns"]["items"].as_array()
+        && !patterns.is_empty()
+    {
+        d["document"]["patterns"] =
+            json!({"groups":patterns.len(),"sampled":groups["patterns"]["sampled"]});
     }
     if let Some(items) = groups["components"]["items"].as_array() {
         let mut summary = json!({"kinds":groups["components"]["kinds"]});
@@ -25,6 +60,27 @@ pub(super) fn summarize(d: &mut Value, groups: &Value, shot: &Shot, sid: u64, re
         }
         d["components"] = summary;
     }
+    if let Some(items) = groups["landmarks"]["items"].as_array() {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut repeated = 0;
+        let mut unnamed = 0;
+        for item in items {
+            if let Some(name) = item["name"].as_str()
+                && item["nameTruncated"] != true
+            {
+                if name.trim().is_empty() {
+                    unnamed += 1;
+                }
+                if !seen.insert((item["role"].as_str(), name.trim())) {
+                    repeated += 1;
+                }
+            }
+        }
+        if unnamed + repeated > 0 {
+            d["document"]["landmarkSample"] =
+                json!({"sampled":items.len(),"unnamed":unnamed,"repeatedRoleName":repeated});
+        }
+    }
     if let Some(items) = groups["headings"]["items"].as_array() {
         let mut jumps = items.windows(2).filter_map(|pair| {
             let from = pair[0]["level"].as_u64()?;
@@ -34,6 +90,62 @@ pub(super) fn summarize(d: &mut Value, groups: &Value, shot: &Shot, sid: u64, re
         if let Some((from, to, item)) = jumps.next() {
             d["document"]["headingJumps"] = json!({"sampled":items.len(),"count":1+jumps.count(),
                 "first":{"from":from,"to":to,"row":item["row"],"ref":reference(item)}});
+        }
+    }
+}
+
+pub(super) fn target_examples(
+    d: &mut Value,
+    m: &crate::measurement::Measurement,
+    shot: &Shot,
+    sid: u64,
+) {
+    let coverage = &mut d["layout"]["targetsCoverage"];
+    for (group, count) in [
+        ("hitMismatch", "hitMismatch"),
+        ("intersection", "intersectingTargets"),
+    ] {
+        if coverage[count].as_u64().unwrap_or(0) == 0 {
+            continue;
+        }
+        let q = crate::measurement::Query {
+            instrument: Some("targets".into()),
+            group: Some(group.into()),
+            limit: Some(4),
+            ..Default::default()
+        };
+        if let Ok(rows) = m.query_ordered(q, true) {
+            let examples = rows["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|row| {
+                    let el = shot.row_element(&row["id"])?;
+                    let mut ex = json!({"ref":format!("s{sid}e{el}"),"row":row["id"]});
+                    if group == "hitMismatch" {
+                        ex["hitRelations"] = row["facts"]["hitRelations"].clone();
+                        if row["facts"]["target"]["clipped"] == true {
+                            ex["clipped"] = json!(true);
+                        }
+                        if let Some(name) = shot.accessible_name(el) {
+                            ex["name"] = json!(name.chars().take(64).collect::<String>());
+                        }
+                    }
+                    let peer = &row["facts"]["examples"][0];
+                    if group == "intersection" && peer.is_object() {
+                        ex["verticalGap"] = peer["spacing"]["verticalGap"].clone();
+                        ex["targetClearance"] = peer["targetClearance"].clone();
+                        if let Some(i) = shot.row_element(&peer["peer"]["id"]) {
+                            ex["peerRef"] = json!(format!("s{sid}e{i}"));
+                        }
+                    }
+                    Some(ex)
+                })
+                .take(2)
+                .collect::<Vec<_>>();
+            if !examples.is_empty() {
+                coverage[format!("{group}Examples")] = json!(examples);
+            }
         }
     }
 }
@@ -56,11 +168,22 @@ impl State {
             .clone();
         let (_, source) = self.store.paired(mid).ok_or("missing paired screenshot")?;
         self.store.reserve(2)?;
-        let shots = self
+        let at = edge["at"].as_u64().unwrap();
+        let end = groups["breakpoints"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["at"].as_u64())
+            .filter(|n| *n > at)
+            .map(|n| n - 1)
+            .min()
+            .unwrap_or(8192)
+            .min(at + 256);
+        let (shots, search) = self
             .browser
             .as_mut()
             .ok_or("missing browser")?
-            .boundary(source, &edge)?;
+            .boundary(source, &edge, end as u32)?;
         let mut views = Vec::new();
         for shot in shots {
             let mut view = shot.meta.clone();
@@ -68,10 +191,54 @@ impl State {
             view["shotId"] = json!(self.store.insert(Record::Screenshot(shot))?);
             views.push(view);
         }
-        Ok(
-            json!({"schema":"diometra.boundary/1","at":edge["at"],"conditions":edge["conditions"],
-            "conditionsOmitted":edge["conditionsOmitted"],"mediaChanged":views[0]["mediaMatches"]!=views[1]["mediaMatches"],"views":views}),
-        )
+        let mut reply = json!({"schema":"diometra.boundary/1","at":edge["at"],"conditions":edge["conditions"],
+            "conditionsOmitted":edge["conditionsOmitted"],"mediaChanged":views[0]["mediaMatches"]!=views[1]["mediaMatches"],"views":views});
+        if !search.is_null() {
+            reply["clearance"] = search;
+        }
+        Ok(reply)
+    }
+
+    pub(super) fn exercise(&mut self, a: &Value) -> Result<Value, String> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields, rename_all = "camelCase")]
+        struct Action {
+            r#ref: String,
+            action: String,
+            tab_steps: Option<u64>,
+        }
+        let act: Action = serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
+        if !matches!(act.action.as_str(), "click" | "hover")
+            || (a.get("tabSteps").is_some() && !matches!(act.tab_steps, Some(1..=5)))
+        {
+            return Err("use click or hover and optionally 1..5 Tab steps".into());
+        }
+        self.store.room()?;
+        let reference = json!(act.r#ref);
+        let (sid, index) = parse_ref(&reference)?;
+        let shot = self.store.shot(&json!(sid))?;
+        let trigger = shot
+            .component(index)
+            .ok_or("expected a recorded component")?;
+        if act.tab_steps.is_some()
+            && !(act.action == "click"
+                && (trigger["kind"] == "dialog-trigger" || trigger["popup"] == "dialog"))
+        {
+            return Err("tabSteps requires a dialog trigger".into());
+        }
+        let b = self.browser.as_mut().ok_or("missing browser")?;
+        let before = b.active_summary();
+        let point = b.exercise(shot, index, &act.action)?;
+        let mut reply = self
+            .observe(&json!({"ref":reference}))
+            .map_err(|e| format!("input sent, no stable follow-up, do not repeat: {e}"))?;
+        let b = self.browser.as_mut().unwrap();
+        reply["interaction"] = json!({"action":act.action,"point":point,"focusBefore":before,"focusAfter":b.active_summary()});
+        if let Some(steps) = act.tab_steps {
+            reply["interaction"]["afterScreenshot"] =
+                b.modal_tabs(self.store.shot(&reply["shotId"])?, steps);
+        }
+        Ok(reply)
     }
 
     pub(super) fn observe(&mut self, a: &Value) -> Result<Value, String> {
@@ -102,6 +269,7 @@ impl State {
         }
         let id = self.store.insert(Record::Screenshot(shot))?;
         reply["shotId"] = json!(id);
+        reply["triggers"] = self.store.shot(&reply["shotId"])?.triggers(id);
         if let Some(i) = new {
             reply["observation"]["ref"] = json!(format!("s{id}e{i}"));
         }

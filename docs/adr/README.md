@@ -14,6 +14,7 @@ Start with the [implementation plan](../plans/rendered-ui.md) for what to build 
 | [0006](0006-semantics.md) | Connect visible content, document structure and browser semantics | Accepted |
 | [0007](0007-interaction.md) | Record bounded keyboard paths and controlled trials | Accepted |
 | [0008](0008-reuse.md) | Reuse existing accessibility checks and test their blind spots | Proposed |
+| [0009](0009-distribution.md) | Distribute measurement tools and review guidance independently | Proposed |
 
 ## How to change a decision
 

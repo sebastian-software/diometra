@@ -15,7 +15,11 @@ python3 -B tools/neon_review.py --output target/neon-20
 
 By default this runs both catalogs on Hacker News, the GOV.UK passport search, Wikipedia’s Web accessibility article and Python’s argparse reference. For one trial use `wiki-review` or `wiki-full` as a positional argument. The other site names are `news`, `gov` and `docs`. Use a fresh output directory for comparisons. To isolate the budget on the same build and skill, repeat with `--calls 10 --rounds 8 --output target/neon-10`.
 
-The model receives “Review this page.” with a fixed session policy and the repository skill. The full catalog excludes the local comment channel. The eleven-tool profile enables responsive and keyboard checks. Both allow viewport changes and keyboard focus traversal in a disposable tab. The default budget allows 20 tool calls over 12 tool rounds, followed by a final answer. Each response can deliver 6,800 characters of text and eight megapixels per PNG. The runner requests temperature zero and seed 42. A mismatched provider model version stops the trial.
+The model receives “Review this page.” with a fixed session policy and the repository skill. The full catalog excludes the local comment channel. The twelve-tool profile enables responsive and keyboard checks. Both allow viewport changes and keyboard focus traversal in a disposable tab. The default budget allows 20 tool calls over 12 tool rounds, followed by a final answer. Each response can deliver 6,800 characters of text and eight megapixels per PNG. The runner requests temperature zero and seed 42. A mismatched provider model version stops the trial.
+
+The runner provisions a second Chrome profile for keyboard traversal in both catalogs. Compare `isolatedPaths` and `changedSamples` with the review's restoration evidence. The offline summary counts fully delivered grouped reports, multi-point queries, indexed boundary pairs and unindexed full-page images. A cut-off reply contributes to truncation counts only.
+
+For a separate local trial run `python3 -B tools/neon_review.py --components --output target/components`. This authorizes Neon to exercise four known controls in [the fixture](../examples/components.html), including up to three Tab steps in the dialog. Only the interactive catalog is available. The fixture trial has its own prompt and is excluded from paired public-page metrics and interviews. CI uses `tools/check_isolation.py` without model access.
 
 ## Ask Neon about the workflow
 
@@ -67,3 +71,55 @@ In the full Wikipedia run, the responsive heading summary supplied the same-node
 The four paired reviews used the same 20-call budget. The focused profile requested three boundary pairs (Hacker News at 751, GOV.UK at 641 and Python at 1024). The full catalog requested one (Python at 1024). The eight trials completed 146 calls with no tool errors or client truncations. The summary now checks both image widths and counts component queries separately from successful same-node observations.
 
 On Hacker News, Neon located the table and the login link at 750 px, then compared both refs against the 751 px shot. The table grew from 750 to 796 CSS px and moved 8 px right. The login link disappeared from the viewport. This prompted adding root horizontal overflow to subsequent captures. That field was verified separately. The trials did not authorize opening real controls. A controlled browser fixture exercises the state transition and distinguishes replaced triggers.
+
+## Isolated keyboard and batch trials
+
+The same four URLs ran in both catalogs with 20 calls and 12 tool rounds. The first isolated run exceeded the client text limit on Wikipedia and Python. Neon also requested a batch of label comparisons that the server rejected. A second run used shorter summaries and live label batches.
+
+| Eight reviews per run | Calls | Tool errors | Cut-off replies | Boundary pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Previous breakpoint run | 146 | 0 | 0 | 4 |
+| First isolation run | 141 | 1 | 2 | 5 |
+| After compacting results | 132 | 0 | 0 | 7 |
+
+All eight reviews in the last run used the separate keyboard target and both viewports. Neon requested eight multi-group reports and five multi-point lookups. The Wikipedia desktop sample changed after resizing. A subsequent direct Chrome check with the new AX reason field found that the banner controls declared a tab role while Chrome ignored them under an aria-hidden ancestor.
+
+These are observations from individual runs on changing pages. Browser versions, skill text and available tools also changed. The numbers describe tool usage and coverage. They do not measure review quality or isolate the effect of a single change.
+
+## Pattern and boundary trial
+
+We repeated the same four URLs in both catalogs, keeping the 20-call and 12-round budgets. Neon requested the suggested pair in all eight reviews. In the previous run four of seven pairs matched the suggestion. Overall usage rose from 132 calls to 136, with no tool errors or cut-off replies in either run.
+
+| Site | Suggested widths | What the agent checked |
+| --- | --- | --- |
+| Hacker News | 750 and 751 | Both runs found 53 px of horizontal overflow at 751 px. Both earlier reviews already found this transition independently. |
+| GOV.UK passport search | 640 and 641 | Both runs went directly to the new suggestion. Previously both tried 319 and 320 first and only one continued to 641. |
+| Python argparse | 1023 and 1024 | Both runs also used live inspection at the recorded viewport. |
+| Wikipedia Web accessibility | 1119 and 1120 | Both runs captured the pair. Neither earlier review took a boundary pair. |
+
+Each Hacker News review requested the patterns group once instead of paging the unnamed controls twice. The sample contained 30 links with a vote-arrow child, a logo link and a search field. The latter was last in AX order. The short catalog exposed a changed desktop sample again on Wikipedia. Replaying a viewport cannot reconstruct an earlier DOM.
+
+The offline summary counts successfully delivered pairs that match a previously offered capture for that measurement, pattern group requests, verified live viewport reads and examples with missed-point relations. These counters describe evidence delivered to the agent. Inspect its final answer separately.
+
+## Recurring components, sibling styles and horizontal overflow
+
+We repeated the four public pages with both catalogs, the same general prompt and the 20-call budget. All eight reviews checked the suggested boundary. They used 139 calls in total, up from 136. One Wikipedia inspection mixed references from two shots and was rejected. Three reviews reached the call limit.
+
+| Page | Families at 1280 / 390 | Unusual CSS values at 1280 / 390 | Evidence requested by Neon |
+| --- | --- | --- | --- |
+| Hacker News | 7 / 7 | 0 / 0 | Both boundary captures supplied the source of the 796 px minimum width at 751 px. |
+| GOV.UK passport search | 14 / 13 | 3 / 3 | Both reviews checked the component inventory and differences. Both distinguished the cookie link from ten search result links. |
+| Python argparse | 39 / 38 | 22 / 22 | Both reviews queried component differences. A separate visual check showed a warning with a different background from six other callouts. |
+| Wikipedia Web accessibility | 57 / 34 | 7 / 11 | Both reviews requested component and sibling comparisons. The sibling scan returned four desktop and three mobile property differences in the direct checks. |
+
+The table uses separate paired browser checks for the counts. Live content and CSS can change. One property on one element contributes one difference. The GOV.UK cookie link alone accounted for all three differences. Assessing purpose still requires context. The controlled Chrome test in `tools/check_isolation.py` places one exception among 24 cards under two parents and checks the heading, responsive padding, comparison target and offscreen image.
+
+`componentFamilyReports`, `componentOutlierReports` and `styleOutlierReports` count delivered groups. `componentEvidenceFollowUps` counts later inspect, compare or crop calls referencing a previously returned exception or peer. References may also have been available elsewhere. `overflowEdgeMatches` and `overflowWithDeclarations` count delivered views with a matching edge and the subset including CSS source declarations. Delivery alone does not establish that the agent used the evidence in its conclusion.
+
+## Follow-up checks from the paired reviews
+
+The summary counts direct live measurement row inspections (`liveRowReads`), delivered differences with two nonempty names (`namedComponentDifferences`) and reference batches of 2–10 items. `smallInspectionsComplete` counts batches that delivered every ref on the first attempt. `smallInspectionsCompact` is the subset with summarized fields. `smallInspectionsPaged` counts replies requiring another read to reach all refs. Each counter excludes errors and responses cut off by the client.
+
+We replayed the four previously paged inspections whose complete results could be reconstructed from saved tool replies. All four now fit in one response. The five-control Python label inspection retained all fields. The six-element Python inspection summarized line fragments. The two seven-element Wikipedia queries summarized typography, one also summarized text runs. Other paged queries lacked at least one original row and were excluded. These checks test serialization on recorded evidence. They cannot establish how a model would respond to the new format.
+
+In a separate fresh Chrome check, the GOV.UK differences included both “View cookies” and “Renew or replace your adult passport”. On Hacker News the direct live row query and the crop followed by inspection returned identical label evidence for the offscreen search field. The controlled Chrome tests cover replacement of a shadow input, releasing either part of a paired view, and replaying the complete stored inspection.

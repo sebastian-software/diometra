@@ -4,6 +4,8 @@ use diometra_core::targets::{self, Candidate, Targets};
 #[derive(Deserialize, serde::Serialize)]
 pub(super) struct Target {
     excluded: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clipped: Option<bool>,
     pub inline: bool,
     fragments: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -24,6 +26,8 @@ struct Sample {
     y: f64,
     inside: bool,
     hit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    relation: Option<String>,
 }
 
 pub(super) fn analyze(snapshot: &Snapshot) -> Result<Option<Targets>, String> {
@@ -110,7 +114,22 @@ impl Measurement {
                 "centerDistance":d.center_distance,"centerToBox":d.box_distance,
                 "circleClearance":d.circle_clearance,"targetClearance":d.target_clearance})
         });
-        json!({"basis":"bounding-box","center":targets::center(rect),"small":targets::small(rect),
-            "target":row.target,"intersectionCount":peers.map_or(0,|p|p.count),"examples":examples.collect::<Vec<_>>()})
+        let mut misses = std::collections::BTreeMap::new();
+        for sample in row
+            .target
+            .iter()
+            .flat_map(|t| &t.samples)
+            .filter(|s| !s.inside)
+        {
+            *misses
+                .entry(sample.relation.as_deref().unwrap_or("unknown"))
+                .or_insert(0usize) += 1;
+        }
+        let mut evidence = json!({"basis":"bounding-box","center":targets::center(rect),"small":targets::small(rect),
+            "target":row.target,"intersectionCount":peers.map_or(0,|p|p.count),"examples":examples.collect::<Vec<_>>()});
+        if !misses.is_empty() {
+            evidence["hitRelations"] = json!(misses);
+        }
+        evidence
     }
 }

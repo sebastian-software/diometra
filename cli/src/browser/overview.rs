@@ -4,10 +4,18 @@ use super::{tab_order, visual::Shot, *};
 use crate::measurement::Measurement;
 use serde::Deserialize;
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Media {
+    color_scheme: Option<String>,
+    reduced_motion: Option<String>,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Options {
     pub size: Option<[u32; 2]>,
+    media: Option<Media>,
     #[serde(default)]
     hierarchy: bool,
     #[serde(skip)]
@@ -33,6 +41,23 @@ impl Options {
         {
             return Err("invalid overview size".into());
         }
+        if let Some(media) = &self.media {
+            if self.tab_steps.is_some() {
+                return Err("use media and tabSteps in separate overviews".into());
+            }
+            if (media.color_scheme.is_none() && media.reduced_motion.is_none())
+                || !matches!(media.color_scheme.as_deref(), None | Some("dark" | "light"))
+                || !matches!(
+                    media.reduced_motion.as_deref(),
+                    None | Some("reduce" | "no-preference")
+                )
+            {
+                return Err(
+                    "media needs colorScheme (dark/light) or reducedMotion (reduce/no-preference)"
+                        .into(),
+                );
+            }
+        }
         if self.tab_steps.is_some_and(|n| !(1..=12).contains(&n)) {
             return Err("tabSteps must be 1..12".into());
         }
@@ -48,7 +73,7 @@ pub struct Overview {
     pub document_groups: Value,
 }
 
-fn short(value: &Value) -> Value {
+pub(super) fn short(value: &Value) -> Value {
     match value.as_str() {
         Some(s) if s.chars().count() > 80 => {
             json!(format!("{}…", s.chars().take(80).collect::<String>()))
@@ -67,7 +92,14 @@ fn layout(m: &Measurement) -> Answer {
         let f = &row["facts"];
         let facts = match item["topic"].as_str() {
             Some("rhythm") => {
-                json!({"beforeGroup":f["beforeGroup"],"beforeContentGap":f["beforeContentGap"],"headingBottomRule":f["headingBottomRule"],"headingToBody":f["headingToBody"],"relation":f["relation"]})
+                let mut facts = json!({"beforeGroup":f["beforeGroup"],"beforeContentGap":f["beforeContentGap"],"headingBottomRule":f["headingBottomRule"],"headingToBody":f["headingToBody"],"relation":f["relation"]});
+                for key in ["following", "inlineAction"] {
+                    if f[key]["tag"].is_string() {
+                        facts[key] =
+                            json!({"tag":short(&f[key]["tag"]), "inline":f[key]["inline"]});
+                    }
+                }
+                facts
             }
             Some("wrapping") => {
                 json!({"lines":f["lines"],"fontSize":f["fontSize"],"width":f["width"]})
@@ -94,6 +126,24 @@ fn layout(m: &Measurement) -> Answer {
     Ok(hints)
 }
 
+fn step_effect(step: &Value) -> Option<Value> {
+    let effects = &step["effects"];
+    let hits = &effects["hitTest"];
+    let changes = effects["changes"].as_array().map_or(0, Vec::len) as u64
+        + effects["omitted"].as_u64().unwrap_or(0);
+    if changes == 0
+        && !effects["coverage"].is_string()
+        && !hits["other"].is_array()
+        && hits["tested"] != 0
+    {
+        return None;
+    }
+    let mut summary = json!({"step":step["step"],"changes":changes,"first":effects["changes"][0],
+        "hits":hits["hits"],"tested":hits["tested"],"other":hits["other"][0],"coverage":effects["coverage"]});
+    summary.as_object_mut()?.retain(|_, v| !v.is_null());
+    Some(summary)
+}
+
 pub fn keyboard(path: &Value) -> Value {
     let stops: Vec<_> = path["steps"]
         .as_array()
@@ -106,8 +156,38 @@ pub fn keyboard(path: &Value) -> Value {
             "focusVisible":s["focusVisible"],"element":s["shotElement"]})
         })
         .collect();
-    json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
-        "stops":stops,"attention":path["attention"]})
+    let reason = path["reason"]
+        .as_str()
+        .or_else(|| path["error"].as_str())
+        .map(|s| s.chars().take(160).collect::<String>());
+    let mut result = json!({"coverage":path["coverage"],"stop":path["stop"],"attempted":path["attempted"],
+        "stops":stops,"attention":path["attention"],"isolation":path["isolation"],"reason":reason});
+    for key in ["viewport", "dpr", "viewportRestored", "offscreenSteps"] {
+        if let Some(value) = path.get(key) {
+            result[key] = value.clone();
+        }
+    }
+    let effects: Vec<_> = path["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(step_effect)
+        .collect();
+    if !effects.is_empty() {
+        result["effects"] = json!(&effects[..effects.len().min(3)]);
+        if effects.len() > 3 {
+            result["omittedEffects"] = json!(effects.len() - 3);
+        }
+    }
+    if matches!(
+        path["stop"].as_str(),
+        Some("focus-unobserved" | "focus-left-document")
+    ) && let Some(last) = path["steps"].as_array().and_then(|s| s.last())
+    {
+        result["lastSample"] = json!({"documentFocused":last["documentFocused"],
+            "activeElement":last["activeElement"],"previousNodeDetached":last["previousNodeDetached"]});
+    }
+    result
 }
 
 pub fn link_stops(keyboard: &mut Value, sid: u64) {
@@ -126,16 +206,18 @@ pub fn link_stops(keyboard: &mut Value, sid: u64) {
 }
 
 impl Browser {
-    fn field_overview(&mut self, shot: &Shot, limit: usize) -> Value {
+    fn field_overview(&mut self, shot: &mut Shot, limit: usize) -> Value {
         let mut items = Vec::new();
         let count = shot.fields().count();
-        for element in shot.fields().take(limit) {
+        let elements: Vec<_> = shot.fields().take(limit).collect();
+        for element in elements {
             let result = shot
                 .reference(element)
                 .and_then(|target| self.inspect(target, &["labels:attention".into()]));
             match result {
                 Ok(data) => {
                     let l = &data["labels"];
+                    shot.freeze_labels(element, l);
                     let name = &l["accessible"]["name"];
                     let mut field = json!({"element":element,"name":short(name),
                         "role":l["accessible"]["role"],"visibleLabel":short(&l["comparison"]["text"]),
@@ -148,6 +230,16 @@ impl Browser {
                         .as_array()
                         .and_then(|list| list.iter().find(|c| c["kind"] == "label"))
                     {
+                        if matches!(
+                            field["labelComparison"].as_str(),
+                            Some("mismatch" | "unknown")
+                        ) && let Some(parts) = label["segments"].as_array()
+                        {
+                            field["segments"]=json!(parts.iter().take(6).map(|p|json!({"text":short(&p["text"]),"visibility":p["visibility"]})).collect::<Vec<_>>());
+                            if parts.len() > 6 {
+                                field["segmentsOmitted"] = json!(parts.len() - 6);
+                            }
+                        }
                         field["associatedLabel"] =
                             json!({"text":short(&label["text"]),"visibility":label["visibility"]});
                     }
@@ -160,8 +252,9 @@ impl Browser {
     }
 
     fn overview_at(&mut self, opts: &Options, size: [u32; 2]) -> Result<Overview, String> {
-        let (mut shot, raw) = self.paired_view(size, ":root", opts.hierarchy, true,
-            &json!({"freezeCss":["position","z-index","display","float","overflow","clip-path","background-color"]}))?;
+        let (mut shot, mut raw) = self.paired_view(size, ":root", opts.hierarchy, true,
+            &json!({"freezeCss":["position","z-index","display","float","overflow","clip-path","background-color","padding","margin"]}),true)?;
+        let repeats = super::families::summarize(&mut raw, &shot);
         let prepare = || -> Result<_, String> {
             let measurement = Measurement::decode(raw)?;
             let hints = layout(&measurement)?;
@@ -186,22 +279,66 @@ impl Browser {
             }
         };
         shot.freeze_blockers(self);
-        let (document, mut document_groups) = self
-            .document_summary(&mut shot)
-            .unwrap_or_else(|_| (json!({"status":"unavailable"}), Value::Null));
-        digest["document"] = document;
+        let mut document_groups = json!({});
         self.discover(&shot, &mut document_groups);
-        digest["fields"] = self.field_overview(&shot, if opts.compact { 2 } else { 6 });
+        repeats.attach(&mut digest, &mut document_groups);
+        let styles = shot.style_outliers();
+        if styles["observed"] != 0 {
+            digest["styleOutliers"] = styles["observed"].clone();
+        }
+        document_groups["styleOutliers"] = styles;
+        digest["document"] = self
+            .document_summary(&mut shot, &mut document_groups)
+            .unwrap_or_else(|_| json!({"status":"unavailable"}));
+        for item in document_groups["unnamedControls"]["items"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(r) = item["row"]
+                .as_u64()
+                .and_then(|id| measurement.row_reference(id as usize))
+            {
+                item["selector"] = r["selector"].clone();
+                item["rect"] = r["rect"].clone();
+            }
+        }
+        let rows: Vec<_> = digest["document"]["unnamedExamples"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|v| v["row"].clone())
+            .collect();
+        if let Ok(mut reading) =
+            self.on_array(&shot.object, include_str!("reading.js"), json!(rows))
+        {
+            for (item, ctx) in digest
+                .pointer_mut("/document/unnamedExamples")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+                .zip(reading["controls"].as_array().into_iter().flatten())
+            {
+                if let Some(obj) = ctx.as_object() {
+                    item.as_object_mut().unwrap().extend(obj.clone());
+                }
+            }
+            document_groups["prose"] = reading["prose"].take();
+            digest["reading"] = reading;
+        }
+        digest["fields"] = self.field_overview(&mut shot, if opts.compact { 5 } else { 6 });
         let mut path = None;
         if let Some(steps) = opts.tab_steps {
             let options = tab_order::Options {
                 steps,
                 reverse: false,
+                until_main: false,
                 attention: true,
                 annotate: false,
+                ..Default::default()
             };
-            match self.tab_order_for(&options, Some(&shot)) {
-                Ok((data, _)) => {
+            match self.review_tabs(&options, &shot, opts.size.is_some()) {
+                Ok(data) => {
                     digest["keyboard"] = keyboard(&data);
                     path = Some(data);
                 }
@@ -219,6 +356,52 @@ impl Browser {
     }
 
     pub fn overview(&mut self, opts: &Options) -> Result<Overview, String> {
+        let Some(media) = &opts.media else {
+            return self.overview_size(opts);
+        };
+        let preferences = "({colorScheme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light',reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches?'reduce':'no-preference'})";
+        let before = self.eval(preferences)?;
+        let mut features = vec![];
+        let mut requested = before.clone();
+        for (key, name, value) in [
+            ("colorScheme", "prefers-color-scheme", &media.color_scheme),
+            (
+                "reducedMotion",
+                "prefers-reduced-motion",
+                &media.reduced_motion,
+            ),
+        ] {
+            if let Some(value) = value {
+                features.push(json!({"name":name,"value":value}));
+                requested[key] = json!(value);
+            }
+        }
+        let result = (|| {
+            self.call("Emulation.setEmulatedMedia", json!({"features":features}))?;
+            self.settle()?;
+            if self.eval(preferences)? != requested {
+                return Err("media emulation did not take effect".to_owned());
+            }
+            self.overview_size(opts)
+        })();
+        let reset = self
+            .call("Emulation.setEmulatedMedia", json!({"features":[]}))
+            .and_then(|_| self.settle())
+            .and_then(|_| self.eval(preferences));
+        if reset.as_ref() != Ok(&before) {
+            if let Ok(o) = result {
+                o.shot.release(self);
+            }
+            return Err("could not verify media restoration, discard the disposable tab".into());
+        }
+        let mut output = result?;
+        let evidence = json!({"before":before,"observed":requested,"restored":true});
+        output.digest["media"] = evidence.clone();
+        output.shot.meta["media"] = evidence;
+        Ok(output)
+    }
+
+    fn overview_size(&mut self, opts: &Options) -> Result<Overview, String> {
         let Some([w, h]) = opts.size else {
             let size = serde_json::from_value(self.eval("[innerWidth,innerHeight]")?)
                 .map_err(|e| e.to_string())?;
@@ -246,7 +429,15 @@ impl Browser {
 pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<usize> {
     digest["attempts"] = shot.meta["attempts"].clone();
     digest["overflowXPx"] = shot.meta["overflowXPx"].clone();
-    digest["presentation"] = shot.overview_evidence(sid);
+    if let Some(scan) = shot.meta.get("overflowX") {
+        digest["overflowX"] = scan.clone();
+    }
+    let reading = digest
+        .as_object_mut()
+        .unwrap()
+        .remove("reading")
+        .unwrap_or(Value::Null);
+    digest["presentation"] = shot.overview_evidence(sid, &reading);
     link_stops(&mut digest["keyboard"], sid);
     let mid = digest["measurementId"].clone();
     let mut marks = Vec::new();
@@ -300,4 +491,16 @@ pub fn link(digest: &mut Value, shot: &Shot, sid: u64, opts: &Options) -> Vec<us
         "Blue numbers identify elements. Verify the exact ref before a finding. controlRect excludes any extra label area. Unknown labelComparison is inconclusive. For spacing use ref and peerRef. Report measured gaps. Spacing circles are guides. Hit area overlap is unknown. Check inline exceptions."
     );
     marks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_summary_keeps_capture_errors() {
+        let path =
+            json!({"stop":"capture-error","error":"focus changed while sampling","steps":[]});
+        assert_eq!(keyboard(&path)["reason"], "focus changed while sampling");
+    }
 }
