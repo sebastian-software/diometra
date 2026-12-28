@@ -155,7 +155,14 @@ def pixels(page):
     b{color:#36c}
     </style><aside></aside><h1>Review</h1><span></span><button>[<b>show</b>]</button>""")
     with session(page.as_uri(), width=1200):
-        first = m.tool("overview", annotate=True)
+        # The host may prefer reduced motion, which already widens this h1.
+        def live_width():
+            return m.tool("inspect", selector="h1", fields=["geometry"])["data"]["geometry"]["width"]
+        original = live_width()
+        baseline = {"colorScheme":"light","reducedMotion":"no-preference"}
+        first = m.tool("overview", annotate=True, media=baseline)
+        assert first["media"]["observed"] == baseline and first["media"]["restored"], first["media"]
+        assert live_width() == original
         sid = first["shotId"]
         ref = at(sid,130,100,"h1")
         empty = at(sid,10,10,"span")
@@ -176,7 +183,8 @@ def pixels(page):
         assert sample["status"] == "pixel-estimate" and sample["backgroundDiffers"], sample
         assert sample["background"] == [221,221,255] and 4.04 < sample["ratio"] < 4.07, sample
         assert 5.08 < sample["cssRatio"] < 5.1 and data[1]["pixelContrast"]["status"] == "unknown"
-        assert m.tool("crop", ref=ref, padding=60)["sourcePixels"] == dict(x=40,y=20,width=320,height=180)
+        padded = m.tool("crop", ref=ref, padding=60)["sourcePixels"]
+        assert padded == dict(x=40,y=20,width=320,height=180), (padded, data[0]["geometry"], first["dpr"])
         clean = m.tool("crop", ref=ref, padding=0)
         assert "marker" not in clean and clean["sourcePixels"] == dict(x=100,y=80,width=200,height=60)
         m.call("crop", ref=ref, padding=513, expect_error=True)
@@ -190,7 +198,7 @@ def pixels(page):
         assert pair["after"]["data"]["pixelContrast"]["background"] == [34]*3, pair
         assert pair["after"]["data"]["geometry"]["width"] == 240
         assert m.tool("inspect", ref=ref, fields=fields)["data"]["pixelContrast"] == sample
-        assert m.tool("inspect", selector="h1", fields=["geometry"])["data"]["geometry"]["width"] == 200
+        assert live_width() == original
         assert "headings" in m.tool("report",measurementId=first["measurementId"],groups=["headings"])["groups"]
 
 
