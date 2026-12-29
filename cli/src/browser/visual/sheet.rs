@@ -1,7 +1,6 @@
 //! Stack frozen element crops at a shared CSS scale. The original source
 //! coordinates stay available for pixel measurements (never sample this sheet).
-use super::{Rect, Shot, Value, json};
-use crate::browser::visual_crop;
+use super::{Raster, Rect, Shot, Value, json};
 
 const GAP: usize = 8;
 const MAX_W: usize = 1600;
@@ -19,7 +18,13 @@ struct Panel {
 }
 
 impl Sheet {
-    pub fn add(&mut self, shot: &Shot, index: usize, row: &mut Value) -> Result<(), String> {
+    pub fn add(
+        &mut self,
+        shot: &Shot,
+        index: usize,
+        row: &mut Value,
+        raster: &Raster,
+    ) -> Result<(), String> {
         let geometry = shot.geometry(index)?;
         row["geometry"] = json!(geometry);
         row["type"] = shot.heading(index);
@@ -27,7 +32,7 @@ impl Sheet {
             row["image"] = json!("outsideCapture");
             return Ok(());
         };
-        let (info, src) = visual_crop::decode(&shot.png)?;
+        let (info, src) = raster.decode(&shot.png)?;
         let dpr = shot.meta["dpr"]
             .as_f64()
             .filter(|d| *d > 0.)

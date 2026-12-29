@@ -75,9 +75,18 @@ The ranking favors boundaries between the standard review widths (390 and 1280 C
 
 A boundary is the **first integer CSS pixel on the other side** of a width condition. Both `(max-width: 767.98px)` and `(min-width: 48rem)` at a 16 px initial font size suggest 767 and 768. An exact-width condition can produce two pairs. Chrome supplies the original media expression, which preserves chained ranges and fractional thresholds. Diometra checks the initial em size with `matchMedia`. The page's root font size can differ.
 
-Pass an item's `capture` directly to `boundary`, for example `{"measurementId":2,"at":768}`. This requires permission to resize a dedicated tab and a retained source shot. It takes two fresh indexed PNGs at the top of the document, DPR 1 and the source height capped at 960 CSS px. It restores the original size and scroll. Page handlers may still change application state. The first content block contains `diometra.boundary/1` with two new shot IDs, followed by both PNG blocks in order. An optional third PNG stacks one shared DOM node at the two widths, narrower first. Use `visualSummary.rows` for refs, geometry, source and panel pixels. Check `limited` and `clipped` before interpreting a missing detail. This is a visual comparison of frozen crops. The selection uses layout changes, so it can miss color changes and replacement nodes.
+Pass an item's `capture` directly to `boundary`, for example `{"measurementId":2,"at":768}`. This requires permission to resize a dedicated tab and a retained source shot. It takes two fresh indexed PNGs at the top of the document, DPR 1 and the source height capped at 960 CSS px. It restores the original size and scroll. Page handlers may still change application state. The first content block contains `diometra.boundary/1` with two new shot IDs, followed by both PNG blocks in order. Up to three more PNGs each stack the same DOM node at the two widths, narrower first. Set `maxPairs` from 1 to 3 (default 3). The first comparison is in `visualSummary`, the others in `additionalPairs`. Each has a one-based image number and `rows` with refs, geometry, source and panel pixels. Check `limited` and `clipped` before interpreting a missing detail. This is a visual comparison of frozen crops. The selection uses layout changes, so it can miss color changes and replacement nodes.
 
-Among candidates at least 8 CSS px on each axis, prefer pairs fitting the 448 px panel height, then changed horizontal clipping with changed page overflow, heading line counts, height changes of at least 8 px, width changes of at least 16 px and horizontal shifts of controls or landmarks of at least 16 px. The reason describes the selection, without assigning severity. No qualifying pair leaves the two original PNGs.
+Among candidates at least 8 CSS px on each axis, prefer pairs fitting the 448 px panel height, then changed horizontal clipping with changed page overflow, heading line counts, height changes of at least 8 px, width changes of at least 16 px and horizontal shifts of controls or landmarks of at least 16 px. Skip candidates overlapping a selected region by more than 75% of the smaller area at both widths. The reason describes the selection, without assigning severity. No qualifying pair leaves the two original PNGs.
+
+To track one specific control, pass its ref from the same document. For example, with actual IDs and widths from the review, use
+
+```text
+boundary {"measurementId":2,"at":751,"ref":"s3e37","maxPairs":1}
+views {"ref":"s3e37","sizes":[[751,757],[798,757],[804,757]]}
+```
+
+When the control is indexed in both boundary images its pair comes first. Otherwise automatic pairs may show a different region. Check the reason and refs. For each new width both calls return `views[].target` sampled immediately after capture. Even outside the image, the original DOM node can still yield geometry. Check `status` first. `bounds` describes its rectangle relative to the viewport (`inside`, `partial`, `outside` or `noBox`). `hits` counts pointer hits across nine points per sampled fragment. Check `disabled`, `skipped`, `unknown` and `truncated`. Pointer samples cannot establish keyboard access. A missing or replaced node has no inferred match.
 
 Compare `overflowXPx` (root scroll width minus client width, in CSS pixels), then locate a ref in the first shot and compare against the second. A zero value cannot rule out clipping inside a component. Use `read` for clean images and release both IDs when done.
 
@@ -190,9 +199,17 @@ Use one authorized pass in a disposable browser. Read the stored path instead of
 
 ## Check what appears on screen
 
-Check `pixelContrast.textEvidence` independently of the sampling method. `text` means the sampled ranges include at least one letter or number. `symbols-only` covers punctuation and symbols, including brackets around a differently colored link. `unattributed` is a box sample with no measured text range. Keep it separate from text contrast. For all three cases check `status` and read only the identified fragments.
+Check `pixelContrast.textEvidence` independently of the sampling method. `text` means the sampled ranges include at least one letter or number. `symbols-only` covers punctuation and symbols, including brackets around a differently colored link. `unattributed` is a box sample with no measured text range. Only `text` can expose `pixelContrast.ratio` and `cssRatio` directly. For box or symbol measurements look under `boxSample` or `symbolSample` instead. A missing text ratio is unknown. For all three cases check `status` and read only the identified fragments.
 
-For a mixed-color label, use `inspect {"ref":"s3e228","fields":["pixelContrast"],"includeChildren":true}` with a real frozen reference. Each entry in `children` has its own ref and measurement. This follows up to four differently colored direct text children for one level and shares one PNG decode across the batch.
+For a mixed-color label, use `inspect {"ref":"s3e228","fields":["pixelContrast"],"includeChildren":true}` with a real frozen reference. Each entry in `children` has its own ref and measurement. This follows up to four differently colored direct children or measured descendants up to four levels deep through wrappers without direct text. The batch shares one PNG decode.
+
+For a reported row outside the image, use the actual measurement and row IDs in a disposable session authorized for resizing.
+
+```text
+inspect {"measurementId":2,"row":184,"source":"live","fields":["pixelContrast"],"includeChildren":true}
+```
+
+Adding `pixelContrast` to a live row request creates a fresh, indexed crop at the original viewport dimensions, using the original DOM node. Page handlers may run. Check `recaptured`, `contextOf`, `viewportRestored`, `unavailable` and the fresh `ref`. The response describes frozen pixels from this new shot. The original measurement and screenshot stay unchanged. Release the new shot and inspection when finished. Detached or moving targets can fail the capture.
 
 When `basis` is `text-ranges`, the estimate samples the union of the direct text ranges in `fragments`. The previews come from DOM text with whitespace normalized, before any text-transform. Wrapped fragments can have multiple rectangles. Only fully captured ranges are included. Up to four text nodes per element and 2,048 per snapshot are retained, with 72-character previews. Editable and masked text, oversized nodes, long wraps and generated content can be missing. `element-box` indicates a fallback without direct text attribution. Overlapping paint can still affect the result.
 

@@ -35,6 +35,14 @@ diometra tab-order demo 20 --until-main > main.json
 
 With `--until-main` or MCP `untilMain: true`, the first focused node in a `main` or `[role="main"]` subtree ends the path with `stop: "main"`. Step zero counts if focus is already inside. This follows composed parents through slots and open shadow roots. The step limit and other stop reasons still apply. Keyboard review profiles also accept a [bounded main-landmark walk](overview.md#review-profile).
 
+For a specific focus stop from MCP `tab_order`, pass its stored path ID and step to `inspect`. Use the real IDs from the path.
+
+```text
+inspect {"pathId":7,"step":5,"fields":["geometry","visibility","control","accessibility"]}
+```
+
+The response describes the node at that step, even after another key or a viewport restoration. It reads no live DOM and sends no keys. The recorded `view` contains scroll X, scroll Y, width, height and DPR. Other available fields are `dom`, `identity`, `attributes`, `typography` and CSS `contrast`. Unfocused steps, embedded overview paths and unsupported fields return an explicit error. Release the path to discard these samples.
+
 For MCP call `tab_order {"steps":8,"annotate":true,"attention":true}`. Pass `reverse:true` for Shift+Tab. Use `read` on `pathId` for the frozen path or on an individual `images[].shotId` for the numbered PNG. For a long path, follow `page.nextOffset` as `offset` with the same `read` ID. Offsets count records, including step zero. A read never sends additional keys. Use `full: true` for offline exports. Release each ID independently. The CLI embeds the optional PNGs as `pngBase64` in the JSON file.
 
 - Use `start:"document"` (CLI `--from-start`) for each entry path. This temporarily focuses the document root, releases focus and scrolls to the top. It can trigger page handlers. Check step zero. A modal, focused frame, fullscreen document or failed reset can prevent traversal before any key is sent.

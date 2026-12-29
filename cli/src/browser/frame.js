@@ -117,6 +117,19 @@
         el.matches('a,button,input,select,textarea,[tabindex],[role="button"],label') ? 1 : 2
       priority[level].push(i)
     }
+    // A heading often delegates its text to a span of the same color.
+    // Link actual measured ranges, never assign their pixels to a wrapper.
+    for (let i=0;i<boxes.length;i++) {
+      if (!boxes[i].inkFragments) continue
+      let parent=boxes[i].parentIndex
+      for (let level=0;level<4 && parent!==undefined;level++) {
+        const owner=boxes[parent]
+        if (owner.inkFragments) break
+        const other=owner.otherInk ||= []
+        if (other.length<4 && !other.includes(i)) other.push(i)
+        parent=owner.parentIndex
+      }
+    }
     const sampleElement = i => {
       const el=refs[i].deref()
       const {visibility,textRuns}=inspect.call(el,['visibility','textRuns'],index)

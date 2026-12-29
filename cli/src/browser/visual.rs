@@ -608,6 +608,24 @@ impl Shot {
                     }
                     data[field]["fragments"] = json!(fragments);
                 }
+                // Only expose a top-level ratio when the sampled ranges contain
+                // letters or numbers. Keep box/symbol measurements separately.
+                if data[field]["textEvidence"] != "text" {
+                    let key = if boxes.is_empty() {
+                        "boxSample"
+                    } else {
+                        "symbolSample"
+                    };
+                    let mut sample = json!({});
+                    for k in ["ratio", "cssRatio"] {
+                        if let Some(value) = data[field].as_object_mut().unwrap().remove(k) {
+                            sample[k] = value;
+                        }
+                    }
+                    if sample.get("ratio").is_some() || sample.get("cssRatio").is_some() {
+                        data[field][key] = sample;
+                    }
+                }
                 if b["otherInk"].is_array() {
                     data[field]["scope"] = json!("own-color-only");
                 }

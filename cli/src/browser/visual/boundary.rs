@@ -7,13 +7,28 @@ fn clipped(r: Rect, width: f64) -> bool {
     r.x < -0.5 || r.x + r.width > width + 0.5
 }
 
+fn overlaps(a: Rect, b: Rect) -> bool {
+    let w = ((a.x + a.width).min(b.x + b.width) - a.x.max(b.x)).max(0.);
+    let h = ((a.y + a.height).min(b.y + b.height) - a.y.max(b.y)).max(0.);
+    w * h > 0.75 * (a.width * a.height).min(b.width * b.height)
+}
+
 impl Shot {
-    pub fn boundary_change(&self, after: &Self) -> Option<(usize, &'static str)> {
+    #[cfg(test)]
+    fn boundary_change(&self, after: &Self) -> Option<(usize, &'static str)> {
+        self.boundary_changes(after).into_iter().next()
+    }
+
+    pub fn boundary_changes(&self, after: &Self) -> Vec<(usize, &'static str)> {
         if !self.same_document(after) {
-            return None;
+            return vec![];
         }
-        let width = self.meta["viewport"]["width"].as_f64()?;
-        let next_width = after.meta["viewport"]["width"].as_f64()?;
+        let Some(width) = self.meta["viewport"]["width"].as_f64() else {
+            return vec![];
+        };
+        let Some(next_width) = after.meta["viewport"]["width"].as_f64() else {
+            return vec![];
+        };
         // A wide, visually clipped descendant (for example an expanded
         // link hit area) need not cause horizontal document overflow.
         let overflow_changed = self.meta["overflowXPx"] != after.meta["overflowXPx"];
@@ -23,7 +38,7 @@ impl Shot {
             .enumerate()
             .map(|(i, id)| (*id, i))
             .collect();
-        let mut best = None;
+        let mut ranked = vec![];
         for (i, id) in self.nodes.iter().enumerate() {
             let Some(&j) = lookup.get(id) else { continue };
             let b = &self.boxes[i];
@@ -71,11 +86,25 @@ impl Shot {
                 b["control"].is_object(),
                 r.width.min(s.width) as u32,
             );
-            if best.is_none_or(|(prev, _, _)| score > prev) {
-                best = Some((score, i, reason));
+            ranked.push((score, i, reason, r, s));
+        }
+        ranked.sort_by_key(|item| std::cmp::Reverse(item.0));
+        let mut chosen = Vec::new();
+        let mut regions = Vec::new();
+        for (_, i, reason, r, s) in ranked {
+            if regions
+                .iter()
+                .any(|&(a, b)| overlaps(r, a) && overlaps(s, b))
+            {
+                continue;
+            }
+            regions.push((r, s));
+            chosen.push((i, reason));
+            if chosen.len() == 3 {
+                break;
             }
         }
-        best.map(|(_, i, why)| (i, why))
+        chosen
     }
 }
 

@@ -9,7 +9,7 @@ pub enum Record {
     Measurement(Box<crate::measurement::Measurement>, Value),
     Screenshot(Shot),
     Inspection(Value),
-    TabOrder(Value),
+    TabOrder(Value, Vec<Value>),
 }
 
 #[derive(Default)]

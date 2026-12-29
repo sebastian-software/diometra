@@ -15,6 +15,8 @@ pub enum Start {
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Options {
+    #[serde(skip)]
+    pub retain_focus: bool,
     pub steps: usize,
     #[serde(default)]
     pub reverse: bool,
@@ -107,16 +109,33 @@ fn compatible(old: &Value, new: &Value) -> bool {
 }
 
 impl Browser {
-    fn tab_sample(&mut self, tracker: &str) -> Answer {
+    fn tab_sample(&mut self, tracker: &str, retain: bool) -> Answer {
         let probe = "function(){return this.sample()}";
         let mut step = self.on_array(tracker, probe, Value::Null)?;
         if step["node"].is_number() && step["tag"] != "iframe" && step["tag"] != "frame" {
-            let target =
-                self.inspect(Target::Active, &["accessibility".into(), "geometry".into()])?;
+            let mut fields = vec!["accessibility".into(), "geometry".into()];
+            if retain {
+                fields.extend(
+                    [
+                        "dom",
+                        "identity",
+                        "attributes",
+                        "control",
+                        "visibility",
+                        "typography",
+                        "contrast",
+                    ]
+                    .map(String::from),
+                );
+            }
+            let target = self.inspect(Target::Active, &fields)?;
             if self.on_array(tracker, probe, Value::Null)? != step || target.is_null() {
                 return Err("focus changed while sampling".into());
             }
             step["accessibility"] = target["accessibility"].clone();
+            if retain {
+                step["_focus"] = target;
+            }
         }
         Ok(step)
     }
@@ -197,7 +216,7 @@ impl Browser {
             }
             self.settle()?;
         }
-        let mut first = self.tab_sample(tracker)?;
+        let mut first = self.tab_sample(tracker, opts.retain_focus)?;
         if start == Start::Document
             && (first["node"].is_number()
                 || first["documentFocused"] != true
@@ -291,7 +310,7 @@ impl Browser {
                     if attempt > 0 {
                         std::thread::sleep(std::time::Duration::from_millis(80));
                     }
-                    let Ok(next) = self.tab_sample(tracker) else {
+                    let Ok(next) = self.tab_sample(tracker, opts.retain_focus) else {
                         continue;
                     };
                     if next["node"] != node || !compatible(previous, &next) {
@@ -326,7 +345,10 @@ impl Browser {
                 stop = "limit";
             }
             attempts = i;
-            let mut step = match self.send_key(key).and_then(|_| self.tab_sample(tracker)) {
+            let mut step = match self
+                .send_key(key)
+                .and_then(|_| self.tab_sample(tracker, opts.retain_focus))
+            {
                 Ok(step) => step,
                 Err(e) => {
                     error = Some(e);
@@ -423,7 +445,8 @@ impl Browser {
                     match self.screenshot(&json!({"index":false})) {
                         Ok(mut shot) => {
                             let mut check = step.clone();
-                            for k in ["step", "accessibility", "repeatedFrom", "effects"] {
+                            for k in ["step", "accessibility", "repeatedFrom", "effects", "_focus"]
+                            {
                                 check.as_object_mut().unwrap().remove(k);
                             }
                             if self

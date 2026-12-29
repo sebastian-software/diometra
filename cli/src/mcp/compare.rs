@@ -160,6 +160,18 @@ pub(super) fn headings(a: u64, from: &Shot, b: u64, to: &Shot) -> Option<Value> 
 // A visual comparison always follows the original browser node. An absent
 // counterpart has a result row but never gets a substitute picture.
 pub(super) fn sheet(store: &Store, reference: &Value, targets: &Value) -> Result<Value, String> {
+    sheet_with(store, reference, targets, None)
+}
+
+// Reuse the two decoded boundary screenshots across pairs. Ordinary full-page
+// comparisons release each raster before decoding the next one.
+pub(super) fn sheet_with(
+    store: &Store,
+    reference: &Value,
+    targets: &Value,
+    cache: Option<&mut std::collections::HashMap<u64, visual::Raster>>,
+) -> Result<Value, String> {
+    let mut cache = cache;
     let (a, i) = parse_ref(reference)?;
     let from = store.shot(&json!(a))?;
     from.reference(i)?;
@@ -189,7 +201,12 @@ pub(super) fn sheet(store: &Store, reference: &Value, targets: &Value) -> Result
         } {
             row["status"] = json!(if sid == a { "source" } else { "sameNode" });
             row["ref"] = json!(format!("s{sid}e{j}"));
-            summary.add(shot, j, &mut row)?;
+            let temp = visual::Raster::default();
+            let raster = match &mut cache {
+                Some(entries) => &*entries.entry(sid).or_default(),
+                None => &temp,
+            };
+            summary.add(shot, j, &mut row, raster)?;
         } else {
             row["status"] = json!(if from.same_document(shot) {
                 "notIndexed"

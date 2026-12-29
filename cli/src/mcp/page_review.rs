@@ -177,7 +177,7 @@ impl State {
         )?;
         let mut summary = overview::keyboard(&path);
         overview::link_stops(&mut summary, id.as_u64().ok_or("invalid shot ID")?);
-        summary["pathId"] = json!(self.store.insert(Record::TabOrder(path))?);
+        summary["pathId"] = json!(self.store.insert(Record::TabOrder(path, vec![]))?);
         Ok(summary)
     }
 
@@ -266,9 +266,11 @@ pub(super) fn response(v: &mut Value) -> Value {
         content.push(json!({"type":"image","mimeType":"image/png","data":png}));
     }
     if v["schema"] == "diometra.boundary/1"
-        && let Some(png) = v.as_object_mut().unwrap().remove("pngBase64")
+        && let Some(Value::Array(images)) = v.as_object_mut().unwrap().remove("pairImages")
     {
-        content.push(json!({"type":"image","mimeType":"image/png","data":png}));
+        for png in images {
+            content.push(json!({"type":"image","mimeType":"image/png","data":png}));
+        }
     }
     if v["schema"] == "diometra.page-review/1" && v.to_string().len() > 6450 {
         for view in v["views"].as_array_mut().unwrap() {

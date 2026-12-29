@@ -70,6 +70,13 @@ fn blended(colors: &[Rgb], fg: Rgb, ink: usize, area: Rect, css: &Value) -> Opti
 }
 
 impl Raster {
+    pub(super) fn decode(&self, png: &str) -> Result<&(png::OutputInfo, Vec<u8>), String> {
+        self.0
+            .get_or_init(|| super::super::visual_crop::decode(png))
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
     pub(super) fn contrast(
         &self,
         png: &str,
@@ -84,11 +91,7 @@ impl Raster {
         if area.width * area.height > 262144. {
             return unknown("select-smaller-text-element");
         }
-        let (info, bytes) = self
-            .0
-            .get_or_init(|| super::super::visual_crop::decode(png))
-            .as_ref()
-            .map_err(Clone::clone)?;
+        let (info, bytes) = self.decode(png)?;
         let channels = info.color_type.samples();
         let (width, height) = (area.width as usize, area.height as usize);
         let (left, top) = (area.x as usize, area.y as usize);
