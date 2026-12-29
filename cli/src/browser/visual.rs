@@ -1,8 +1,11 @@
+mod boundary;
 mod outliers;
 mod pixels;
+mod sheet;
 use super::*;
 pub use pixels::Raster;
 use serde::Deserialize;
+pub use sheet::Sheet;
 
 #[derive(PartialEq, Clone, Copy, Deserialize, serde::Serialize)]
 pub struct Rect {
@@ -584,11 +587,44 @@ impl Shot {
                     style.map_or(&Value::Null, |s| &s["contrast"]),
                     &boxes,
                 )?;
-                if fragments.is_empty() {
+                if boxes.is_empty() {
+                    data[field]["textEvidence"] = json!("unattributed");
+                    data[field]["warning"] =
+                        json!("Box sample only. No text range supports a text contrast claim.");
                     data[field]["basis"] = json!("element-box");
                 } else {
                     data[field]["basis"] = json!("text-ranges");
+                    let text = fragments
+                        .iter()
+                        .filter_map(|f| f["text"].as_str())
+                        .flat_map(str::chars);
+                    if text.clone().any(char::is_alphanumeric) {
+                        data[field]["textEvidence"] = json!("text");
+                    } else {
+                        data[field]["textEvidence"] = json!("symbols-only");
+                        data[field]["warning"] = json!(
+                            "Only symbols or punctuation. Do not attribute this ratio to adjacent words."
+                        );
+                    }
                     data[field]["fragments"] = json!(fragments);
+                }
+                // Only expose a top-level ratio when the sampled ranges contain
+                // letters or numbers. Keep box/symbol measurements separately.
+                if data[field]["textEvidence"] != "text" {
+                    let key = if boxes.is_empty() {
+                        "boxSample"
+                    } else {
+                        "symbolSample"
+                    };
+                    let mut sample = json!({});
+                    for k in ["ratio", "cssRatio"] {
+                        if let Some(value) = data[field].as_object_mut().unwrap().remove(k) {
+                            sample[k] = value;
+                        }
+                    }
+                    if sample.get("ratio").is_some() || sample.get("cssRatio").is_some() {
+                        data[field][key] = sample;
+                    }
                 }
                 if b["otherInk"].is_array() {
                     data[field]["scope"] = json!("own-color-only");

@@ -50,6 +50,20 @@ def check():
                and d["after"] == "32px" for d in comparison["changes"])
     assert all(d["path"] != "/headingLines" for d in comparison["changes"])
     assert m.tool("compare", ref=target, shotId=desktop["shotId"])["after"]["ref"] == origin
+    sheet = m.tool("compare", ref=origin, shotIds=[mobile["shotId"]])
+    wide, narrow = sheet["rows"]
+    assert narrow["ref"] == target and narrow["status"] == "sameNode"
+    assert narrow["sourcePixels"] == [0,0,600,200] and narrow["panelPixels"] == [0,108,300,100]
+    assert wide["panelPixels"] == [0,0,640,100] and not narrow["clipped"]
+    assert int.from_bytes(sheet["png"][16:20], "big") == 640
+    assert int.from_bytes(sheet["png"][20:24], "big") == 208
+    for ids in [[], [desktop["shotId"]], [mobile["shotId"]]*2]:
+        m.call("compare", ref=origin, shotIds=ids, expect_error=True)
+    m.call("views", ref=origin, sizes=[[480,640]]*4, expect_error=True)
+    trio = m.tool("views", ref=origin, sizes=[[768,900],[390,844]])
+    assert [row["type"]["fontSize"] for row in trio["rows"]] == ["64px","64px","32px"]
+    replay = m.tool("compare", ref=origin, shotIds=[v["shotId"] for v in trio["views"]])
+    assert (trio["rows"],trio["png"]) == (replay["rows"],replay["png"])
     # Same inspection vocabulary, even if neither screenshot recorded labels.
     partial = m.tool("compare", ref=origin, shotId=mobile["shotId"],
                      fields=["contrast","accessibility","labels","headingLines","fontSize"])
@@ -103,6 +117,7 @@ def check():
         value = m.tool("inspect", **point(shot), source="snapshot", fields=["css:color"])
         assert value["data"]["css"]["color"] == color
     heading = pair[1]["responsive"]["headings"][0]
+    assert m.tool("compare", **heading["compare"])["rows"][1]["ref"] == heading["afterRef"]
     assert (heading["before"]["fontSize"], heading["after"]["fontSize"]) == ("32px", "64px")
     assert pair[1]["responsive"]["beforeShotId"] == pair[0]["shotId"]
     color = m.tool("compare", ref=heading["ref"], shotId=pair[1]["shotId"], fields=["css:color"])
@@ -123,6 +138,9 @@ def check():
     clone = m.tool("screenshot")
     missing = m.tool("compare", ref=origin, shotId=clone["shotId"])
     assert missing["status"] == "notIndexed" and "changes" not in missing
+    gaps = m.tool("compare", ref=origin, shotIds=[unindexed["shotId"],clone["shotId"],mobile["shotId"]])
+    assert [r["status"] for r in gaps["rows"]] == ["source","unindexed","notIndexed","sameNode"]
+    assert gaps["png"] == sheet["png"]
     m.tool("release", id=mobile["measurementId"])
     assert m.tool("compare", ref=origin, shotId=mobile["shotId"]) == comparison
     (output / "comparison.json").write_text(json.dumps(comparison, indent=2))

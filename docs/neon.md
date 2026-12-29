@@ -123,3 +123,20 @@ The summary counts direct live measurement row inspections (`liveRowReads`), del
 We replayed the four previously paged inspections whose complete results could be reconstructed from saved tool replies. All four now fit in one response. The five-control Python label inspection retained all fields. The six-element Python inspection summarized line fragments. The two seven-element Wikipedia queries summarized typography, one also summarized text runs. Other paged queries lacked at least one original row and were excluded. These checks test serialization on recorded evidence. They cannot establish how a model would respond to the new format.
 
 In a separate fresh Chrome check, the GOV.UK differences included both “View cookies” and “Renew or replace your adult passport”. On Hacker News the direct live row query and the crop followed by inspection returned identical label evidence for the offscreen search field. The controlled Chrome tests cover replacement of a shadow input, releasing either part of a paired view, and replaying the complete stored inspection.
+
+## Responsive comparisons and focus handoffs, December 28, 2026
+
+We gave Gemini 4 Neon and GPT-6.2 Sol the full catalog, the skill and the task “Review this page.” Each model reviewed Hacker News, the GOV.UK passport search, Wikipedia’s Web accessibility article and Python’s argparse docs in fresh Chrome profiles. The tool budget was 20 calls per review. Each round had eight reviews. Live page content and the models’ choices varied.
+
+| Observation | Previous round | With visual comparisons |
+| --- | ---: | ---: |
+| Tool calls | 129 | 112 |
+| Tool errors | 5 | 0 |
+| Boundary calls | 8 | 8 |
+| Tab paths at 390 px with confirmed restoration | 2 | 6 |
+| Tab paths ending as unstable | 2 | 0 |
+| Same-node pairs returned by numeric comparisons | 26 | 0 |
+
+Neither model requested an aligned strip during these eight reviews. The reduction in calls coincided with less direct comparison work. Both models independently suggested the GOV.UK cookie banner in their follow-up interviews. A separate probe of that region measured 389 px height at 640 px width and 444 px height at 641 px width. Both buttons moved onto one line while the text column narrowed. A useful next experiment is to offer a targeted crop alongside the boundary result and check whether it changes the finding.
+
+On Wikipedia, Neon followed a replacement in the search form after step four. At step six, the focus ring was on Donate while suggestions still covered the article title. On Python, Sol’s first mobile path included twelve offscreen targets. Neon resized a previously traversed desktop tab and began its mobile path on a link in the article. Treat step zero as part of the evidence. A narrower viewport alone does not reproduce the entry path.

@@ -20,6 +20,13 @@ Images and measurements precede keyboard sampling. A failed second capture or re
 
 ## Compare evidence across views
 
+To see one element across widths, choose a real ref from an indexed screenshot.
+
+- Already captured the views? `compare {"ref":"s3e69","shotIds":[5,7]}` is a pure read. The source shot comes first. Supply one to three distinct additional IDs. The `compare` object on a matched responsive heading is ready to use.
+- Need more widths? With resize permission, `views {"ref":"s3e69","sizes":[[768,900],[390,844]]}` captures the extra views, restores the viewport and returns the same comparison alongside the new shot and measurement IDs. Check for `previewError`. Omit the ref for ordinary view summaries.
+
+Both calls return `diometra.responsive/1`. Read `rows` in order. Only rows with `panelPixels` contribute an image to the vertical strip. Rectangles use [x,y,width,height]. Each panel starts on the left at one preview pixel per CSS pixel, with gray space around shorter rows. Use `sourcePixels` on the original shot for analysis, especially at higher pixel ratios. `clipped` means that the capture missed part of the box. `limited` means the preview stopped at 1600 × 448 CSS pixels. A missing match or a new document has its own status. There is no visual fallback to a similar node. Geometry describes the original box. The text information includes sampled sizes and heading lines when available.
+
 For a field in the first view, call `compare` with its ref, the second shot ID and the same field names you use for `inspect`. For example, `{"ref":"s3e69","shotId":5,"fields":["typography","contrast","accessibility","labels"]}`. For multiple elements from one shot use `refs` instead. A batch returns changes and references. Use one ref to see both readings.
 
 Only `sameNode` establishes identity. Inspect each side's `unavailable` list before interpreting an empty diff. Contrast is a CSS estimate where supported. Accessibility is sampled. The field probe in `overview` and `page_review` saves the label comparison and accessible name, role and ignored state for the controls it sampled. Ordinary screenshots have no such label sample. A frozen comparison never fetches missing data from the live page.
@@ -68,7 +75,20 @@ The ranking favors boundaries between the standard review widths (390 and 1280 C
 
 A boundary is the **first integer CSS pixel on the other side** of a width condition. Both `(max-width: 767.98px)` and `(min-width: 48rem)` at a 16 px initial font size suggest 767 and 768. An exact-width condition can produce two pairs. Chrome supplies the original media expression, which preserves chained ranges and fractional thresholds. Diometra checks the initial em size with `matchMedia`. The page's root font size can differ.
 
-Pass an item's `capture` directly to `boundary`, for example `{"measurementId":2,"at":768}`. This requires permission to resize a dedicated tab and a retained source shot. It takes two fresh indexed PNGs at the top of the document, DPR 1 and the source height capped at 960 CSS px. It restores the original size and scroll. Page handlers may still change application state. The first content block contains `diometra.boundary/1` with two new shot IDs, followed by both PNG blocks in order. Compare `overflowXPx` (root scroll width minus client width, in CSS pixels), then locate a ref in the first shot and compare against the second. A zero value cannot rule out clipping inside a component. Use `read` for clean images and release both IDs when done.
+Pass an item's `capture` directly to `boundary`, for example `{"measurementId":2,"at":768}`. This requires permission to resize a dedicated tab and a retained source shot. It takes two fresh indexed PNGs at the top of the document, DPR 1 and the source height capped at 960 CSS px. It restores the original size and scroll. Page handlers may still change application state. The first content block contains `diometra.boundary/1` with two new shot IDs, followed by both PNG blocks in order. Up to three more PNGs each stack the same DOM node at the two widths, narrower first. Set `maxPairs` from 1 to 3 (default 3). The first comparison is in `visualSummary`, the others in `additionalPairs`. Each has a one-based image number and `rows` with refs, geometry, source and panel pixels. Check `limited` and `clipped` before interpreting a missing detail. This is a visual comparison of frozen crops. The selection uses layout changes, so it can miss color changes and replacement nodes.
+
+Among candidates at least 8 CSS px on each axis, prefer pairs fitting the 448 px panel height, then changed horizontal clipping with changed page overflow, heading line counts, height changes of at least 8 px, width changes of at least 16 px and horizontal shifts of controls or landmarks of at least 16 px. Skip candidates overlapping a selected region by more than 75% of the smaller area at both widths. The reason describes the selection, without assigning severity. No qualifying pair leaves the two original PNGs.
+
+To track one specific control, pass its ref from the same document. For example, with actual IDs and widths from the review, use
+
+```text
+boundary {"measurementId":2,"at":751,"ref":"s3e37","maxPairs":1}
+views {"ref":"s3e37","sizes":[[751,757],[798,757],[804,757]]}
+```
+
+When the control is indexed in both boundary images its pair comes first. Otherwise automatic pairs may show a different region. Check the reason and refs. For each new width both calls return `views[].target` sampled immediately after capture. Even outside the image, the original DOM node can still yield geometry. Check `status` first. `bounds` describes its rectangle relative to the viewport (`inside`, `partial`, `outside` or `noBox`). `hits` counts pointer hits across nine points per sampled fragment. Check `disabled`, `skipped`, `unknown` and `truncated`. Pointer samples cannot establish keyboard access. A missing or replaced node has no inferred match.
+
+Compare `overflowXPx` (root scroll width minus client width, in CSS pixels), then locate a ref in the first shot and compare against the second. A zero value cannot rule out clipping inside a component. Use `read` for clean images and release both IDs when done.
 
 Check `mediaMatches` per view against `conditions` in order. `mediaChanged` describes those conditions only. Additional height or input constraints can leave the rule inactive. The cascade, selectors and viewport crop determine what actually looks different. Discovery covers literal px, em and rem viewport widths, including ranges. It skips container queries, script logic and calculated thresholds. Up to 2,048 unique width expressions of at most 512 bytes, 128 pairs between 1 and 8192 px and four conditions per pair are retained. Check `queriesOmitted`, `complexQueries`, `truncated` and `conditionsOmitted`. Reacquire after stylesheet or document changes.
 
@@ -158,13 +178,15 @@ The response includes the target’s accessibility summary when available and ma
 
 ### Changes during keyboard traversal
 
-In the full catalog, `tab_order {"steps":16,"captureOnEffect":true,"size":[390,844]}` temporarily sizes the current disposable tab at DPR 1 and starts at the top. Omit size for the current viewport. Check `viewport`, `dpr`, `stop`, `attempted` and, after resizing, `viewportRestored`. The separate keyboard browser used by `overview` can also match an explicitly requested size. Its URL, readiness, pixel ratio, viewport and scroll must match before the first key. Resizing cannot rewind application state or focus.
+In the full catalog, `tab_order {"steps":16,"captureOnEffect":true,"size":[390,844]}` temporarily sizes the current disposable tab at DPR 1 and starts at the top. This forward path defaults to `start:"document"`. Use the same explicit start on desktop to compare entry paths. Omit size for the current viewport and `start:"current"` to resume. See [keyboard origins](keyboard.md). Check `viewport`, `dpr`, `stop`, `attempted` and, after resizing, `viewportRestored`. The separate keyboard browser used by `overview` can also match an explicitly requested size. Its URL, readiness, pixel ratio, viewport and scroll must match before the first key. Resizing cannot rewind application state or focus.
 
 The optional capture mode stores up to four clean, unindexed screenshots immediately after observed changes or possible blockers or when focus moves completely outside the viewport. It rechecks focus, viewport and effects after capture. Use `read {"id":5}` with the actual `images[].shotId` for the desired `effectStep`. Check `omittedEffectSteps` and release each image ID separately. Numbered segment annotations are separate. The CLI accepts `tab-order SESSION 16 --capture-on-effect`.
 
 With `captureOnEffect`, MCP also returns one PNG alongside the path when pairs are available. Each row shows the same viewport region before the key on the left and after it on the right. Match rows to `visualSummary.rows[].step` and `sourcePixels` in raster pixels. The CLI embeds the sheet in `pngBase64`. Only the initial reply includes the sheet. Before images are temporary and cost one extra capture per attempted step until the four-image limit. Check `missingPairs` and `previewError` if a pair is unavailable.
 
 Check `scrolled` before interpreting movement. The two sides can show different document content after scrolling. `offscreenSteps` lists positive-area focus rectangles entirely outside the viewport. In that case the crop shows the nearest viewport edge. Changes elsewhere may require the full image.
+
+When a focused widget hydrates, the default traversal stops if the active node changes between keys. In a disposable session, `followReplacement:true` (CLI `--follow-replacement`) permits one continuation on a stable, newly focused control overlapping the previous control’s center. The previous node must be removed or have no layout box. The root, group, modal, tag, tab index and viewport must match. A surviving form, a uniquely identified replacement form or a matching unique control ID links the observations. Read `replacements` for the step boundary, new node and accessible role. The new control can have different semantics. This is a discontinuity in the path. Only observations may be retried, never a key.
 
 Long paths return either compact steps or `stepTable.rows` in `stepTable.columns` order. The table covers every observed step including the starting state. Names may be shortened, and rectangles may be omitted. `effectSteps` lists steps with changes, blockers or unavailable probes. `effectSamples` shows selected changes. Use `read` with the returned `details.id` for the stored path and follow its offsets if needed.
 
@@ -177,12 +199,22 @@ Use one authorized pass in a disposable browser. Read the stored path instead of
 
 ## Check what appears on screen
 
-For a mixed-color label, use `inspect {"ref":"s3e228","fields":["pixelContrast"],"includeChildren":true}` with a real frozen reference. Each entry in `children` has its own ref and measurement. This follows up to four differently colored direct text children for one level and shares one PNG decode across the batch.
+Check `pixelContrast.textEvidence` independently of the sampling method. `text` means the sampled ranges include at least one letter or number. `symbols-only` covers punctuation and symbols, including brackets around a differently colored link. `unattributed` is a box sample with no measured text range. Only `text` can expose `pixelContrast.ratio` and `cssRatio` directly. For box or symbol measurements look under `boxSample` or `symbolSample` instead. A missing text ratio is unknown. For all three cases check `status` and read only the identified fragments.
+
+For a mixed-color label, use `inspect {"ref":"s3e228","fields":["pixelContrast"],"includeChildren":true}` with a real frozen reference. Each entry in `children` has its own ref and measurement. This follows up to four differently colored direct children or measured descendants up to four levels deep through wrappers without direct text. The batch shares one PNG decode.
+
+For a reported row outside the image, use the actual measurement and row IDs in a disposable session authorized for resizing.
+
+```text
+inspect {"measurementId":2,"row":184,"source":"live","fields":["pixelContrast"],"includeChildren":true}
+```
+
+Adding `pixelContrast` to a live row request creates a fresh, indexed crop at the original viewport dimensions, using the original DOM node. Page handlers may run. Check `recaptured`, `contextOf`, `viewportRestored`, `unavailable` and the fresh `ref`. The response describes frozen pixels from this new shot. The original measurement and screenshot stay unchanged. Release the new shot and inspection when finished. Detached or moving targets can fail the capture.
 
 When `basis` is `text-ranges`, the estimate samples the union of the direct text ranges in `fragments`. The previews come from DOM text with whitespace normalized, before any text-transform. Wrapped fragments can have multiple rectangles. Only fully captured ranges are included. Up to four text nodes per element and 2,048 per snapshot are retained, with 72-character previews. Editable and masked text, oversized nodes, long wraps and generated content can be missing. `element-box` indicates a fallback without direct text attribution. Overlapping paint can still affect the result.
 
 
-Small glyphs can contain only antialiased pixels. For bounded direct text ranges with a dominant background and multiple consistent blend levels, `css-foreground-pixel-backdrop` reports a ratio using the **assumed CSS foreground** and the observed background. Check `foregroundPixels` and `strongBlendPixels`. Ambiguous samples stay `unknown`. Neither estimate establishes compliance.
+Small glyphs can contain only antialiased pixels. For bounded direct text ranges with a dominant background and multiple consistent blend levels, `css-foreground-pixel-backdrop` reports a ratio using the **assumed CSS foreground** and the observed background. Check `foregroundPixels` and `strongBlendPixels`. For sparse exact foreground pixels, `backdropMethod: text-range-mode` requires agreement between the local majority and the full text range. Ambiguous samples stay `unknown`. Neither estimate establishes compliance.
 
 Request `inspect {"ref":"s3e12","fields":["contrast","pixelContrast"]}` on a small text element. The first field uses the CSS ancestor chain. The second samples the unmarked frozen PNG, including in `compare`. For a `pixel-estimate`, the exact opaque sRGB foreground must occur at least three times. The probe checks unique neighbors at offsets of two or three raster pixels and requires at least eight matching background samples. It rejects competing strong modes and accepts a weaker mode only with consistent antialiasing shades. Check `backgroundDiffers` and `cssRatio` when both estimates exist. Counts describe a color pair in the clipped box. When indexed direct children contain differently colored text, inspect up to four suggested `inspectSeparately` refs. This list is a hint and can miss deeper or generated content. Other content can share the same colors. An unknown result, a box over 262,144 pixels or a color match alone cannot establish compliance.
 

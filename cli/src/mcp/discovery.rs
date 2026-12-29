@@ -152,7 +152,12 @@ pub(super) fn target_examples(
 
 impl State {
     pub(super) fn boundary(&mut self, a: &Value) -> Result<Value, String> {
-        if a.as_object().map(|o| o.len()) != Some(2) || !a["at"].is_u64() {
+        if !a["at"].is_u64()
+            || a.as_object()
+                .unwrap()
+                .keys()
+                .any(|k| !matches!(k.as_str(), "at" | "measurementId" | "ref" | "maxPairs"))
+        {
             return Err("expected measurementId and at".into());
         }
         let mid = &a["measurementId"];
@@ -166,6 +171,19 @@ impl State {
             .find(|i| i["at"] == a["at"])
             .ok_or("choose a recorded breakpoint")?
             .clone();
+        let limit = a
+            .get("maxPairs")
+            .map_or(Some(3), Value::as_u64)
+            .filter(|n| (1..=3).contains(n))
+            .ok_or("maxPairs must be 1..3")? as usize;
+        let target = if let Some(r) = a.get("ref") {
+            let (sid, i) = parse_ref(r)?;
+            let shot = self.store.shot(&json!(sid))?;
+            shot.reference(i)?;
+            Some((shot, i))
+        } else {
+            None
+        };
         let (_, source) = self.store.paired(mid).ok_or("missing paired screenshot")?;
         self.store.reserve(2)?;
         let at = edge["at"].as_u64().unwrap();
@@ -183,7 +201,15 @@ impl State {
             .browser
             .as_mut()
             .ok_or("missing browser")?
-            .boundary(source, &edge, end as u32)?;
+            .boundary(source, &edge, end as u32, target)?;
+        let mut changes = shots[0].boundary_changes(&shots[1]);
+        if let Some((source, i)) = target
+            && let Some(j) = source.counterpart(i, &shots[0])
+            && source.counterpart(i, &shots[1]).is_some()
+        {
+            changes.retain(|(n, _)| *n != j);
+            changes.insert(0, (j, "requested"));
+        }
         let mut views = Vec::new();
         for shot in shots {
             let mut view = shot.meta.clone();
@@ -193,6 +219,40 @@ impl State {
         }
         let mut reply = json!({"schema":"diometra.boundary/1","at":edge["at"],"conditions":edge["conditions"],
             "conditionsOmitted":edge["conditionsOmitted"],"mediaChanged":views[0]["mediaMatches"]!=views[1]["mediaMatches"],"views":views});
+        let mut images = vec![];
+        let mut extra = vec![];
+        let mut rasters = std::collections::HashMap::new();
+        for (index, reason) in changes.into_iter().take(limit) {
+            let sid = &reply["views"][0]["shotId"];
+            let reference = json!(format!("s{sid}e{index}"));
+            let targets = json!([reply["views"][1]["shotId"]]);
+            if let Ok(mut sheet) =
+                super::compare::sheet_with(&self.store, &reference, &targets, Some(&mut rasters))
+                && sheet["rows"]
+                    .as_array()
+                    .is_some_and(|rows| rows.iter().all(|r| r["panelPixels"].is_array()))
+            {
+                for row in sheet["rows"].as_array_mut().unwrap() {
+                    row.as_object_mut().unwrap().retain(|k, _| {
+                        !matches!(k.as_str(), "observedAtMs" | "dpr" | "viewport" | "status")
+                    });
+                }
+                let pair = json!({"image":3+images.len(),"reason":reason,"order":sheet["order"],
+                    "scale":sheet["scale"],"sameNode":true,"rows":sheet["rows"]});
+                if images.is_empty() {
+                    reply["visualSummary"] = pair
+                } else {
+                    extra.push(pair)
+                }
+                images.push(sheet["pngBase64"].take());
+            }
+        }
+        if !images.is_empty() {
+            reply["pairImages"] = Value::Array(images);
+        }
+        if !extra.is_empty() {
+            reply["additionalPairs"] = Value::Array(extra)
+        }
         if !search.is_null() {
             reply["clearance"] = search;
         }

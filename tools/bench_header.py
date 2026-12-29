@@ -33,14 +33,23 @@ def call(name, expect_error=False, **args):
     content = result["content"]
     value = json.loads(content[0]["text"])
     if value.get("schema") in ("diometra.page-review/1", "diometra.boundary/1"):
-        assert len(value["views"]) == len(content) - 1
+        extra = value["schema"] == "diometra.boundary/1" and "visualSummary" in value
+        assert len(value["views"]) == len(content) - 1 - int(extra) - len(value.get("additionalPairs", []))
+        if extra:
+            for i, pair in enumerate([value["visualSummary"], *value.get("additionalPairs", [])], 3):
+                assert pair["image"] == i and content[i]["mimeType"] == "image/png"
+                png = base64.b64decode(content[i]["data"], validate=True)
+                assert png.startswith(b"\x89PNG")
+                if i == 3:
+                    value["png"] = png
         for view, block in zip(value["views"], content[1:]):
             assert block["type"] == "image" and block["mimeType"] == "image/png"
             assert "pngBase64" not in view
             view["png"] = base64.b64decode(block["data"], validate=True)
             assert view["png"].startswith(b"\x89PNG")
     if (value.get("schema") in ("diometra.screenshot/1","diometra.crop/1","diometra.overview/1")
-            or (name == "tab_order" and "visualSummary" in value)):
+            or (name == "tab_order" and "visualSummary" in value)
+            or (value.get("schema") == "diometra.responsive/1" and any("panelPixels" in r for r in value.get("rows", [])))):
         assert content[1]["mimeType"] == "image/png"
         value["png"] = base64.b64decode(content[1]["data"], validate=True)
         assert value["png"].startswith(b"\x89PNG")

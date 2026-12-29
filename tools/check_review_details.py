@@ -17,6 +17,17 @@ def widths(page):
         desktop, _ = m.tool("page_review")["views"]
         pair = m.tool("boundary", **desktop["breakpoints"]["capture"])
         assert [v["overflowXPx"] for v in pair["views"]] == [0, 53]
+        summary = pair["visualSummary"]
+        assert summary["reason"] == "horizontal-clipping" and summary["sameNode"]
+        assert [r["shotId"] for r in summary["rows"]] == [v["shotId"] for v in pair["views"]]
+        assert [r["type"]["tag"] for r in summary["rows"]] == ["main", "main"]
+        assert m.tool("compare", ref=summary["rows"][0]["ref"],
+                      shotIds=[summary["rows"][1]["shotId"]])["png"] == pair["png"]
+        ref = at(pair["views"][0]["shotId"], 712, 85, "a")
+        tracked = m.tool("boundary", **desktop["breakpoints"]["capture"], ref=ref, maxPairs=1)
+        assert [v["target"]["bounds"] for v in tracked["views"]] == ["inside","outside"], tracked
+        assert tracked["views"][0]["target"]["hits"] > 0 and tracked["views"][1]["target"]["hits"] == 0
+        assert not tracked.get("additionalPairs")
         result = pair["clearance"]
         assert result["overflowClearsAtPx"] == 804, result
         assert result["controlsVisibleAtPx"] == 798, result
@@ -41,6 +52,14 @@ def text(page):
             assert sample["text"] == "Beyond the fold" and not sample["inViewport"], sample
             assert sample["fg"] == [170]*3 and sample["bg"] == [255]*3
             assert sample["rect"][1] >= 2000 and "ref" not in sample and "row" in sample
+            args = dict(measurementId=v["measurementId"],row=sample["row"],source="live",fields=["pixelContrast"])
+            assert m.tool("inspect",validateOnly=True, **args)["valid"]
+            captured = m.tool("inspect",**args)
+            assert captured["viewportRestored"] and captured["recaptured"] and captured["shotId"] != v["shotId"]
+            assert captured["contextOf"]["row"] == sample["row"]
+            assert captured["data"]["pixelContrast"]["fragments"][0]["text"] == "Beyond the fold"
+            frozen = m.tool("inspect",ref=captured["ref"],fields=["pixelContrast"])
+            assert captured["data"] == frozen["data"]
             detail = m.tool("crop",shotId=v["shotId"],liveRow=sample["row"],padding=55)
             assert detail["documentRect"][3] <= detail["clip"]["height"] <= detail["documentRect"][3]+112
             assert detail["ref"] and detail["marker"] == 1
@@ -172,6 +191,9 @@ def pixels(page):
         child, = mixed["pixelContrast"]["inspectSeparately"]
         blue = m.tool("inspect", ref=child, fields=["pixelContrast"])["data"]["pixelContrast"]
         assert [x["text"] for x in mixed["pixelContrast"]["fragments"]] == ["[","]"]
+        assert mixed["pixelContrast"]["textEvidence"] == "symbols-only" and mixed["pixelContrast"]["warning"]
+        assert "ratio" not in mixed["pixelContrast"] and "cssRatio" not in mixed["pixelContrast"]
+        assert blue["textEvidence"] == "text"
         assert mixed["pixelContrast"]["children"] == [dict(ref=child,pixelContrast=blue)]
         assert blue["fragments"][0]["text"] == "show"
         assert m.tool("inspect",refs=[button],includeChildren=True,fields=["pixelContrast"])["data"]["items"][0]["pixelContrast"] == mixed["pixelContrast"]
@@ -267,6 +289,41 @@ def focus_effects(page):
         assert path["visualSummary"]["rows"][0]["sourcePixels"][0] == 0
 
 
+def replacement_context(page):
+    # Exercise the real tracker between observations without relying on a
+    # timer racing the browser's accessibility query or screenshot.
+    root = Path(__file__).resolve().parents[1]
+    tracker = (root / "cli/src/browser/tab_order.js").read_text()
+    path = (root / "probes/path.js").read_text()
+    page.write_text("""<!doctype html><body><button>Start</button><form id="search"><input id="query"></form>
+    <script>
+    document.querySelector("button").onfocus = () => {
+    const tracker = """ + tracker + "(" + path + """)
+    const field = document.querySelector("input")
+    field.focus()
+    const original = tracker.sample()
+    const form = field.form
+    const next = form.cloneNode(true)
+    const control = next.querySelector("input")
+    control.removeAttribute("id")
+    form.after(next)
+    control.focus()
+    const visible = tracker.replacement(original.node)
+    form.remove()
+    next.id = "unrelated"
+    const unrelated = tracker.replacement(original.node)
+    next.id = "search"
+    const matched = tracker.replacement(original.node)
+    const distinct = matched.node !== original.node && !tracker.prepare(original.node)
+    document.body.id = [visible.reason,unrelated.reason,matched.basis,distinct].join('/')
+    }
+    </script>""")
+    with session(page.as_uri(), ready="button"):
+        m.tool("tab_order", steps=1)
+        identity = m.tool("inspect", selector="body", fields=["identity"])["data"]["identity"]
+        assert identity["id"] == "previous-still-rendered/form-changed/form-id/true", identity
+
+
 def fragment_ranges(page):
     page.write_text("""<!doctype html><style>
     body{margin:0;font:20px/24px monospace;color:#333;background:white}
@@ -281,6 +338,7 @@ def fragment_ranges(page):
         fragment, = rows[0]["pixelContrast"]["fragments"]
         assert fragment["text"] == "alpha bravo" and len(fragment["sourcePixels"]) == 2, rows
         assert all(row["pixelContrast"]["basis"] == "element-box" for row in rows[1:])
+        assert all(row["pixelContrast"]["textEvidence"] == "unattributed" for row in rows[1:])
         assert "private-" not in str(rows)
 
 
@@ -293,6 +351,8 @@ def live_batch(page):
         refs = [at(sid, 12, y, "button") for y in (50,90,130)]
         query = dict(refs=refs, source="live", fields=["dom","identity","attributes","accessibility","labels"])
         assert m.tool("inspect", validateOnly=True, **query)["valid"]
+        assert m.tool("inspect", validateOnly=True, shotId=sid, **query)["valid"]
+        assert not m.tool("inspect", validateOnly=True, shotId=sid+1, **query)["valid"]
         assert not m.tool("inspect", validateOnly=True, selector="button", limit=0, fields=["dom"])["valid"]
         m.call("inspect", selector="button", fields=["dom"], expect_error=True)
         assert len(m.tool("inspect", selector="button", limit=3, fields=["dom"])["data"]["items"]) == 3
@@ -311,6 +371,58 @@ def live_batch(page):
         assert not check["valid"] and new in check["error"] and refs[0] in check["error"]
 
 
+def origins(page):
+    page.write_text("""<!doctype html><h1>Test</h1><button id="first">A</button>
+    <button id="second">B</button><button id="third">C</button>""")
+    with session(page.as_uri()):
+        wide = m.tool("tab_order", steps=2, start="document", annotate=True)
+        assert wide["attempted"]==2 and wide["stop"]=="limit" and wide["images"]
+        narrow = m.tool("tab_order", steps=1, size=[390,844])
+        assert wide["start"] == narrow["start"] == "document"
+        assert "node" not in narrow["steps"][0] and narrow["attempted"] == 1
+        assert narrow["steps"][1]["selector"] == wide["steps"][1]["selector"]
+        resumed = m.tool("tab_order", steps=1, size=[390,844], start="current")
+        assert resumed["steps"][1]["selector"] == wide["steps"][2]["selector"]
+        args = dict(pathId=narrow["pathId"], step=1, fields=["identity","geometry","control","visibility","accessibility"])
+        frozen = m.tool("inspect", **args)
+        assert frozen["view"][2]==390 and frozen["data"]["identity"]["id"]=="first"
+        assert frozen["data"]["control"]["focused"] and frozen["data"]["accessibility"]["name"]=="A"
+        assert not m.tool("inspect", selector="#first",fields=["control"])["data"]["control"]["focused"]
+        assert not m.tool("inspect", **dict(args,step=0),validateOnly=True)["valid"]
+        assert not m.tool("inspect", **args,source="live",validateOnly=True)["valid"]
+        assert "_focus" not in str(m.tool("read", id=narrow["pathId"]))
+        m.call("tab_order", steps=1, start="invalid", expect_error=True)
+    page.write_text("""<!doctype html><dialog><h1>Test</h1><button>Close</button></dialog>
+    <script>document.querySelector("dialog").showModal()</script>""")
+    with session(page.as_uri()):
+        m.call("tab_order", steps=1, start="document", expect_error=True)
+
+
+def comparisons(page):
+    page.write_text("""<!doctype html><style>
+    body{margin:0;background:white;color:black}
+    h1,nav,footer{margin:0;height:65px} span{font:32px sans-serif}
+    @media(min-width:700px){h1,nav,footer{height:90px}}
+    </style><h1><em><span>Review</span></em></h1><nav>Nav</nav><footer>End</footer>""")
+    with session(page.as_uri(),width=1000):
+        wide = m.tool("overview")
+        args = wide["breakpoints"]["capture"]
+        pair = m.tool("boundary",**args)
+        assert len(pair["additionalPairs"]) == 2, pair.keys()
+        assert [p["image"] for p in pair["additionalPairs"]] == [4,5]
+        m.call("boundary",**args,maxPairs=4,expect_error=True)
+        ref = at(wide["shotId"],10,10,"h1")
+        result = m.tool("inspect",ref=ref,includeChildren=True,fields=["pixelContrast"])["data"]["pixelContrast"]
+        assert "ratio" not in result and "cssRatio" not in result and result["boxSample"]["ratio"]==21
+        child, = result["children"]
+        assert child["pixelContrast"]["textEvidence"] == "text"
+        targeted = m.tool("boundary",**args,ref=ref)
+        assert targeted["visualSummary"]["reason"] == "requested"
+        views = m.tool("views",ref=ref,sizes=[[699,650],[700,650]])["views"]
+        assert all(v["target"]["hits"] > 0 and v["overflowXPx"]==0 for v in views)
+        assert [v["target"]["geometry"]["height"] for v in views]==[65,90]
+
+
 def scrolling(page):
     page.write_text("""<!doctype html><h1>Long page</h1>
     <main style="padding-top:2400px"><button>Go</button></main>""")
@@ -323,9 +435,12 @@ def scrolling(page):
 def check():
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "probe.html"
+        comparisons(page)
         live_batch(page)
         pixels(page)
         focus_effects(page)
+        replacement_context(page)
+        origins(page)
         scrolling(page)
         fragment_ranges(page)
         field_comparison(page)

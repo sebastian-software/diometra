@@ -94,6 +94,7 @@ impl Browser {
         source: &Shot,
         edge: &Value,
         end: u32,
+        target: Option<(&Shot, usize)>,
     ) -> Result<(Vec<Shot>, Value), String> {
         let mut shots = Vec::new();
         if !source.is_current_document(self) {
@@ -134,6 +135,9 @@ impl Browser {
                 }
                 current.bind_headings(&Measurement::decode(raw)?);
                 current.meta["mediaMatches"] = before;
+                if let Some(t) = target {
+                    current.meta["target"] = b.target_at_width(current, t);
+                }
             }
             let top = &shots[1];
             if top.meta["overflowXPx"].as_u64().unwrap_or(0) == 0 || end <= at {

@@ -200,6 +200,58 @@ impl Browser {
     }
 
     pub fn views(&mut self, options: &Views) -> Result<Vec<(Shot, Value)>, String> {
+        self.views_for(options, None)
+    }
+
+    // Sample the original node even when it moved outside the shot's index.
+    // These are point-in-time hit tests after capture, never evidence of keyboard reachability.
+    pub(super) fn target_at_width(&mut self, shot: &Shot, (source, i): (&Shot, usize)) -> Value {
+        if !source.same_document(shot) {
+            return json!({"status":"differentDocument"});
+        }
+        let Ok(target) = source.reference(i) else {
+            return json!({"status":"invalid"});
+        };
+        let Ok(sample) = self.inspect(
+            target,
+            &["geometry", "visibility", "control"].map(String::from),
+        ) else {
+            return json!({"status":"unavailable"});
+        };
+        let g = &sample["geometry"];
+        let hits = &sample["visibility"];
+        let view = &shot.meta["viewport"];
+        let (Some(x), Some(y), Some(w), Some(h)) = (
+            g["x"].as_f64(),
+            g["y"].as_f64(),
+            g["width"].as_f64(),
+            g["height"].as_f64(),
+        ) else {
+            return json!({"status":"unavailable"});
+        };
+        let (vw, vh) = (
+            view["width"].as_f64().unwrap_or_default(),
+            view["height"].as_f64().unwrap_or_default(),
+        );
+        let bounds = if w <= 0. || h <= 0. {
+            "noBox"
+        } else if x >= vw || y >= vh || x + w <= 0. || y + h <= 0. {
+            "outside"
+        } else if x < 0. || y < 0. || x + w > vw || y + h > vh {
+            "partial"
+        } else {
+            "inside"
+        };
+        json!({"status":"sameNode","bounds":bounds,"geometry":g,"disabled":sample["control"]["disabled"],
+               "hits":hits["self"],"outside":hits["outside"],"solid":hits["solid"],"other":hits["other"],
+               "unknown":hits["unknown"],"skipped":hits["skipped"],"truncated":hits["truncated"]})
+    }
+
+    pub fn views_for(
+        &mut self,
+        options: &Views,
+        target: Option<(&Shot, usize)>,
+    ) -> Result<Vec<(Shot, Value)>, String> {
         options.validate()?;
         let mut results = vec![];
         let run = self.with_viewports(|b| {
@@ -215,6 +267,10 @@ impl Browser {
                     &json!({"fullPage":options.full_page,"freezeCss":options.freeze_css}),
                     false,
                 )?);
+                if let Some(t) = target {
+                    let shot = &mut results.last_mut().unwrap().0;
+                    shot.meta["target"] = b.target_at_width(shot, t);
+                }
             }
             Ok(())
         });
